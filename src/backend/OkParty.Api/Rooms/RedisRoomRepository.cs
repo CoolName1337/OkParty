@@ -36,7 +36,7 @@ public sealed class RedisRoomRepository(IConnectionMultiplexer redis) : IRoomRep
     {
         cancellationToken.ThrowIfCancellationRequested();
         var value = await _db.StringGetAsync(RoomKey(roomId));
-        return value.IsNullOrEmpty ? null : Room.FromSnapshot(JsonSerializer.Deserialize<RoomSnapshot>(value!, JsonOptions)!);
+        return value.IsNullOrEmpty ? null : Room.FromSnapshot(JsonSerializer.Deserialize<RoomSnapshot>(value.ToString(), JsonOptions)!);
     }
 
     public async Task<Room?> GetByCodeAsync(string code, CancellationToken cancellationToken)
