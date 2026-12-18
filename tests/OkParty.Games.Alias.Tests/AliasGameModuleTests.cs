@@ -89,4 +89,31 @@ public sealed class AliasGameModuleTests
         Assert.False(result.Accepted);
         Assert.Equal("alias.turn_expired", result.ErrorCode);
     }
+    [Fact]
+    public void ServerTimeout_AdvancesTurnWithoutClientCommand()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 1, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
+
+        Assert.True(result.Accepted);
+        Assert.Equal(1, result.State.GetProperty("currentTeam").GetInt32());
+        Assert.Equal("p2", result.State.GetProperty("currentTurnMemberId").GetString());
+    }
+
+    [Fact]
+    public void ClientCannotInvokeServerTimeout()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "timer-1", 1, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
+
+        Assert.False(result.Accepted);
+        Assert.Equal("platform.system_command_only", result.ErrorCode);
+    }
+
 }
