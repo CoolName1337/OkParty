@@ -1,4 +1,6 @@
+using OkParty.Api.Games;
 using OkParty.Api.Rooms;
+using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
 
@@ -6,21 +8,20 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<AliasGameModule>();
+builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, InMemoryRoomRepository>();
 builder.Services.AddSingleton<RoomService>();
 
 var app = builder.Build();
-
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
-app.MapGet("/api/v1/games", (AliasGameModule alias) => Results.Ok(new[]
-{
-    new { id = alias.GameId, contractVersion = alias.ContractVersion, status = "available" }
-}));
+app.MapGet("/api/v1/games", (GameCatalog games) => Results.Ok(games.GetGames()));
 
 var rooms = app.MapGroup("/api/v1/rooms");
-
 rooms.MapPost("/", async (CreateRoomRequest request, RoomService service, HttpContext http, CancellationToken ct) =>
 {
     try
@@ -32,14 +33,12 @@ rooms.MapPost("/", async (CreateRoomRequest request, RoomService service, HttpCo
     }
     catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
-
 rooms.MapGet("/{code}", async (string code, IRoomRepository repository, HttpContext http, CancellationToken ct) =>
 {
     var room = await repository.GetByCodeAsync(code, ct);
     return room is null ? Results.NotFound() :
         Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
 });
-
 rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, HttpContext http, CancellationToken ct) =>
 {
     var room = await repository.GetByCodeAsync(code, ct);
@@ -52,7 +51,6 @@ rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IR
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-
 rooms.MapPost("/{code}/start", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
 {
     var room = await repository.GetByCodeAsync(code, ct);
@@ -60,7 +58,6 @@ rooms.MapPost("/{code}/start", async (string code, RoomActionRequest request, IR
     try { room.Start(request.MemberId); return Results.Ok(new { status = room.Status.ToString() }); }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-
 rooms.MapPost("/{code}/close", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
 {
     var room = await repository.GetByCodeAsync(code, ct);
@@ -68,7 +65,6 @@ rooms.MapPost("/{code}/close", async (string code, RoomActionRequest request, IR
     try { room.Close(request.MemberId); return Results.Ok(new { status = room.Status.ToString() }); }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-
 app.MapHub<RoomHub>("/hubs/rooms");
 app.Run();
 
