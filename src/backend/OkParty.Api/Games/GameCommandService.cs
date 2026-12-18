@@ -91,7 +91,7 @@ public sealed class GameCommandService(
     }
 
     private async Task<GameCommandResponse> ExecuteAsync(
-        Domain.Rooms.Room room, GameSession session, IGameModule module,
+        Room room, GameSession session, IGameModule module,
         string actorMemberId, string commandId, long expectedVersion,
         string commandType, JsonElement payload, CancellationToken ct, bool isSystem = false)
     {
