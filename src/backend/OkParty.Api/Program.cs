@@ -36,10 +36,12 @@ builder.Services.AddHostedService<GameEventOutboxWorker>();
 builder.Services.AddHostedService<GameTimerWorker>();
 
 var app = builder.Build();
+app.UseHttpMetrics(options => options.ReduceStatusCodeCardinality());
 await PostgresDatabase.InitializeAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
 app.MapHealthChecks("/health/ready");
+app.MapMetrics();
 app.MapGet("/api/v1/games", (GameCatalog games) => Results.Ok(games.GetGames()));
 
 var rooms = app.MapGroup("/api/v1/rooms");
