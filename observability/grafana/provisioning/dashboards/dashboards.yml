@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: OkParty
+    orgId: 1
+    folder: OkParty
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
