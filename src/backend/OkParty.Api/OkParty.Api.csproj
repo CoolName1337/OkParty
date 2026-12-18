@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="StackExchange.Redis" Version="2.8.31" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../OkParty.Contracts/OkParty.Contracts.csproj" />
     <ProjectReference Include="../OkParty.Domain/OkParty.Domain.csproj" />
     <ProjectReference Include="../OkParty.Games.Alias/OkParty.Games.Alias.csproj" />
