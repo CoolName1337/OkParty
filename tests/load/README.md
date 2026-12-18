@@ -29,7 +29,7 @@ k6 run tests/load/okparty-load.js
 
 ```bash
 BASE_URL=http://localhost:8080 \
-WARM_VUS=25 TARGET_VUS=200 \
+WARM_VUS=25 TARGET_VUS=300 \
 WARMUP=30s RAMP=2m HOLD=3m \
 k6 run tests/load/okparty-load.js
 ```
@@ -39,7 +39,7 @@ k6 run tests/load/okparty-load.js
 Only run this against a dedicated test environment, never production. Increase concurrency gradually:
 
 ```bash
-WARM_VUS=25 TARGET_VUS=200 WARMUP=30s RAMP=2m HOLD=3m \
+WARM_VUS=25 TARGET_VUS=300 WARMUP=30s RAMP=2m HOLD=3m \
 k6 run tests/load/okparty-load.js
 ```
 
@@ -71,7 +71,7 @@ Check that metrics are exposed at `http://localhost:8080/metrics`. Open:
 
 Grafana provisions the **OkParty / OkParty Load Test** dashboard automatically. Confirm all four scrape targets are UP before starting k6. If the API target is DOWN, verify the API is listening on all interfaces on port 8080 (the sample command uses 0.0.0.0) and that Docker Desktop resolves `host.docker.internal`.
 
-Run the controlled 200 VU profile and save a machine-readable k6 summary:
+Run the controlled 300 VU profile and save a machine-readable k6 summary:
 
 ```powershell
 $env:BASE_URL = "http://localhost:8080"
@@ -80,10 +80,18 @@ $env:TARGET_VUS = "200"
 $env:WARMUP = "30s"
 $env:RAMP = "2m"
 $env:HOLD = "3m"
-k6 run --summary-export=tests/load/results-200vu.json tests/load/okparty-load.js
+k6 run --summary-export=tests/load/results-300vu.json tests/load/okparty-load.js
 ```
 
-The k6 output now includes per-operation latency thresholds for room create/join, game start, room/game reads and commands. Keep Grafana open during the run; inspect the same time window afterwards. The dashboard is intended to show API request rate/latency/errors, PostgreSQL activity, Redis usage and .NET runtime data.
+The k6 output now includes per-operation latency thresholds for room create/join, game start, room/game reads and commands. The default controlled profile is 25 warm VUs, ramp to 300 VUs over 2 minutes, then hold for 3 minutes. Keep Grafana open during the run; inspect the same time window afterwards.
+
+The API also exposes low-cardinality command diagnostics:
+- `okparty_room_lock_wait_seconds`: time waiting for the distributed Redis room lock;
+- `okparty_postgres_connection_open_seconds`: time acquiring a PostgreSQL connection from Npgsql;
+- `okparty_game_command_transaction_seconds`: duration of the game-command PostgreSQL transaction, including commit;
+- `okparty_game_command_processing_seconds{outcome}`: end-to-end server-side command processing time, split into accepted/rejected/exception outcomes.
+
+The Grafana dashboard includes p95 panels for these four measurements. Histogram panels need enough observations in the selected time window; allow the load test to run before interpreting them.
 
 For a quick container resource snapshot, run:
 
