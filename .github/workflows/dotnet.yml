@@ -18,3 +18,6 @@ jobs:
         run: dotnet restore src/backend/OkParty.Api/OkParty.Api.csproj
       - name: Build API
         run: dotnet build src/backend/OkParty.Api/OkParty.Api.csproj --no-restore --configuration Release
+
+      - name: Test Alias game module
+        run: dotnet test tests/OkParty.Games.Alias.Tests/OkParty.Games.Alias.Tests.csproj --configuration Release
