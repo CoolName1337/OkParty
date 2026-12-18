@@ -1,0 +1,77 @@
+using System.Text.Json;
+
+namespace OkParty.Domain.Rooms;
+
+public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected);
+
+public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool AllowSpectators, JsonElement Settings);
+
+/// <summary>Platform-owned room aggregate. Game-specific rules live in the selected game module.</summary>
+public sealed class Room
+{
+    private readonly List<RoomMember> _members = [];
+    public string Id { get; }
+    public string Code { get; }
+    public string HostMemberId { get; }
+    public RoomGameSetup GameSetup { get; }
+    public RoomStatus Status { get; private set; } = RoomStatus.Waiting;
+    public DateTimeOffset CreatedAt { get; }
+    public IReadOnlyList<RoomMember> Members => _members.AsReadOnly();
+
+    public Room(string id, string code, string hostMemberId, string hostDisplayName, RoomGameSetup gameSetup, DateTimeOffset createdAt)
+    {
+        if (gameSetup.MinimumPlayers < 1 || gameSetup.MaximumPlayers < gameSetup.MinimumPlayers)
+            throw new ArgumentOutOfRangeException(nameof(gameSetup));
+        Id = id; Code = code; HostMemberId = hostMemberId; GameSetup = gameSetup; CreatedAt = createdAt;
+        _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true));
+    }
+
+    public RoomMember AddMember(string memberId, string displayName, RoomRole requestedRole, DateTimeOffset now)
+    {
+        EnsureWaiting();
+        if (_members.Any(x => x.MemberId == memberId)) return _members.Single(x => x.MemberId == memberId);
+        if (requestedRole == RoomRole.Host) throw new InvalidOperationException("A room can have only one host.");
+        if (requestedRole == RoomRole.Spectator && !GameSetup.AllowSpectators)
+            throw new InvalidOperationException("Spectators are not allowed in this room.");
+        if (requestedRole == RoomRole.Player && _members.Count(x => x.Role is RoomRole.Host or RoomRole.Player) >= GameSetup.MaximumPlayers)
+            throw new InvalidOperationException("The room has reached its player limit.");
+        var member = new RoomMember(memberId, displayName, requestedRole, now, true);
+        _members.Add(member);
+        return member;
+    }
+
+    public void SetConnection(string memberId, bool connected)
+    {
+        var index = _members.FindIndex(x => x.MemberId == memberId);
+        if (index < 0) throw new InvalidOperationException("Room member was not found.");
+        _members[index] = _members[index] with { IsConnected = connected };
+    }
+
+    public void RemoveMember(string memberId)
+    {
+        EnsureWaiting();
+        if (memberId == HostMemberId) throw new InvalidOperationException("The host cannot leave a waiting room.");
+        _members.RemoveAll(x => x.MemberId == memberId);
+    }
+
+    public void Start(string requesterMemberId)
+    {
+        EnsureWaiting();
+        if (requesterMemberId != HostMemberId) throw new InvalidOperationException("Only the host can start the game.");
+        var count = _members.Count(x => x.Role is RoomRole.Host or RoomRole.Player);
+        if (count < GameSetup.MinimumPlayers || count > GameSetup.MaximumPlayers)
+            throw new InvalidOperationException($"This game requires {GameSetup.MinimumPlayers}–{GameSetup.MaximumPlayers} players.");
+        Status = RoomStatus.InGame;
+    }
+
+    public void Close(string requesterMemberId)
+    {
+        if (requesterMemberId != HostMemberId) throw new InvalidOperationException("Only the host can close the room.");
+        Status = RoomStatus.Closed;
+    }
+
+    private void EnsureWaiting()
+    {
+        if (Status != RoomStatus.Waiting) throw new InvalidOperationException("This action is available only while the room is waiting.");
+    }
+}
