@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using OkParty.Api.Rooms;
 using StackExchange.Redis;
@@ -82,7 +83,13 @@ public sealed class GameEventOutboxWorker(
                 continue;
             }
 
-            if (eventType == "platform.version_advanced")
+            if (eventType == "platform.room_started")
+            {
+                using var document = JsonDocument.Parse(payload);
+                await hub.Clients.Group($"room:{roomId}").SendAsync("RoomGameStarted",
+                    new { roomId, version, payload = document.RootElement.Clone() }, ct);
+            }
+            else if (eventType == "platform.version_advanced")
             {
                 await hub.Clients.Group($"room:{roomId}").SendAsync("GameVersionAdvanced",
                     new { roomId, version }, ct);
