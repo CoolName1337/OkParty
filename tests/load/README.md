@@ -61,7 +61,7 @@ docker compose ps
 Start the API in another PowerShell window:
 
 ```powershell
-$env:ASPNETCORE_URLS = "http://localhost:8080"
+$env:ASPNETCORE_URLS = "http://0.0.0.0:8080"
 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
 ```
 
@@ -69,7 +69,7 @@ Check that metrics are exposed at `http://localhost:8080/metrics`. Open:
 - Grafana: http://localhost:3000 (login: `admin`, password: `okparty-dev`)
 - Prometheus: http://localhost:9090/targets
 
-Grafana provisions the **OkParty / OkParty Load Test** dashboard automatically. Confirm all four scrape targets are UP before starting k6. If the API target is DOWN, verify the API is listening on port 8080 and that Docker Desktop resolves `host.docker.internal`.
+Grafana provisions the **OkParty / OkParty Load Test** dashboard automatically. Confirm all four scrape targets are UP before starting k6. If the API target is DOWN, verify the API is listening on all interfaces on port 8080 (the sample command uses 0.0.0.0) and that Docker Desktop resolves `host.docker.internal`.
 
 Run the controlled 200 VU profile and save a machine-readable k6 summary:
 
