@@ -76,7 +76,7 @@ Run the controlled 300 VU profile and save a machine-readable k6 summary:
 ```powershell
 $env:BASE_URL = "http://localhost:8080"
 $env:WARM_VUS = "25"
-$env:TARGET_VUS = "200"
+$env:TARGET_VUS = "300"
 $env:WARMUP = "30s"
 $env:RAMP = "2m"
 $env:HOLD = "3m"
