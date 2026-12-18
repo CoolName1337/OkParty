@@ -18,12 +18,14 @@ builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<A
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, RedisRoomRepository>();
 builder.Services.AddSingleton<IGameSessionRepository, RedisGameSessionRepository>();
+builder.Services.AddSingleton<IGameTimerQueue, RedisGameTimerQueue>();
 builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
 builder.Services.AddSingleton<IRoomLaunchCommitter, RedisRoomLaunchCommitter>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
 builder.Services.AddSingleton<GameCommandService>();
 builder.Services.AddHostedService<GameEventOutboxWorker>();
+builder.Services.AddHostedService<GameTimerWorker>();
 
 var app = builder.Build();
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
