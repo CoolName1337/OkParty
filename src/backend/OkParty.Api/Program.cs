@@ -1,9 +1,13 @@
+using OkParty.Api.Rooms;
+using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<AliasGameModule>();
+builder.Services.AddSingleton<IRoomRepository, InMemoryRoomRepository>();
+builder.Services.AddSingleton<RoomService>();
 
 var app = builder.Build();
 
@@ -15,4 +19,57 @@ app.MapGet("/api/v1/games", (AliasGameModule alias) => Results.Ok(new[]
     new { id = alias.GameId, contractVersion = alias.ContractVersion, status = "available" }
 }));
 
+var rooms = app.MapGroup("/api/v1/rooms");
+
+rooms.MapPost("/", async (CreateRoomRequest request, RoomService service, HttpContext http, CancellationToken ct) =>
+{
+    try
+    {
+        var (room, hostMemberId) = await service.CreateAsync(request, ct);
+        var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}";
+        return Results.Created($"/api/v1/rooms/{room.Code}",
+            new { room = RoomService.ToResponse(room, baseUrl), hostMemberId });
+    }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+rooms.MapGet("/{code}", async (string code, IRoomRepository repository, HttpContext http, CancellationToken ct) =>
+{
+    var room = await repository.GetByCodeAsync(code, ct);
+    return room is null ? Results.NotFound() :
+        Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
+});
+
+rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, HttpContext http, CancellationToken ct) =>
+{
+    var room = await repository.GetByCodeAsync(code, ct);
+    if (room is null) return Results.NotFound();
+    try
+    {
+        var memberId = Guid.NewGuid().ToString("N");
+        room.AddMember(memberId, request.DisplayName, request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, DateTimeOffset.UtcNow);
+        return Results.Ok(new { memberId, room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+
+rooms.MapPost("/{code}/start", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
+{
+    var room = await repository.GetByCodeAsync(code, ct);
+    if (room is null) return Results.NotFound();
+    try { room.Start(request.MemberId); return Results.Ok(new { status = room.Status.ToString() }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+
+rooms.MapPost("/{code}/close", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
+{
+    var room = await repository.GetByCodeAsync(code, ct);
+    if (room is null) return Results.NotFound();
+    try { room.Close(request.MemberId); return Results.Ok(new { status = room.Status.ToString() }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+
+app.MapHub<RoomHub>("/hubs/rooms");
 app.Run();
+
+public sealed record RoomActionRequest(string MemberId);
