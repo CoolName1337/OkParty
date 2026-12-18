@@ -26,6 +26,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         """).RootElement.Clone();
 
     public string GameId => "alias";
+    string IGamePresetProvider.GameId => GameId;
     public int ContractVersion => 1;
 
     public GameDefinitionDescriptor Definition { get; } = new(
