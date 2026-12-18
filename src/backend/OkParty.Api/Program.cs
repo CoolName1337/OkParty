@@ -13,7 +13,9 @@ builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<Alias
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, InMemoryRoomRepository>();
+builder.Services.AddSingleton<IGameSessionRepository, InMemoryGameSessionRepository>();
 builder.Services.AddSingleton<RoomService>();
+builder.Services.AddSingleton<RoomLaunchService>();
 
 var app = builder.Build();
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
@@ -51,12 +53,17 @@ rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IR
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/start", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
+rooms.MapPost("/{code}/start", async (string code, RoomActionRequest request, RoomLaunchService launcher, CancellationToken ct) =>
 {
-    var room = await repository.GetByCodeAsync(code, ct);
-    if (room is null) return Results.NotFound();
-    try { room.Start(request.MemberId); return Results.Ok(new { status = room.Status.ToString() }); }
-    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+    var result = await launcher.StartAsync(code, request.MemberId, ct);
+    if (result.Success)
+        return Results.Ok(new { status = "InGame", gameId = result.Session!.GameId, version = result.Session.Version });
+    return Results.Problem(statusCode: result.StatusCode, title: result.ErrorCode);
+});
+rooms.MapGet("/{code}/game", async (string code, [Microsoft.AspNetCore.Mvc.FromQuery] string memberId, RoomLaunchService launcher, CancellationToken ct) =>
+{
+    var session = await launcher.GetSessionAsync(code, memberId, ct);
+    return session is null ? Results.NotFound() : Results.Ok(session);
 });
 rooms.MapPost("/{code}/close", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
 {
