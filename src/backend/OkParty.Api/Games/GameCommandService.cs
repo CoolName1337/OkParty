@@ -1,6 +1,4 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.SignalR;
-using OkParty.Api.Rooms;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 
@@ -10,8 +8,7 @@ public sealed record SubmitGameCommandRequest(string MemberId, string CommandId,
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
-    IRoomRepository rooms, GameCatalog games, IGameSessionRepository sessions,
-    IHubContext<RoomHub> hub)
+    IRoomRepository rooms, GameCatalog games, IGameSessionRepository sessions)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
     {
@@ -48,8 +45,18 @@ public sealed class GameCommandService(
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var response = new GameCommandResponse(true, null, next.Version,
             module.ProjectState(next.State, new GameViewer(request.MemberId, member.Role.ToString())));
+        var outboxEvents = result.Events.Append(new GameEvent("platform.version_advanced",
+            JsonSerializer.SerializeToElement(new { }))).Select(gameEvent => new
+            {
+                roomId = room.Id,
+                version = next.Version,
+                eventType = gameEvent.EventType,
+                payload = gameEvent.Payload.GetRawText(),
+                isPrivate = gameEvent.IsPrivate,
+                recipientMemberId = gameEvent.RecipientMemberId
+            }).ToArray();
         var committed = await sessions.TryCommitCommandAsync(next, session.Version, request.CommandId,
-            JsonSerializer.Serialize(response), ct);
+            JsonSerializer.Serialize(response), JsonSerializer.Serialize(outboxEvents), ct);
         if (!committed)
         {
             var duplicate = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
@@ -62,22 +69,6 @@ public sealed class GameCommandService(
             return new(false, "game.version_conflict", latest?.Version, null);
         }
 
-        // Persistence is authoritative. A transient SignalR failure must not report the committed command as failed.
-        try
-        {
-            foreach (var gameEvent in result.Events)
-            {
-                if (gameEvent.IsPrivate && gameEvent.RecipientMemberId is not null)
-                    await hub.Clients.Group($"member:{gameEvent.RecipientMemberId}").SendAsync("GameEvent",
-                        new { roomId = room.Id, version = next.Version, type = gameEvent.EventType, payload = gameEvent.Payload }, ct);
-                else if (!gameEvent.IsPrivate)
-                    await hub.Clients.Group($"room:{room.Id}").SendAsync("GameEvent",
-                        new { roomId = room.Id, version = next.Version, type = gameEvent.EventType, payload = gameEvent.Payload }, ct);
-            }
-            await hub.Clients.Group($"room:{room.Id}").SendAsync("GameVersionAdvanced",
-                new { roomId = room.Id, version = next.Version }, ct);
-        }
-        catch (Exception ex) { Console.Error.WriteLine($"Realtime command notification failed for room {room.Id}, version {next.Version}: {ex}"); }
         return response;
     }
 }
