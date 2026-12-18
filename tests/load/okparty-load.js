@@ -12,8 +12,8 @@ export const options = {
       startVUs: 1,
       stages: [
         { duration: __ENV.WARMUP || "30s", target: Number(__ENV.WARM_VUS || 10) },
-        { duration: __ENV.RAMP || "60s", target: Number(__ENV.TARGET_VUS || 50) },
-        { duration: __ENV.HOLD || "90s", target: Number(__ENV.TARGET_VUS || 50) },
+        { duration: __ENV.RAMP || "60s", target: Number(__ENV.TARGET_VUS || 200) },
+        { duration: __ENV.HOLD || "90s", target: Number(__ENV.TARGET_VUS || 200) },
         { duration: "30s", target: 0 },
       ],
       gracefulRampDown: "15s",
@@ -30,10 +30,18 @@ const flowDuration = new Trend("room_game_flow_duration", true);
 const flowFailures = new Rate("room_game_flow_failures");
 
 function request(method, path, body, tags = {}) {
+  const routeNames = {
+    room_create: "POST /api/v1/rooms",
+    room_join: "POST /api/v1/rooms/{code}/members",
+    game_start: "POST /api/v1/rooms/{code}/start",
+    room_read: "GET /api/v1/rooms/{code}",
+    game_state_read: "GET /api/v1/rooms/{code}/game",
+    game_command: "POST /api/v1/rooms/{code}/commands",
+  };
   const params = {
     headers: { "Content-Type": "application/json" },
     timeout: requestTimeout,
-    tags,
+    tags: { ...tags, name: routeNames[tags.operation] || path },
   };
   if (method === "GET") return http.get(`${baseUrl}${path}`, params);
   return http.post(`${baseUrl}${path}`, JSON.stringify(body), params);
