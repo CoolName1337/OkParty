@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.SignalR;
 using OkParty.Api.Games;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
@@ -7,7 +6,7 @@ namespace OkParty.Api.Rooms;
 
 public sealed class RoomLaunchService(
     IRoomRepository rooms, IRoomLock roomLock, GameCatalog games,
-    IGameSessionRepository sessions, IHubContext<RoomHub> hub)
+    IGameSessionRepository sessions, IRoomLaunchCommitter launchCommitter)
 {
     public async Task<LaunchRoomResult> StartAsync(string roomCode, string requesterMemberId, CancellationToken ct)
     {
@@ -41,28 +40,7 @@ public sealed class RoomLaunchService(
 
         var session = new GameSession(room.Id, module.GameId, module.ContractVersion, 1,
             startedAt, gameResult.InitialState.Clone(), gameResult.Events);
-        await sessions.SaveAsync(session, ct);
-        await rooms.SaveAsync(room, ct);
-
-        try
-        {
-            await hub.Clients.Group($"room:{room.Id}").SendAsync("RoomGameStarted",
-                new { roomId = room.Id, gameId = module.GameId, version = session.Version, startedAt }, ct);
-            foreach (var gameEvent in gameResult.Events.Where(x => !x.IsPrivate))
-                await hub.Clients.Group($"room:{room.Id}").SendAsync("GameEvent",
-                    new { roomId = room.Id, version = session.Version, type = gameEvent.EventType, payload = gameEvent.Payload }, ct);
-        }
-        catch (Exception ex) { Console.Error.WriteLine($"Realtime launch notification failed for room {room.Id}: {ex}"); }
-
-        foreach (var privateEvent in gameResult.Events.Where(x => x.IsPrivate && x.RecipientMemberId is not null))
-        {
-            try
-            {
-                await hub.Clients.Group($"member:{privateEvent.RecipientMemberId}").SendAsync("GameEvent",
-                    new { roomId = room.Id, version = session.Version, type = privateEvent.EventType, payload = privateEvent.Payload }, ct);
-            }
-            catch (Exception ex) { Console.Error.WriteLine($"Private launch event delivery failed for room {room.Id}: {ex}"); }
-        }
+        await launchCommitter.CommitAsync(room, session, startedAt, gameResult.Events, ct);
         return LaunchRoomResult.Started(session);
     }
 
