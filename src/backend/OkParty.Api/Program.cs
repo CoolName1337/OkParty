@@ -10,7 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnection));
 builder.Services.AddHealthChecks().AddCheck<RedisHealthCheck>("redis");
-builder.Services.AddSignalR();
+builder.Services.AddSignalR().AddStackExchangeRedis(redisConnection);
 builder.Services.AddSingleton<AliasGameModule>();
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<AliasGameModule>());
@@ -22,6 +22,7 @@ builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
 builder.Services.AddSingleton<GameCommandService>();
+builder.Services.AddHostedService<GameEventOutboxWorker>();
 
 var app = builder.Build();
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
