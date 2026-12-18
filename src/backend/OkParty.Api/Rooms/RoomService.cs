@@ -3,7 +3,7 @@ using OkParty.Domain.Rooms;
 
 namespace OkParty.Api.Rooms;
 
-public sealed class RoomService(IRoomRepository repository, IConfiguration configuration)
+public sealed class RoomService(IRoomRepository repository)
 {
     public async Task<(Room Room, string HostMemberId)> CreateAsync(CreateRoomRequest request, CancellationToken ct)
     {
@@ -17,7 +17,7 @@ public sealed class RoomService(IRoomRepository repository, IConfiguration confi
         var settings = request.Settings.ValueKind == System.Text.Json.JsonValueKind.Undefined
             ? System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         var setup = new RoomGameSetup(request.GameId.Trim(), request.PresetId, request.MinimumPlayers,
-            request.MaximumPlayers, request.AllowSpectators, settings);
+            request.MaximumPlayers, request.HostParticipatesAsPlayer, request.AllowSpectators, settings);
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -32,8 +32,8 @@ public sealed class RoomService(IRoomRepository repository, IConfiguration confi
     {
         var joinUrl = $"{(publicBaseUrl ?? "").TrimEnd('/')}/join/{room.Code}";
         return new RoomResponse(room.Id, room.Code, joinUrl, joinUrl, room.GameSetup.GameId, room.GameSetup.PresetId,
-            room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.AllowSpectators,
-            room.GameSetup.Settings, room.Status.ToString(),
+            room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.HostParticipatesAsPlayer,
+            room.GameSetup.AllowSpectators, room.GameSetup.Settings, room.Status.ToString(),
             room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected)).ToArray(),
             room.CreatedAt);
     }
