@@ -3,8 +3,7 @@ using System.Text.Json;
 namespace OkParty.Domain.Rooms;
 
 public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected);
-
-public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool AllowSpectators, JsonElement Settings);
+public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings);
 
 /// <summary>Platform-owned room aggregate. Game-specific rules live in the selected game module.</summary>
 public sealed class Room
@@ -33,7 +32,7 @@ public sealed class Room
         if (requestedRole == RoomRole.Host) throw new InvalidOperationException("A room can have only one host.");
         if (requestedRole == RoomRole.Spectator && !GameSetup.AllowSpectators)
             throw new InvalidOperationException("Spectators are not allowed in this room.");
-        if (requestedRole == RoomRole.Player && _members.Count(x => x.Role is RoomRole.Host or RoomRole.Player) >= GameSetup.MaximumPlayers)
+        if (requestedRole == RoomRole.Player && PlayerCount >= GameSetup.MaximumPlayers)
             throw new InvalidOperationException("The room has reached its player limit.");
         var member = new RoomMember(memberId, displayName, requestedRole, now, true);
         _members.Add(member);
@@ -58,8 +57,7 @@ public sealed class Room
     {
         EnsureWaiting();
         if (requesterMemberId != HostMemberId) throw new InvalidOperationException("Only the host can start the game.");
-        var count = _members.Count(x => x.Role is RoomRole.Host or RoomRole.Player);
-        if (count < GameSetup.MinimumPlayers || count > GameSetup.MaximumPlayers)
+        if (PlayerCount < GameSetup.MinimumPlayers || PlayerCount > GameSetup.MaximumPlayers)
             throw new InvalidOperationException($"This game requires {GameSetup.MinimumPlayers}–{GameSetup.MaximumPlayers} players.");
         Status = RoomStatus.InGame;
     }
@@ -69,6 +67,9 @@ public sealed class Room
         if (requesterMemberId != HostMemberId) throw new InvalidOperationException("Only the host can close the room.");
         Status = RoomStatus.Closed;
     }
+
+    private int PlayerCount => _members.Count(x => x.Role == RoomRole.Player)
+        + (GameSetup.HostParticipatesAsPlayer ? 1 : 0);
 
     private void EnsureWaiting()
     {
