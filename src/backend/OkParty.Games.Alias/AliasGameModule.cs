@@ -6,6 +6,7 @@ namespace OkParty.Games.Alias;
 
 public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetProvider
 {
+    private static readonly JsonSerializerOptions StateJsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement DefaultSettings = JsonDocument.Parse("""
         { "roundDurationSeconds": 60, "targetScore": 30, "teamMode": "balanced" }
         """).RootElement.Clone();
@@ -71,7 +72,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 },
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 }, members,
-            0, Array.Empty<string>(), context.StartedAt.AddSeconds(duration), targetScore, duration));
+            0, Array.Empty<string>(), context.StartedAt.AddSeconds(duration), targetScore, duration), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
         {
             new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new { participantCount = members.Length, targetScore }))
@@ -80,7 +81,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 
     public GameCommandResult HandleCommand(JsonElement state, GameCommandContext context, string commandType, JsonElement payload)
     {
-        var current = state.Deserialize<AliasState>();
+        var current = state.Deserialize<AliasState>(StateJsonOptions);
         if (current is null) return Reject(state, "alias.invalid_state");
         if (current.Phase != "playing") return Reject(state, "alias.game_not_playing");
         var isTimeout = commandType == "alias.timeout";
@@ -124,7 +125,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             Scores = scores, TeamTurnCounts = turnCounts, CurrentCardIndex = current.CurrentCardIndex + 1,
             TurnEndsAt = context.ReceivedAt.AddSeconds(current.RoundDurationSeconds)
         };
-        var nextState = JsonSerializer.SerializeToElement(next);
+        var nextState = JsonSerializer.SerializeToElement(next, StateJsonOptions);
         var eventPayload = JsonSerializer.SerializeToElement(new
         {
             team = current.CurrentTeam, correct = correct.Value, score = scores[teamKey],
