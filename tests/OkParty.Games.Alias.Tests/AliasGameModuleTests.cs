@@ -1,0 +1,91 @@
+using System.Text.Json;
+using OkParty.Contracts.Games;
+using OkParty.Games.Alias;
+
+namespace OkParty.Games.Alias.Tests;
+
+public sealed class AliasGameModuleTests
+{
+    private readonly AliasGameModule _module = new();
+
+    private static JsonElement Settings(int targetScore = 2) =>
+        JsonDocument.Parse($$"""{"roundDurationSeconds":60,"targetScore":{{targetScore}},"teamMode":"balanced"}""").RootElement.Clone();
+
+    private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2)
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var start = new AliasGameModule().Start(
+            new GameStartContext("room-1",
+            [
+                new GameParticipant("p1", "Player One"),
+                new GameParticipant("p2", "Player Two"),
+                new GameParticipant("p3", "Player Three")
+            ], startedAt), Settings(targetScore));
+        return (start, startedAt);
+    }
+
+    [Fact]
+    public void Start_CreatesInitialPlayingStateAndTwoTeams()
+    {
+        var (start, _) = StartGame();
+
+        Assert.True(start.Accepted);
+        Assert.Equal("alias.game_started", Assert.Single(start.Events).EventType);
+        Assert.Equal("playing", start.InitialState.GetProperty("phase").GetString());
+        Assert.Equal(3, start.InitialState.GetProperty("members").GetArrayLength());
+    }
+
+    [Fact]
+    public void CorrectAnswer_IncrementsScoreAndChangesTeam()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(1)),
+            "alias.correct", payload.RootElement);
+
+        Assert.True(result.Accepted);
+        Assert.Equal(1, result.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(1, result.State.GetProperty("currentTeam").GetInt32());
+        Assert.Equal("p2", result.State.GetProperty("currentTurnMemberId").GetString());
+    }
+
+    [Fact]
+    public void NonActivePlayer_CannotSubmitTurnCommand()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p3", "cmd-1", 1, startedAt.AddSeconds(1)),
+            "alias.correct", payload.RootElement);
+
+        Assert.False(result.Accepted);
+        Assert.Equal("alias.not_your_turn", result.ErrorCode);
+    }
+
+    [Fact]
+    public void ReachingTargetScore_CompletesGame()
+    {
+        var (start, startedAt) = StartGame(targetScore: 1);
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(1)),
+            "alias.correct", payload.RootElement);
+
+        Assert.True(result.Accepted);
+        Assert.Equal("completed", result.State.GetProperty("phase").GetString());
+    }
+
+    [Fact]
+    public void ExpiredTurn_RejectsLateCommand()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(61)),
+            "alias.correct", payload.RootElement);
+
+        Assert.False(result.Accepted);
+        Assert.Equal("alias.turn_expired", result.ErrorCode);
+    }
+}
