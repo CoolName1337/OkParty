@@ -1,0 +1,52 @@
+using System.Text.Json;
+using StackExchange.Redis;
+
+namespace OkParty.Api.Games;
+
+/// <summary>Redis-backed game sessions with atomic compare-and-swap and command idempotency.</summary>
+public sealed class RedisGameSessionRepository(IConnectionMultiplexer redis) : IGameSessionRepository
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly IDatabase _db = redis.GetDatabase();
+    private static RedisKey SessionKey(string roomId) => $"okparty:game-session:{roomId}";
+    private static RedisKey CommandKey(string roomId, string commandId) => $"okparty:game-command:{roomId}:{commandId}";
+
+    public async Task SaveAsync(GameSession session, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _db.StringSetAsync(SessionKey(session.RoomId), JsonSerializer.Serialize(session, JsonOptions));
+    }
+
+    public async Task<GameSession?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var value = await _db.StringGetAsync(SessionKey(roomId));
+        return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<GameSession>(value!, JsonOptions);
+    }
+
+    public async Task<string?> GetCommandResultAsync(string roomId, string commandId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var value = await _db.StringGetAsync(CommandKey(roomId, commandId));
+        return value.IsNullOrEmpty ? null : value.ToString();
+    }
+
+    public async Task<bool> TryCommitCommandAsync(GameSession session, long expectedVersion, string commandId, string commandResult, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const string script = """
+            local current = redis.call('GET', KEYS[1])
+            if not current then return -1 end
+            if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+            local decoded = cjson.decode(current)
+            if tonumber(decoded.version) ~= tonumber(ARGV[1]) then return -2 end
+            redis.call('SET', KEYS[1], ARGV[2])
+            redis.call('SET', KEYS[2], ARGV[3], 'EX', 86400)
+            return 1
+            """;
+        var result = (long)await _db.ScriptEvaluateAsync(script,
+            [SessionKey(session.RoomId), CommandKey(session.RoomId, commandId)],
+            [expectedVersion, JsonSerializer.Serialize(session, JsonOptions), commandResult]);
+        return result == 1;
+    }
+}
