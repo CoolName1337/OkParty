@@ -14,7 +14,7 @@ This intentionally measures the end-to-end path rather than a synthetic SQL-only
 ## Prerequisites
 
 - Docker Compose dependencies running: `docker compose up -d postgres redis`
-- OkParty API running and healthy at `http://localhost:8080`
+- OkParty API running and healthy at `http://localhost:8080` (start it with `ASPNETCORE_URLS=http://localhost:8080 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj`)
 - k6 installed: https://grafana.com/docs/k6/latest/set-up/install-k6/
 
 The API must use the same PostgreSQL and Redis instances started by Compose.
