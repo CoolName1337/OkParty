@@ -38,7 +38,7 @@ docs/
 
 ## Status
 
-The backend includes a Redis-backed room/game runtime, versioned commands with idempotency, and an initial Alias turn/scoring state machine. Authentication, transactional outbox, SQL persistence, card deck/timer workers, and production hardening remain follow-up work.
+The backend includes Redis-backed room/game persistence, versioned idempotent commands, an atomic room-launch commit, a Redis Streams outbox with SignalR backplane, Redis-backed server-side game timers, and an initial Alias turn/scoring state machine. Alias rules have automated unit tests. Authentication, stale-consumer XAUTOCLAIM recovery, SQL persistence, card deck/full-round mechanics, and further production hardening remain follow-up work.
 
 ## Development
 
