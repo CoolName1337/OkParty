@@ -22,12 +22,15 @@ public sealed class RedisRoomLaunchCommitter(IConnectionMultiplexer redis) : IRo
         IReadOnlyList<GameEvent> startEvents, DateTimeOffset? nextDeadline, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var events = startEvents
+        var events = new[]
+            {
+                new GameEvent("platform.room_started",
+                    JsonSerializer.SerializeToElement(new { session.GameId, startedAt }))
+            }
+            .Concat(startEvents)
             .Append(nextDeadline is null
                 ? new GameEvent("platform.timer_cancelled", JsonSerializer.SerializeToElement(new { }))
                 : new GameEvent("platform.timer_scheduled", JsonSerializer.SerializeToElement(new { dueAtUnixMs = nextDeadline.Value.ToUnixTimeMilliseconds() })))
-            .Append(new GameEvent("platform.room_started",
-            JsonSerializer.SerializeToElement(new { session.GameId, startedAt })))
             .Append(new GameEvent("platform.version_advanced", JsonSerializer.SerializeToElement(new { })))
             .Select(gameEvent => new
             {
