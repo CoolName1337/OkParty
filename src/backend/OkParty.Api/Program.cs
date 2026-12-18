@@ -17,6 +17,7 @@ builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<A
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, RedisRoomRepository>();
 builder.Services.AddSingleton<IGameSessionRepository, RedisGameSessionRepository>();
+builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
 builder.Services.AddSingleton<GameCommandService>();
@@ -45,9 +46,12 @@ rooms.MapGet("/{code}", async (string code, IRoomRepository repository, HttpCont
     return room is null ? Results.NotFound() :
         Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
 });
-rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, IRoomLock roomLock, HttpContext http, CancellationToken ct) =>
 {
-    var room = await repository.GetByCodeAsync(code, ct);
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
     try
     {
@@ -81,11 +85,15 @@ rooms.MapPost("/{code}/commands", async (string code, SubmitGameCommandRequest r
         "game.version_conflict" => 409,
         _ => 400
     };
-    return Results.Problem(statusCode: status, title: result.ErrorCode, extensions: new Dictionary<string, object?> { ["currentVersion"] = result.Version });
+    return Results.Problem(statusCode: status, title: result.ErrorCode,
+        extensions: new Dictionary<string, object?> { ["currentVersion"] = result.Version });
 });
-rooms.MapPost("/{code}/close", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
+rooms.MapPost("/{code}/close", async (string code, RoomActionRequest request, IRoomRepository repository, IRoomLock roomLock, CancellationToken ct) =>
 {
-    var room = await repository.GetByCodeAsync(code, ct);
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
     try
     {
