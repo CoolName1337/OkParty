@@ -9,7 +9,7 @@ public sealed record SubmitGameCommandRequest(string MemberId, string CommandId,
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
-    IRoomRepository rooms, GameCatalog games, IGameSessionRepository sessions)
+    IRoomRepository rooms, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
     {
@@ -24,30 +24,95 @@ public sealed class GameCommandService(
         if (member is null || member.Role != RoomRole.Player && !(member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer))
             return new(false, "room.not_a_player", null, null);
 
-        var replay = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
-        if (replay is not null)
-        {
-            var prior = JsonSerializer.Deserialize<GameCommandResponse>(replay);
-            return prior is null ? new(false, "command.replay_unavailable", null, null) : prior with { Replayed = true };
-        }
-
         var session = await sessions.GetByRoomIdAsync(room.Id, ct);
         if (session is null) return new(false, "game.session_not_found", null, null);
         if (request.ExpectedVersion != session.Version)
-            return new(false, "game.version_conflict", session.Version, null);
+        {
+            var replay = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
+            return replay is null ? new(false, "game.version_conflict", session.Version, null) : Replay(replay);
+        }
 
         var module = games.GetModule(session.GameId);
         if (module is null) return new(false, "game.module_not_registered", null, null);
-        var context = new GameCommandContext(room.Id, room.Id, request.MemberId, request.CommandId,
-            request.ExpectedVersion, DateTimeOffset.UtcNow);
-        var result = module.HandleCommand(session.State, context, request.CommandType, request.Payload);
-        if (!result.Accepted) return new(false, result.ErrorCode ?? "game.command_rejected", session.Version, null);
+        return await ExecuteAsync(room, session, module, request.MemberId, request.CommandId,
+            request.ExpectedVersion, request.CommandType, request.Payload, ct);
+    }
+
+    /// <summary>Called by the server timer worker; timeout commands are not accepted from clients.</summary>
+    public async Task ProcessDueTimerAsync(string roomId, CancellationToken ct)
+    {
+        var room = await rooms.GetByIdAsync(roomId, ct);
+        if (room is null || room.Status != RoomStatus.InGame)
+        {
+            await timers.RemoveAsync(roomId, ct);
+            return;
+        }
+
+        var session = await sessions.GetByRoomIdAsync(roomId, ct);
+        if (session is null)
+        {
+            await timers.RemoveAsync(roomId, ct);
+            return;
+        }
+
+        var module = games.GetModule(session.GameId);
+        if (module is null)
+        {
+            await timers.RemoveAsync(roomId, ct);
+            return;
+        }
+
+        var deadline = module.GetNextDeadline(session.State);
+        if (deadline is null)
+        {
+            await timers.RemoveAsync(roomId, ct);
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (deadline > now)
+        {
+            await timers.ScheduleAsync(roomId, deadline.Value, ct);
+            return;
+        }
+
+        var commandId = $"timer:{session.Version}:{deadline.Value.ToUnixTimeMilliseconds()}";
+        using var payloadDocument = JsonDocument.Parse("{}");
+        var result = await ExecuteAsync(room, session, module, "__system__", commandId,
+            session.Version, "alias.timeout", payloadDocument.RootElement, ct, isSystem: true);
+
+        if (!result.Accepted)
+        {
+            var latest = await sessions.GetByRoomIdAsync(roomId, ct);
+            var latestDeadline = latest is null ? null : module.GetNextDeadline(latest.State);
+            if (latestDeadline is null) await timers.RemoveAsync(roomId, ct);
+            else await timers.ScheduleAsync(roomId, latestDeadline.Value > now ? latestDeadline.Value : now.AddSeconds(1), ct);
+        }
+    }
+
+    private async Task<GameCommandResponse> ExecuteAsync(
+        Domain.Rooms.Room room, GameSession session, IGameModule module,
+        string actorMemberId, string commandId, long expectedVersion,
+        string commandType, JsonElement payload, CancellationToken ct, bool isSystem = false)
+    {
+        var context = new GameCommandContext(room.Id, room.Id, actorMemberId, commandId,
+            expectedVersion, DateTimeOffset.UtcNow);
+        var result = module.HandleCommand(session.State, context, commandType, payload);
+        if (!result.Accepted)
+            return new(false, result.ErrorCode ?? "game.command_rejected", session.Version, null);
 
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
+        var viewer = new GameViewer(actorMemberId, isSystem ? "system" :
+            room.Members.Single(x => x.MemberId == actorMemberId).Role.ToString());
         var response = new GameCommandResponse(true, null, next.Version,
-            module.ProjectState(next.State, new GameViewer(request.MemberId, member.Role.ToString())));
-        var outboxEvents = result.Events.Append(new GameEvent("platform.version_advanced",
-            JsonSerializer.SerializeToElement(new { }))).Select(gameEvent => new
+            module.ProjectState(next.State, viewer));
+        var nextDeadline = module.GetNextDeadline(next.State);
+        var outboxEvents = result.Events
+            .Append(nextDeadline is null
+                ? new GameEvent("platform.timer_cancelled", JsonSerializer.SerializeToElement(new { }))
+                : new GameEvent("platform.timer_scheduled", JsonSerializer.SerializeToElement(new { dueAtUnixMs = nextDeadline.Value.ToUnixTimeMilliseconds() })))
+            .Append(new GameEvent("platform.version_advanced", JsonSerializer.SerializeToElement(new { })))
+            .Select(gameEvent => new
             {
                 roomId = room.Id,
                 version = next.Version,
@@ -56,20 +121,24 @@ public sealed class GameCommandService(
                 isPrivate = gameEvent.IsPrivate,
                 recipientMemberId = gameEvent.RecipientMemberId
             }).ToArray();
-        var committed = await sessions.TryCommitCommandAsync(next, session.Version, request.CommandId,
+
+        var committed = await sessions.TryCommitCommandAsync(next, session.Version, commandId,
             JsonSerializer.Serialize(response), JsonSerializer.Serialize(outboxEvents), ct);
         if (!committed)
         {
-            var duplicate = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
-            if (duplicate is not null)
-            {
-                var prior = JsonSerializer.Deserialize<GameCommandResponse>(duplicate);
-                return prior is null ? new(false, "command.replay_unavailable", null, null) : prior with { Replayed = true };
-            }
+            var duplicate = await sessions.GetCommandResultAsync(room.Id, commandId, ct);
+            if (duplicate is not null) return Replay(duplicate);
             var latest = await sessions.GetByRoomIdAsync(room.Id, ct);
             return new(false, "game.version_conflict", latest?.Version, null);
         }
-
         return response;
+    }
+
+    private static GameCommandResponse Replay(string json)
+    {
+        var prior = JsonSerializer.Deserialize<GameCommandResponse>(json);
+        return prior is null
+            ? new(false, "command.replay_unavailable", null, null)
+            : prior with { Replayed = true };
     }
 }
