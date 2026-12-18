@@ -82,13 +82,29 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var current = state.Deserialize<AliasState>();
         if (current is null) return Reject(state, "alias.invalid_state");
         if (current.Phase != "playing") return Reject(state, "alias.game_not_playing");
-        var actor = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
-        if (actor is null) return Reject(state, "platform.not_a_participant");
-        if (current.TurnEndsAt is not null && context.ReceivedAt >= current.TurnEndsAt)
-            return Reject(state, "alias.turn_expired");
-        if (actor.Team != current.CurrentTeam || actor.MemberId != current.CurrentTurnMemberId)
-            return Reject(state, "alias.not_your_turn");
-        var correct = commandType switch { "alias.correct" => true, "alias.skip" => false, _ => (bool?)null };
+        var isTimeout = commandType == "alias.timeout";
+        if (isTimeout)
+        {
+            if (context.MemberId != "__system__") return Reject(state, "platform.system_command_only");
+            if (current.TurnEndsAt is null || context.ReceivedAt < current.TurnEndsAt)
+                return Reject(state, "alias.turn_not_expired");
+        }
+        else
+        {
+            var actor = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
+            if (actor is null) return Reject(state, "platform.not_a_participant");
+            if (current.TurnEndsAt is not null && context.ReceivedAt >= current.TurnEndsAt)
+                return Reject(state, "alias.turn_expired");
+            if (actor.Team != current.CurrentTeam || actor.MemberId != current.CurrentTurnMemberId)
+                return Reject(state, "alias.not_your_turn");
+        }
+
+        var correct = commandType switch
+        {
+            "alias.correct" => true,
+            "alias.skip" or "alias.timeout" => false,
+            _ => (bool?)null
+        };
         if (correct is null) return Reject(state, "platform.unknown_command");
 
         var scores = new Dictionary<string, int>(current.Scores);
@@ -117,6 +133,12 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     }
 
     public JsonElement ProjectState(JsonElement state, GameViewer viewer) => state;
+
+    public DateTimeOffset? GetNextDeadline(JsonElement state)
+    {
+        var current = state.Deserialize<AliasState>();
+        return current?.Phase == "playing" ? current.TurnEndsAt : null;
+    }
 
     private static bool IsIntegerInRange(JsonElement element, string name, int minimum, int maximum) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
