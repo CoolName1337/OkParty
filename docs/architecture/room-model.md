@@ -54,3 +54,22 @@ The Alias settings contract currently describes `roundDurationSeconds`, `targetS
 ## Current implementation boundary
 
 The API includes a single-process in-memory development repository and basic create/join/start/close operations. The game catalogue and Alias preset validation are wired into room creation. This is not a production multi-instance runtime: there is no authentication, durable persistence, distributed concurrency control, rate limiting, schema-engine-based JSON Schema validation, QR image rendering, or full reconnect/presence expiry. QrPayload carries the join URL; the client renders that URL as a QR code. The current start endpoint changes the room lifecycle status but is not yet wired to the selected game's `IGameModule.Start` method.
+
+
+## Game launch pipeline
+
+The room start endpoint delegates to `RoomLaunchService` rather than directly changing the room status. The service serializes launch attempts per room in this single-process adapter, verifies that the requester is the host, resolves the selected `IGameModule`, constructs the participant list according to the room's host-participation setting, revalidates the setup against the actual participant count, and calls `IGameModule.Start`.
+
+Only when the module accepts the start does the service transition the room to `InGame`, persist a version-1 `GameSession`, and publish `RoomGameStarted` plus public start events through SignalR. Private events are not broadcast to the room group. `GET /api/v1/rooms/{code}/game?memberId=...` returns the module's viewer-specific projection, not the raw persisted state.
+
+New API services:
+
+- `GameSession` / `IGameSessionRepository`: initial game state and version metadata; currently in-memory.
+- `RoomLaunchService`: host authorization, participant assembly, setup revalidation, game module invocation, room transition, and realtime start notifications.
+
+### Launch API
+
+- `POST /api/v1/rooms/{code}/start` with `{ "memberId": "..." }` starts the selected module.
+- `GET /api/v1/rooms/{code}/game?memberId=...` returns the member's projected game session.
+
+This is a first vertical slice, not production launch infrastructure. Room locking and session storage are process-local, member IDs are not yet authenticated credentials, there is no distributed transaction/outbox, and command processing/version advancement is not implemented. A production implementation must make room transition and session creation atomic, use durable storage and distributed concurrency, authenticate membership, and dispatch private events through recipient-scoped connections.
