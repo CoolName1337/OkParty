@@ -141,7 +141,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 
     public DateTimeOffset? GetNextDeadline(JsonElement state)
     {
-        var current = state.Deserialize<AliasState>();
+        var current = state.Deserialize<AliasState>(StateJsonOptions);
         return current?.Phase == "playing" ? current.TurnEndsAt : null;
     }
 
