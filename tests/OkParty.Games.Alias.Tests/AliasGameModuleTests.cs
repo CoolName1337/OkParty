@@ -1,6 +1,7 @@
 using System.Text.Json;
 using OkParty.Contracts.Games;
 using OkParty.Games.Alias;
+using Xunit;
 
 namespace OkParty.Games.Alias.Tests;
 
