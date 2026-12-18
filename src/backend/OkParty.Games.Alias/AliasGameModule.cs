@@ -70,7 +70,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var state = JsonSerializer.SerializeToElement(new AliasState(
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 }, members,
-            0, Array.Empty<string>(), context.StartedAt.AddSeconds(duration), targetScore));
+            0, Array.Empty<string>(), context.StartedAt.AddSeconds(duration), targetScore, duration));
         return new GameStartResult(true, null, state, new[]
         {
             new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new { participantCount = members.Length, targetScore }))
@@ -101,7 +101,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var next = current with
         {
             Phase = phase, CurrentTeam = nextTeam, CurrentTurnMemberId = nextMember,
-            Scores = scores, CurrentCardIndex = current.CurrentCardIndex + 1
+            Scores = scores, CurrentCardIndex = current.CurrentCardIndex + 1,
+            TurnEndsAt = context.ReceivedAt.AddSeconds(current.RoundDurationSeconds)
         };
         var nextState = JsonSerializer.SerializeToElement(next);
         var eventPayload = JsonSerializer.SerializeToElement(new
@@ -128,6 +129,6 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     private sealed record AliasState(
         string Phase, int Round, int CurrentTeam, string CurrentTurnMemberId,
         Dictionary<string, int> Scores, AliasMember[] Members,
-        int CurrentCardIndex, string[] Cards, DateTimeOffset? TurnEndsAt, int TargetScore);
+        int CurrentCardIndex, string[] Cards, DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
 }
