@@ -1,4 +1,22 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: okparty-postgres
+    environment:
+      POSTGRES_DB: okparty
+      POSTGRES_USER: okparty
+      POSTGRES_PASSWORD: okparty
+    ports:
+      - "5432:5432"
+    volumes:
+      - okparty-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U okparty -d okparty"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   redis:
     image: redis:7.4-alpine
     container_name: okparty-redis
@@ -15,4 +33,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  okparty-postgres-data:
   okparty-redis-data:
