@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using OkParty.Api.Rooms;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
@@ -12,6 +13,22 @@ public sealed class GameCommandService(
     IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        var outcome = "exception";
+        try
+        {
+            var response = await SubmitCoreAsync(roomCode, request, ct);
+            outcome = response.Accepted ? "accepted" : "rejected";
+            return response;
+        }
+        finally
+        {
+            GameCommandMetrics.GameCommandProcessingSeconds.WithLabels(outcome).Observe(stopwatch.Elapsed.TotalSeconds);
+        }
+    }
+
+    private async Task<GameCommandResponse> SubmitCoreAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.MemberId) || string.IsNullOrWhiteSpace(request.CommandId) ||
             request.CommandId.Length > 128 || string.IsNullOrWhiteSpace(request.CommandType))
