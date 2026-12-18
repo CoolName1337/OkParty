@@ -9,7 +9,7 @@ public sealed class GameCatalog(IEnumerable<IGameDefinition> definitions, IEnume
     private readonly IReadOnlyDictionary<string, IGameDefinition> _definitions =
         definitions.ToDictionary(x => x.Definition.GameId, StringComparer.OrdinalIgnoreCase);
     private readonly IReadOnlyDictionary<string, IGamePresetProvider> _presetProviders =
-        presetProviders.ToDictionary(x => x.GetType().Name, StringComparer.Ordinal);
+        presetProviders.ToDictionary(x => x.GameId, StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<GameCatalogEntry> GetGames() => _definitions.Values
         .OrderBy(x => x.Definition.GameId, StringComparer.Ordinal)
@@ -53,11 +53,7 @@ public sealed class GameCatalog(IEnumerable<IGameDefinition> definitions, IEnume
         FindProvider(gameId)?.GetPresets() ?? Array.Empty<GamePresetDefinition>();
 
     private IGamePresetProvider? FindProvider(string gameId) =>
-        _definitions.TryGetValue(gameId, out var definition)
-            ? _presetProviders.Values.FirstOrDefault(provider =>
-                provider.GetType() == definition.GetType() ||
-                provider.GetType().IsAssignableFrom(definition.GetType()))
-            : null;
+        _presetProviders.TryGetValue(gameId, out var provider) ? provider : null;
 }
 
 public sealed record GameCatalogEntry(
