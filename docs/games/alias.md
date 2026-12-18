@@ -1,5 +1,27 @@
 # Alias — game module v1
 
+## Game definition
+
+Alias implements `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`.
+
+Capabilities: teams, host participation, custom settings, and spectator support (only the `party` preset enables spectators). The platform membership role remains host/player/spectator; Alias team membership is game state, not a platform room role.
+
+### Presets
+
+| Preset | Player bounds | Host plays by default | Spectators |
+|---|---:|---|---|
+| `quick` | 2–8 | Yes | No |
+| `classic` | 4–16 | Yes | No |
+| `party` | 6–24 | Yes | Yes |
+
+### Settings
+
+- `roundDurationSeconds`: 30–180, default 60.
+- `targetScore`: 5–200, default 30.
+- `teamMode`: `balanced` or `manual`, default `balanced`.
+
+The game definition validates the selected preset and settings and returns the normalized settings document. The JSON Schema is exposed as descriptive metadata for clients; server-side validation remains authoritative.
+
 ## Game loop
 
 Alias is a team-based word explanation game. A player explains a target word without saying the target word; teammates try to guess it before the turn ends. Correct answers increase the active team's score. Skipped cards advance without adding points.
@@ -31,4 +53,4 @@ The deck must never be included in a public room projection. A production implem
 
 ## Remaining game work
 
-Turn rotation, timers, card-pack selection, forbidden words, host controls, team balancing, and full private projections remain to be implemented before Alias is feature-complete.
+Turn rotation, timers, card-pack selection, forbidden words, host controls, team balancing, and full private projections remain to be implemented before Alias is feature-complete. The API room-start endpoint is not yet connected to `IGameModule.Start`.
