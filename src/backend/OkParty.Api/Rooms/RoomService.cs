@@ -1,23 +1,43 @@
 using System.Security.Cryptography;
+using System.Text.Json;
+using OkParty.Api.Games;
 using OkParty.Domain.Rooms;
 
 namespace OkParty.Api.Rooms;
 
-public sealed class RoomService(IRoomRepository repository)
+public sealed class RoomService(IRoomRepository repository, GameCatalog games)
 {
     public async Task<(Room Room, string HostMemberId)> CreateAsync(CreateRoomRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.GameId) || string.IsNullOrWhiteSpace(request.HostDisplayName))
             throw new ArgumentException("GameId and host display name are required.");
-        if (request.MinimumPlayers < 1 || request.MaximumPlayers < request.MinimumPlayers || request.MaximumPlayers > 100)
-            throw new ArgumentException("Player limits must satisfy 1 <= minimum <= maximum <= 100.");
+
+        var game = games.Find(request.GameId.Trim());
+        if (game is null) throw new ArgumentException("Unknown game.");
+        var presetId = string.IsNullOrWhiteSpace(request.PresetId)
+            ? game.Presets.FirstOrDefault()?.PresetId
+            : request.PresetId.Trim();
+        if (presetId is null) throw new ArgumentException("The game has no launch presets.");
+        var preset = game.Presets.FirstOrDefault(x =>
+            string.Equals(x.PresetId, presetId, StringComparison.OrdinalIgnoreCase));
+        if (preset is null) throw new ArgumentException("Unknown game preset.");
+
+        var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
+        var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
+        var settings = request.Settings.ValueKind == JsonValueKind.Undefined
+            ? JsonDocument.Parse("null").RootElement.Clone()
+            : request.Settings.Clone();
+        var validation = games.ValidateSetup(
+            game.Definition.GameId, preset.PresetId, preset.MinimumPlayers,
+            hostParticipates, allowSpectators, settings);
+        if (!validation.IsValid)
+            throw new ArgumentException($"Invalid game setup: {validation.ErrorCode}");
 
         var roomId = Guid.NewGuid().ToString("N");
         var hostId = Guid.NewGuid().ToString("N");
-        var settings = request.Settings.ValueKind == System.Text.Json.JsonValueKind.Undefined
-            ? System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
-        var setup = new RoomGameSetup(request.GameId.Trim(), request.PresetId, request.MinimumPlayers,
-            request.MaximumPlayers, request.HostParticipatesAsPlayer, request.AllowSpectators, settings);
+        var setup = new RoomGameSetup(game.Definition.GameId, preset.PresetId,
+            preset.MinimumPlayers, preset.MaximumPlayers, hostParticipates, allowSpectators,
+            validation.NormalizedSettings);
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
