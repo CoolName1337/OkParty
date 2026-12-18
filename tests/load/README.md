@@ -43,6 +43,58 @@ WARM_VUS=25 TARGET_VUS=200 WARMUP=30s RAMP=2m HOLD=3m \
 k6 run tests/load/okparty-load.js
 ```
 
+## Local observability stack (Prometheus + Grafana)
+
+The Compose observability profile adds:
+- API HTTP request count, in-flight requests and latency via the API `/metrics` endpoint;
+- PostgreSQL exporter metrics (connections, transactions, cache and database activity);
+- Redis exporter metrics (commands, clients, memory and server health);
+- .NET runtime/process metrics exposed by prometheus-net's built-in collectors where supported.
+
+Start dependencies and monitoring (API itself remains a local `dotnet run` process):
+
+```powershell
+docker compose up -d postgres redis prometheus grafana
+docker compose ps
+```
+
+Start the API in another PowerShell window:
+
+```powershell
+$env:ASPNETCORE_URLS = "http://localhost:8080"
+dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
+```
+
+Check that metrics are exposed at `http://localhost:8080/metrics`. Open:
+- Grafana: http://localhost:3000 (login: `admin`, password: `okparty-dev`)
+- Prometheus: http://localhost:9090/targets
+
+Grafana provisions the **OkParty / OkParty Load Test** dashboard automatically. Confirm all four scrape targets are UP before starting k6. If the API target is DOWN, verify the API is listening on port 8080 and that Docker Desktop resolves `host.docker.internal`.
+
+Run the controlled 200 VU profile and save a machine-readable k6 summary:
+
+```powershell
+$env:BASE_URL = "http://localhost:8080"
+$env:WARM_VUS = "25"
+$env:TARGET_VUS = "200"
+$env:WARMUP = "30s"
+$env:RAMP = "2m"
+$env:HOLD = "3m"
+k6 run --summary-export=tests/load/results-200vu.json tests/load/okparty-load.js
+```
+
+The k6 output now includes per-operation latency thresholds for room create/join, game start, room/game reads and commands. Keep Grafana open during the run; inspect the same time window afterwards. The dashboard is intended to show API request rate/latency/errors, PostgreSQL activity, Redis usage and .NET runtime data.
+
+For a quick container resource snapshot, run:
+
+```powershell
+docker stats --no-stream
+```
+
+Record the API process CPU and memory from Task Manager or Process Explorer as well: the API is launched directly on Windows, outside Docker, so `docker stats` does not include it. Also note the machine's CPU/RAM and whether k6 runs on the same machine as the API.
+
+**Security:** this is a local development-only monitoring stack. The API metrics endpoint and Grafana's development credentials are not intended to be exposed to the public internet. Do not reuse the sample Grafana password outside a disposable local environment.
+
 ## Initial guardrails
 
 The script starts with these provisional thresholds:
