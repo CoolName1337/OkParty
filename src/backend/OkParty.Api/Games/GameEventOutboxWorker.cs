@@ -1,0 +1,105 @@
+using Microsoft.AspNetCore.SignalR;
+using OkParty.Api.Rooms;
+using StackExchange.Redis;
+
+namespace OkParty.Api.Games;
+
+/// <summary>
+/// Delivers committed game events from Redis Streams. Entries are acknowledged only after
+/// SignalR accepts the send; a crash before acknowledgement causes at-least-once redelivery.
+/// </summary>
+public sealed class GameEventOutboxWorker(
+    IConnectionMultiplexer redis,
+    IHubContext<RoomHub> hub,
+    ILogger<GameEventOutboxWorker> logger) : BackgroundService
+{
+    private static readonly RedisKey StreamKey = "okparty:outbox:game-events";
+    private static readonly RedisValue GroupName = "signalr-delivery";
+    private readonly RedisValue _consumerName = Environment.MachineName;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var db = redis.GetDatabase();
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                try
+                {
+                    await db.StreamCreateConsumerGroupAsync(StreamKey, GroupName, "0-0", createStream: true);
+                }
+                catch (RedisException ex) when (ex.Message.Contains("BUSYGROUP", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The consumer group already exists.
+                }
+
+                // First drain entries pending for this stable consumer (e.g. after process restart).
+                var pending = await db.StreamReadGroupAsync(StreamKey, GroupName, _consumerName, "0-0", 32);
+                if (pending.Length > 0)
+                {
+                    await DeliverBatchAsync(db, pending, stoppingToken);
+                    continue;
+                }
+
+                var entries = await db.StreamReadGroupAsync(StreamKey, GroupName, _consumerName, ">", 32);
+                if (entries.Length == 0)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(400), stoppingToken);
+                    continue;
+                }
+
+                await DeliverBatchAsync(db, entries, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Game event outbox polling failed; entries remain pending for retry.");
+                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
+            }
+        }
+    }
+
+    private async Task DeliverBatchAsync(IDatabase db, StreamEntry[] entries, CancellationToken ct)
+    {
+        foreach (var entry in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            var fields = entry.Values.ToDictionary(x => x.Name.ToString(), x => x.Value.ToString(), StringComparer.Ordinal);
+            var roomId = fields.GetValueOrDefault("roomId");
+            var eventType = fields.GetValueOrDefault("eventType");
+            var payload = fields.GetValueOrDefault("payload") ?? "{}";
+            var version = long.TryParse(fields.GetValueOrDefault("version"), out var parsedVersion) ? parsedVersion : 0;
+            var isPrivate = fields.GetValueOrDefault("isPrivate") == "1";
+            var recipient = fields.GetValueOrDefault("recipientMemberId");
+
+            if (string.IsNullOrWhiteSpace(roomId) || string.IsNullOrWhiteSpace(eventType))
+            {
+                logger.LogWarning("Discarding malformed outbox entry {EntryId}.", entry.Id);
+                await db.StreamAcknowledgeAsync(StreamKey, GroupName, entry.Id);
+                continue;
+            }
+
+            if (eventType == "platform.version_advanced")
+            {
+                await hub.Clients.Group($"room:{roomId}").SendAsync("GameVersionAdvanced",
+                    new { roomId, version }, ct);
+            }
+            else if (isPrivate)
+            {
+                if (!string.IsNullOrWhiteSpace(recipient))
+                    await hub.Clients.Group($"member:{recipient}").SendAsync("GameEvent",
+                        new { roomId, version, type = eventType, payload }, ct);
+            }
+            else
+            {
+                await hub.Clients.Group($"room:{roomId}").SendAsync("GameEvent",
+                    new { roomId, version, type = eventType, payload }, ct);
+            }
+
+            await db.StreamAcknowledgeAsync(StreamKey, GroupName, entry.Id);
+        }
+    }
+}
