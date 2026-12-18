@@ -1,4 +1,6 @@
 using StackExchange.Redis;
+using System.Diagnostics;
+using OkParty.Api.Games;
 
 namespace OkParty.Api.Rooms;
 
@@ -9,17 +11,25 @@ public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
 
     public async Task<IAsyncDisposable> AcquireAsync(string roomId, CancellationToken cancellationToken)
     {
-        var key = (RedisKey)$"okparty:room-lock:{roomId}";
-        var token = Guid.NewGuid().ToString("N");
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (DateTimeOffset.UtcNow < deadline)
+        var stopwatch = Stopwatch.StartNew();
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (await _db.StringSetAsync(key, token, TimeSpan.FromSeconds(30), When.NotExists))
-                return new Lease(_db, key, token);
-            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+            var key = (RedisKey)$"okparty:room-lock:{roomId}";
+            var token = Guid.NewGuid().ToString("N");
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (await _db.StringSetAsync(key, token, TimeSpan.FromSeconds(30), When.NotExists))
+                    return new Lease(_db, key, token);
+                await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+            }
+            throw new TimeoutException("Could not acquire the room lock within 10 seconds.");
         }
-        throw new TimeoutException("Could not acquire the room lock within 10 seconds.");
+        finally
+        {
+            GameCommandMetrics.RoomLockWaitSeconds.Observe(stopwatch.Elapsed.TotalSeconds);
+        }
     }
 
     private sealed class Lease(IDatabase db, RedisKey key, RedisValue token) : IAsyncDisposable
