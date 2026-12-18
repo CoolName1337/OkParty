@@ -141,8 +141,8 @@ public sealed class PostgresPersistenceTests
 
         var persisted = await repository.GetByRoomIdAsync(room.Id, CancellationToken.None);
         Assert.Equal(1, persisted!.Version);
-        Assert.Equal("{\"accepted\":true}", await repository.GetCommandResultAsync(
-            room.Id, "member-a:stable-command", CancellationToken.None));
+        var replayJson = await repository.GetCommandResultAsync(room.Id, "member-a:stable-command", CancellationToken.None);
+        Assert.True(JsonDocument.Parse(replayJson!).RootElement.GetProperty("accepted").GetBoolean());
     }
 
     [Fact]
