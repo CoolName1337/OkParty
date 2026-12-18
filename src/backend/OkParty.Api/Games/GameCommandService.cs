@@ -27,7 +27,8 @@ public sealed class GameCommandService(
         if (member is null || member.Role != RoomRole.Player && !(member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer))
             return new(false, "room.not_a_player", null, null);
 
-        var replay = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
+        var idempotencyKey = $"{request.MemberId}:{request.CommandId}";
+        var replay = await sessions.GetCommandResultAsync(room.Id, idempotencyKey, ct);
         if (replay is not null) return Replay(replay);
 
         var session = await sessions.GetByRoomIdAsync(room.Id, ct);
@@ -37,7 +38,7 @@ public sealed class GameCommandService(
 
         var module = games.GetModule(session.GameId);
         if (module is null) return new(false, "game.module_not_registered", null, null);
-        return await ExecuteAsync(room, session, module, request.MemberId, request.CommandId,
+        return await ExecuteAsync(room, session, module, request.MemberId, idempotencyKey,
             request.ExpectedVersion, request.CommandType, request.Payload, ct);
     }
 
