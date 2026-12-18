@@ -29,8 +29,8 @@ k6 run tests/load/okparty-load.js
 
 ```bash
 BASE_URL=http://localhost:8080 \
-WARM_VUS=10 TARGET_VUS=50 \
-WARMUP=30s RAMP=60s HOLD=90s \
+WARM_VUS=25 TARGET_VUS=200 \
+WARMUP=30s RAMP=2m HOLD=3m \
 k6 run tests/load/okparty-load.js
 ```
 
@@ -39,7 +39,7 @@ k6 run tests/load/okparty-load.js
 Only run this against a dedicated test environment, never production. Increase concurrency gradually:
 
 ```bash
-WARM_VUS=25 TARGET_VUS=100 WARMUP=30s RAMP=2m HOLD=3m \
+WARM_VUS=25 TARGET_VUS=200 WARMUP=30s RAMP=2m HOLD=3m \
 k6 run tests/load/okparty-load.js
 ```
 
@@ -56,7 +56,7 @@ These are starting targets, not measured OkParty SLOs. Record results alongside 
 
 ## How to interpret results
 
-1. Compare request latency by the `operation` tag: room creation, join, room read, game state read, start and command.
+1. Compare request latency by the `operation` tag: room creation, join, room read, game state read, start and command. Stable `name` tags group dynamic room-code URLs under route templates and avoid high-cardinality URL time series.
 2. If reads degrade while command writes remain healthy, investigate query/index/cache strategy separately.
 3. If PostgreSQL connections or CPU saturate, inspect query plans, pool waits and transaction duration before increasing pool size.
 4. If command latency rises with Redis lock wait, inspect lock contention and lease duration.
