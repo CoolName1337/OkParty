@@ -1,62 +1,214 @@
 {
-  "annotations": { "list": [] },
+  "annotations": {
+    "list": []
+  },
   "editable": true,
   "panels": [
     {
       "type": "timeseries",
       "title": "HTTP requests / second",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
-      "targets": [{ "expr": "sum(rate(http_requests_received_total[1m]))", "legendFormat": "requests/s" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(http_requests_received_total[1m]))",
+          "legendFormat": "requests/s"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "HTTP request p95 latency",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
-      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))", "legendFormat": "p95" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "HTTP 5xx responses / second",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-      "targets": [{ "expr": "sum(rate(http_requests_received_total{code=~\"5..\"}[1m]))", "legendFormat": "5xx/s" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(http_requests_received_total{code=~\"5..\"}[1m]))",
+          "legendFormat": "5xx/s"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "PostgreSQL active connections",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
-      "targets": [{ "expr": "sum(pg_stat_activity_count)", "legendFormat": "connections" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(pg_stat_activity_count)",
+          "legendFormat": "connections"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "PostgreSQL transactions / second",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
-      "targets": [{ "expr": "sum(rate(pg_stat_database_xact_commit[1m]))", "legendFormat": "commits/s" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(pg_stat_database_xact_commit[1m]))",
+          "legendFormat": "commits/s"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "Redis memory",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
-      "targets": [{ "expr": "redis_memory_used_bytes", "legendFormat": "bytes" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "targets": [
+        {
+          "expr": "redis_memory_used_bytes",
+          "legendFormat": "bytes"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": "Redis commands / second",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
-      "targets": [{ "expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "commands/s" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "expr": "rate(redis_commands_processed_total[1m])",
+          "legendFormat": "commands/s"
+        }
+      ]
     },
     {
       "type": "timeseries",
       "title": ".NET GC heap size",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
-      "targets": [{ "expr": "dotnet_gc_heap_size_bytes", "legendFormat": "heap bytes" }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "expr": "dotnet_gc_heap_size_bytes",
+          "legendFormat": "heap bytes"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Room lock wait p95",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(okparty_room_lock_wait_seconds_bucket[5m])))",
+          "legendFormat": "lock wait p95"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "PostgreSQL connection acquire p95",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(okparty_postgres_connection_open_seconds_bucket[5m])))",
+          "legendFormat": "connection acquire p95"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Game command transaction p95",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(okparty_game_command_transaction_seconds_bucket[5m])))",
+          "legendFormat": "transaction p95"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Game command processing p95 by outcome",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 40
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, outcome) (rate(okparty_game_command_processing_seconds_bucket[5m])))",
+          "legendFormat": "{{outcome}} p95"
+        }
+      ]
     }
   ],
   "refresh": "5s",
   "schemaVersion": 39,
-  "tags": ["okparty", "load-test"],
-  "time": { "from": "now-30m", "to": "now" },
+  "tags": [
+    "okparty",
+    "load-test"
+  ],
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
   "timezone": "browser",
   "title": "OkParty Load Test",
   "uid": "okparty-load",
-  "version": 1
+  "version": 2
 }
