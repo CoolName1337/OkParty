@@ -4,49 +4,52 @@ namespace OkParty.Api.Infrastructure;
 
 public static class PostgresDatabase
 {
+    private const long MigrationLockId = 726020261219;
+
     public static async Task InitializeAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)
     {
-        const string sql = """
-            CREATE TABLE IF NOT EXISTS rooms (
+        const string migrationSql = """
+            CREATE TABLE rooms (
                 id text PRIMARY KEY,
                 code varchar(6) NOT NULL UNIQUE,
                 snapshot jsonb NOT NULL,
                 created_at timestamptz NOT NULL
             );
-
-            CREATE TABLE IF NOT EXISTS game_sessions (
+            CREATE TABLE game_sessions (
                 room_id text PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
-                game_id text NOT NULL,
-                version bigint NOT NULL,
-                snapshot jsonb NOT NULL,
+                game_id text NOT NULL, version bigint NOT NULL, snapshot jsonb NOT NULL,
                 updated_at timestamptz NOT NULL DEFAULT now()
             );
-
-            CREATE TABLE IF NOT EXISTS game_commands (
+            CREATE TABLE game_commands (
                 room_id text NOT NULL REFERENCES game_sessions(room_id) ON DELETE CASCADE,
-                command_id varchar(256) NOT NULL,
-                result jsonb NOT NULL,
+                command_id varchar(256) NOT NULL, result jsonb NOT NULL,
                 created_at timestamptz NOT NULL DEFAULT now(),
                 PRIMARY KEY (room_id, command_id)
             );
-
-            CREATE TABLE IF NOT EXISTS outbox_events (
+            CREATE TABLE outbox_events (
                 id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                room_id text NOT NULL,
-                version bigint NOT NULL,
-                event_type text NOT NULL,
-                payload jsonb NOT NULL,
-                is_private boolean NOT NULL DEFAULT false,
-                recipient_member_id text NULL,
-                created_at timestamptz NOT NULL DEFAULT now(),
+                room_id text NOT NULL, version bigint NOT NULL, event_type text NOT NULL,
+                payload jsonb NOT NULL, is_private boolean NOT NULL DEFAULT false,
+                recipient_member_id text NULL, created_at timestamptz NOT NULL DEFAULT now(),
                 dispatched_at timestamptz NULL
             );
-
-            CREATE INDEX IF NOT EXISTS ix_outbox_events_pending
-                ON outbox_events (id) WHERE dispatched_at IS NULL;
+            CREATE INDEX ix_outbox_events_pending ON outbox_events (id) WHERE dispatched_at IS NULL;
             """;
-
-        await using var command = dataSource.CreateCommand(sql);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var createHistory = new NpgsqlCommand("CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())", connection, transaction))
+            await createHistory.ExecuteNonQueryAsync(cancellationToken);
+        await using (var migrationLock = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@lock_id)", connection, transaction))
+        { migrationLock.Parameters.AddWithValue("lock_id", MigrationLockId); await migrationLock.ExecuteNonQueryAsync(cancellationToken); }
+        await using var check = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 1)", connection, transaction);
+        var applied = (bool)(await check.ExecuteScalarAsync(cancellationToken))!;
+        if (!applied)
+        {
+            await using var migration = new NpgsqlCommand(migrationSql, connection, transaction);
+            await migration.ExecuteNonQueryAsync(cancellationToken);
+            await using var record = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (1)", connection, transaction);
+            await record.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
     }
 }
