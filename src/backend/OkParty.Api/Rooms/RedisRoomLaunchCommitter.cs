@@ -9,7 +9,7 @@ namespace OkParty.Api.Rooms;
 public interface IRoomLaunchCommitter
 {
     Task CommitAsync(Room room, GameSession session, DateTimeOffset startedAt,
-        IReadOnlyList<GameEvent> startEvents, CancellationToken cancellationToken);
+        IReadOnlyList<GameEvent> startEvents, DateTimeOffset? nextDeadline, CancellationToken cancellationToken);
 }
 
 /// <summary>Atomically persists the room transition, initial game session, and launch outbox entries.</summary>
@@ -19,10 +19,14 @@ public sealed class RedisRoomLaunchCommitter(IConnectionMultiplexer redis) : IRo
     private readonly IDatabase _db = redis.GetDatabase();
 
     public async Task CommitAsync(Room room, GameSession session, DateTimeOffset startedAt,
-        IReadOnlyList<GameEvent> startEvents, CancellationToken cancellationToken)
+        IReadOnlyList<GameEvent> startEvents, DateTimeOffset? nextDeadline, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var events = startEvents.Append(new GameEvent("platform.room_started",
+        var events = startEvents
+            .Append(nextDeadline is null
+                ? new GameEvent("platform.timer_cancelled", JsonSerializer.SerializeToElement(new { }))
+                : new GameEvent("platform.timer_scheduled", JsonSerializer.SerializeToElement(new { dueAtUnixMs = nextDeadline.Value.ToUnixTimeMilliseconds() })))
+            .Append(new GameEvent("platform.room_started",
             JsonSerializer.SerializeToElement(new { session.GameId, startedAt })))
             .Append(new GameEvent("platform.version_advanced", JsonSerializer.SerializeToElement(new { })))
             .Select(gameEvent => new
