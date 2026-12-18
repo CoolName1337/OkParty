@@ -24,13 +24,13 @@ public sealed class GameCommandService(
         if (member is null || member.Role != RoomRole.Player && !(member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer))
             return new(false, "room.not_a_player", null, null);
 
+        var replay = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
+        if (replay is not null) return Replay(replay);
+
         var session = await sessions.GetByRoomIdAsync(room.Id, ct);
         if (session is null) return new(false, "game.session_not_found", null, null);
         if (request.ExpectedVersion != session.Version)
-        {
-            var replay = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
-            return replay is null ? new(false, "game.version_conflict", session.Version, null) : Replay(replay);
-        }
+            return new(false, "game.version_conflict", session.Version, null);
 
         var module = games.GetModule(session.GameId);
         if (module is null) return new(false, "game.module_not_registered", null, null);
