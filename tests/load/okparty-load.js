@@ -22,6 +22,12 @@ export const options = {
   thresholds: {
     http_req_failed: ["rate<0.01"],
     http_req_duration: ["p(95)<1000", "p(99)<2000"],
+    'http_req_duration{operation:room_create}': ["p(95)<1000"],
+    'http_req_duration{operation:room_join}': ["p(95)<1000"],
+    'http_req_duration{operation:game_start}': ["p(95)<1000"],
+    'http_req_duration{operation:room_read}': ["p(95)<1000"],
+    'http_req_duration{operation:game_state_read}': ["p(95)<1000"],
+    'http_req_duration{operation:game_command}': ["p(95)<1000"],
     checks: ["rate>0.99"],
   },
 };
