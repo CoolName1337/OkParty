@@ -4,6 +4,7 @@ namespace OkParty.Domain.Rooms;
 
 public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected);
 public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings);
+public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
 
 /// <summary>Platform-owned room aggregate. Game-specific rules live in the selected game module.</summary>
 public sealed class Room
@@ -23,6 +24,18 @@ public sealed class Room
             throw new ArgumentOutOfRangeException(nameof(gameSetup));
         Id = id; Code = code; HostMemberId = hostMemberId; GameSetup = gameSetup; CreatedAt = createdAt;
         _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true));
+    }
+
+    public RoomSnapshot ToSnapshot() => new(Id, Code, HostMemberId, GameSetup, Status, CreatedAt, _members.ToArray());
+
+    public static Room FromSnapshot(RoomSnapshot snapshot)
+    {
+        var host = snapshot.Members.Single(x => x.MemberId == snapshot.HostMemberId);
+        var room = new Room(snapshot.Id, snapshot.Code, snapshot.HostMemberId, host.DisplayName, snapshot.GameSetup, snapshot.CreatedAt);
+        room._members.Clear();
+        room._members.AddRange(snapshot.Members);
+        room.Status = snapshot.Status;
+        return room;
     }
 
     public RoomMember AddMember(string memberId, string displayName, RoomRole requestedRole, DateTimeOffset now)
