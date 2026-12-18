@@ -69,5 +69,6 @@ public interface IGameDefinition
 /// <summary>Supplies the launch presets exposed by a game.</summary>
 public interface IGamePresetProvider
 {
+    string GameId { get; }
     IReadOnlyList<GamePresetDefinition> GetPresets();
 }
