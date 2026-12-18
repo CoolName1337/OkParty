@@ -139,10 +139,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 
     public JsonElement ProjectState(JsonElement state, GameViewer viewer) => state;
 
-    public DateTimeOffset? GetNextDeadline(JsonElement state)
+    public GameScheduledAction? GetNextScheduledAction(JsonElement state)
     {
         var current = state.Deserialize<AliasState>(StateJsonOptions);
-        return current?.Phase == "playing" ? current.TurnEndsAt : null;
+        if (current?.Phase != "playing" || current.TurnEndsAt is null) return null;
+        return new GameScheduledAction(
+            $"turn:{current.Round}:{current.CurrentCardIndex}",
+            current.TurnEndsAt.Value,
+            "alias.timeout",
+            JsonSerializer.SerializeToElement(new { }));
     }
 
     private static bool IsIntegerInRange(JsonElement element, string name, int minimum, int maximum) =>
