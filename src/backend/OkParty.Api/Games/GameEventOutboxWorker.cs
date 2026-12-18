@@ -12,6 +12,7 @@ namespace OkParty.Api.Games;
 public sealed class GameEventOutboxWorker(
     IConnectionMultiplexer redis,
     IHubContext<RoomHub> hub,
+    IGameTimerQueue timers,
     ILogger<GameEventOutboxWorker> logger) : BackgroundService
 {
     private static readonly RedisKey StreamKey = "okparty:outbox:game-events";
@@ -83,7 +84,17 @@ public sealed class GameEventOutboxWorker(
                 continue;
             }
 
-            if (eventType == "platform.room_started")
+            if (eventType == "platform.timer_scheduled")
+            {
+                using var document = JsonDocument.Parse(payload);
+                var dueAt = document.RootElement.GetProperty("dueAtUnixMs").GetInt64();
+                await timers.ScheduleAsync(roomId, DateTimeOffset.FromUnixTimeMilliseconds(dueAt), ct);
+            }
+            else if (eventType == "platform.timer_cancelled")
+            {
+                await timers.RemoveAsync(roomId, ct);
+            }
+            else if (eventType == "platform.room_started")
             {
                 using var document = JsonDocument.Parse(payload);
                 await hub.Clients.Group($"room:{roomId}").SendAsync("RoomGameStarted",
