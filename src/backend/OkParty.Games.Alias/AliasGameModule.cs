@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OkParty.Contracts.Games;
 
 namespace OkParty.Games.Alias;
@@ -52,24 +53,30 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (request.HostParticipatesAsPlayer && !Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
             return GameSetupValidation.Reject("game.host_participation_not_supported");
 
-        var settings = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
-            ? preset.DefaultSettings.Clone()
+        var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
+            ? JsonDocument.Parse("{}").RootElement.Clone()
             : request.Settings.Clone();
-        if (settings.ValueKind != JsonValueKind.Object)
+        if (overrides.ValueKind != JsonValueKind.Object)
             return GameSetupValidation.Reject("game.settings_must_be_object");
 
         var allowed = new HashSet<string>(StringComparer.Ordinal)
             { "roundDurationSeconds", "targetScore", "teamMode" };
-        foreach (var property in settings.EnumerateObject())
+        foreach (var property in overrides.EnumerateObject())
             if (!allowed.Contains(property.Name))
                 return GameSetupValidation.Reject("game.settings_unknown_property");
 
-        var roundDuration = ReadInt(settings, "roundDurationSeconds", 60);
-        var targetScore = ReadInt(settings, "targetScore", 30);
-        var teamMode = settings.TryGetProperty("teamMode", out var mode) ? mode.GetString() : "balanced";
-        if (roundDuration is < 30 or > 180 || targetScore is < 5 or > 200 ||
-            teamMode is not ("balanced" or "manual"))
+        var merged = JsonNode.Parse(preset.DefaultSettings.GetRawText())!.AsObject();
+        foreach (var property in overrides.EnumerateObject())
+            merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        var settings = JsonSerializer.SerializeToElement(merged);
+
+        if (!IsIntegerInRange(settings, "roundDurationSeconds", 30, 180) ||
+            !IsIntegerInRange(settings, "targetScore", 5, 200) ||
+            !settings.TryGetProperty("teamMode", out var mode) ||
+            mode.ValueKind != JsonValueKind.String ||
+            mode.GetString() is not ("balanced" or "manual"))
             return GameSetupValidation.Reject("game.settings_out_of_range");
+
         return GameSetupValidation.Accept(preset, settings);
     }
 
@@ -117,8 +124,12 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         return JsonSerializer.SerializeToElement(safe);
     }
 
-    private static int ReadInt(JsonElement element, string name, int fallback) =>
-        element.TryGetProperty(name, out var value) && value.TryGetInt32(out var parsed) ? parsed : fallback;
+    private static bool IsIntegerInRange(JsonElement element, string name, int minimum, int maximum) =>
+        element.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt32(out var parsed) &&
+        parsed >= minimum && parsed <= maximum;
+
     private static GameStartResult RejectStart(string code) =>
         new(false, code, JsonSerializer.SerializeToElement(new { }), Array.Empty<GameEvent>());
     private static GameCommandResult Reject(JsonElement state, string code) =>
