@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OkParty.Api.Rooms;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 
