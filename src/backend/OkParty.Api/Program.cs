@@ -1,3 +1,4 @@
+using Npgsql;
 using OkParty.Api.Games;
 using OkParty.Api.Infrastructure;
 using OkParty.Api.Rooms;
@@ -8,26 +9,34 @@ using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
+var postgresConnection = builder.Configuration.GetConnectionString("Postgres")
+    ?? "Host=localhost;Port=5432;Database=okparty;Username=okparty;Password=okparty";
+
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(postgresConnection));
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnection));
-builder.Services.AddHealthChecks().AddCheck<RedisHealthCheck>("redis");
+builder.Services.AddHealthChecks()
+    .AddCheck<RedisHealthCheck>("redis")
+    .AddCheck<PostgresHealthCheck>("postgres");
 builder.Services.AddSignalR().AddStackExchangeRedis(redisConnection);
 builder.Services.AddSingleton<AliasGameModule>();
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
-builder.Services.AddSingleton<IRoomRepository, RedisRoomRepository>();
-builder.Services.AddSingleton<IGameSessionRepository, RedisGameSessionRepository>();
+builder.Services.AddSingleton<IRoomRepository, PostgresRoomRepository>();
+builder.Services.AddSingleton<IGameSessionRepository, PostgresGameSessionRepository>();
 builder.Services.AddSingleton<IGameTimerQueue, RedisGameTimerQueue>();
 builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
-builder.Services.AddSingleton<IRoomLaunchCommitter, RedisRoomLaunchCommitter>();
+builder.Services.AddSingleton<IRoomLaunchCommitter, PostgresRoomLaunchCommitter>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
 builder.Services.AddSingleton<GameCommandService>();
+builder.Services.AddHostedService<PostgresOutboxRelayWorker>();
 builder.Services.AddHostedService<GameEventOutboxWorker>();
 builder.Services.AddHostedService<GameTimerWorker>();
 
 var app = builder.Build();
+await PostgresDatabase.InitializeAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
 app.MapHealthChecks("/health/ready");
