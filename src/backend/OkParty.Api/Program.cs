@@ -3,8 +3,11 @@ using OkParty.Api.Rooms;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
+using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
+var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnection));
 builder.Services.AddHealthChecks();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<AliasGameModule>();
@@ -12,10 +15,11 @@ builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGame
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
-builder.Services.AddSingleton<IRoomRepository, InMemoryRoomRepository>();
-builder.Services.AddSingleton<IGameSessionRepository, InMemoryGameSessionRepository>();
+builder.Services.AddSingleton<IRoomRepository, RedisRoomRepository>();
+builder.Services.AddSingleton<IGameSessionRepository, RedisGameSessionRepository>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
+builder.Services.AddSingleton<GameCommandService>();
 
 var app = builder.Build();
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
@@ -49,6 +53,7 @@ rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IR
     {
         var memberId = Guid.NewGuid().ToString("N");
         room.AddMember(memberId, request.DisplayName, request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, DateTimeOffset.UtcNow);
+        await repository.SaveAsync(room, ct);
         return Results.Ok(new { memberId, room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
@@ -65,11 +70,29 @@ rooms.MapGet("/{code}/game", async (string code, [Microsoft.AspNetCore.Mvc.FromQ
     var session = await launcher.GetSessionAsync(code, memberId, ct);
     return session is null ? Results.NotFound() : Results.Ok(session);
 });
+rooms.MapPost("/{code}/commands", async (string code, SubmitGameCommandRequest request, GameCommandService commands, CancellationToken ct) =>
+{
+    var result = await commands.SubmitAsync(code, request, ct);
+    if (result.Accepted) return Results.Ok(result);
+    var status = result.ErrorCode switch
+    {
+        "room.not_found" => 404,
+        "room.not_a_player" => 403,
+        "game.version_conflict" => 409,
+        _ => 400
+    };
+    return Results.Problem(statusCode: status, title: result.ErrorCode, extensions: new Dictionary<string, object?> { ["currentVersion"] = result.Version });
+});
 rooms.MapPost("/{code}/close", async (string code, RoomActionRequest request, IRoomRepository repository, CancellationToken ct) =>
 {
     var room = await repository.GetByCodeAsync(code, ct);
     if (room is null) return Results.NotFound();
-    try { room.Close(request.MemberId); return Results.Ok(new { status = room.Status.ToString() }); }
+    try
+    {
+        room.Close(request.MemberId);
+        await repository.SaveAsync(room, ct);
+        return Results.Ok(new { status = room.Status.ToString() });
+    }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
 app.MapHub<RoomHub>("/hubs/rooms");
