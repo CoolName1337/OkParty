@@ -30,18 +30,20 @@ The platform owns command transport, room membership checks, optimistic concurre
 }
 ```
 
-The runtime checks room lifecycle and player membership, returns the stored response for a repeated command ID, rejects stale expected versions, invokes the selected module, then atomically commits the next session version and idempotency record. Redis uses a Lua compare-and-swap script so two API instances cannot both advance the same version. Public events are broadcast to the room group; recipient-addressed private events go to a member group. Clients should apply events only when their version is the next expected version and refresh the projected state after a gap.
+The runtime checks room lifecycle and player membership, returns the stored response for a repeated command ID, rejects stale expected versions, invokes the selected module, then atomically commits the next session version and idempotency record. Redis uses a Lua compare-and-swap script so two API instances cannot both advance the same version. Public events are broadcast to the room group; recipient-addressed private events are routed to member groups once authenticated member-group joining is implemented. Clients should apply events only when their version is the next expected version and refresh projected state after a gap.
 
-### Persistence and local development
+Alias v1 now validates that only the active player on the active team can submit `alias.correct` or `alias.skip`, enforces the configured turn deadline, alternates turns between teams, tracks scores, and marks the session complete at the target score. Card content/deck distribution is not implemented yet.
 
-Redis is now the default adapter for both room snapshots and game sessions. Start it with:
+## Redis and local development
+
+Redis is the default adapter for both room snapshots and game sessions. Start it with:
 
 ```bash
 docker compose up -d redis
 ```
 
-The Redis volume enables AOF persistence. Configure `ConnectionStrings:Redis` to point at the Redis endpoint. In-memory repositories remain available as development/test adapters but are no longer registered by default.
+The Redis volume enables AOF persistence. Configure `ConnectionStrings:Redis` to point at the Redis endpoint. Room join/start/close operations share a Redis lease lock across API instances. In-memory repositories remain available as development/test adapters but are no longer registered by default.
 
 ## Current production boundaries
 
-Redis persistence and atomic session command commits are implemented, but Redis is not a substitute for a relational system of record for all future platform data. Room mutations still need a distributed lock or aggregate-level CAS to prevent concurrent join/start lost updates. Room transition and initial session creation are not yet a single atomic transaction. Authentication is not implemented: member IDs are still request values, and SignalR group-join methods need authorization before exposure to untrusted clients. The current Alias module is a minimal vertical slice, not a complete Alias game: card content, timer lifecycle, turn rotation, team setup UX, and full scoring/round completion remain to be implemented. Realtime delivery is best-effort; a durable transactional outbox is the next production-hardening step.
+Redis persistence and atomic session command commits are implemented, but Redis is not a substitute for a relational system of record for future platform data. Room state and initial game session are still written as two separate operations, so a process/storage failure between them can leave a partially completed launch. Redis room snapshots use distributed leases for current mutation endpoints; new mutation endpoints must use the same lock. Authentication is not implemented: member IDs remain request values, and room SignalR joining is not yet authorized. Member-group joining is deliberately not exposed until identity verification exists. Realtime delivery is best-effort; a durable transactional outbox is the next production-hardening step.
