@@ -10,12 +10,13 @@ public interface IGameModule
     GameStartResult Start(GameStartContext context, JsonElement settings);
     GameCommandResult HandleCommand(JsonElement state, GameCommandContext context, string commandType, JsonElement payload);
     JsonElement ProjectState(JsonElement state, GameViewer viewer);
-    DateTimeOffset? GetNextDeadline(JsonElement state) => null;
+    GameScheduledAction? GetNextScheduledAction(JsonElement state) => null;
 }
 
 public sealed record GameStartContext(string RoomId, IReadOnlyList<GameParticipant> Participants, DateTimeOffset StartedAt);
 public sealed record GameParticipant(string MemberId, string DisplayName);
 public sealed record GameCommandContext(string RoomId, string SessionId, string MemberId, string CommandId, long ExpectedVersion, DateTimeOffset ReceivedAt);
+public sealed record GameScheduledAction(string ActionId, DateTimeOffset DueAt, string CommandType, JsonElement Payload);
 public sealed record GameViewer(string MemberId, string Role);
 public sealed record GameStartResult(bool Accepted, string? ErrorCode, JsonElement InitialState, IReadOnlyList<GameEvent> Events);
 public sealed record GameCommandResult(bool Accepted, string? ErrorCode, JsonElement State, IReadOnlyList<GameEvent> Events);
