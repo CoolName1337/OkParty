@@ -3,19 +3,21 @@ using OkParty.Contracts.Games;
 
 namespace OkParty.Api.Games;
 
-/// <summary>Application-facing catalog of game definitions and their launch presets.</summary>
-public sealed class GameCatalog(IEnumerable<IGameDefinition> definitions, IEnumerable<IGamePresetProvider> presetProviders)
+public sealed class GameCatalog(
+    IEnumerable<IGameDefinition> definitions,
+    IEnumerable<IGamePresetProvider> presetProviders,
+    IEnumerable<IGameModule> modules)
 {
     private readonly IReadOnlyDictionary<string, IGameDefinition> _definitions =
         definitions.ToDictionary(x => x.Definition.GameId, StringComparer.OrdinalIgnoreCase);
     private readonly IReadOnlyDictionary<string, IGamePresetProvider> _presetProviders =
         presetProviders.ToDictionary(x => x.GameId, StringComparer.OrdinalIgnoreCase);
+    private readonly IReadOnlyDictionary<string, IGameModule> _modules =
+        modules.ToDictionary(x => x.GameId, StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<GameCatalogEntry> GetGames() => _definitions.Values
         .OrderBy(x => x.Definition.GameId, StringComparer.Ordinal)
-        .Select(definition => new GameCatalogEntry(
-            definition.Definition,
-            GetPresets(definition.Definition.GameId)))
+        .Select(definition => new GameCatalogEntry(definition.Definition, GetPresets(definition.Definition.GameId)))
         .ToArray();
 
     public GameCatalogEntry? Find(string gameId) =>
@@ -23,23 +25,19 @@ public sealed class GameCatalog(IEnumerable<IGameDefinition> definitions, IEnume
             ? new GameCatalogEntry(definition.Definition, GetPresets(gameId))
             : null;
 
+    public IGameModule? GetModule(string gameId) =>
+        _modules.TryGetValue(gameId, out var module) ? module : null;
+
     public GameSetupValidation ValidateSetup(
-        string gameId,
-        string presetId,
-        int playerCount,
-        bool hostParticipatesAsPlayer,
-        bool allowSpectators,
-        JsonElement settings)
+        string gameId, string presetId, int playerCount,
+        bool hostParticipatesAsPlayer, bool allowSpectators, JsonElement settings)
     {
         if (!_definitions.TryGetValue(gameId, out var definition))
             return GameSetupValidation.Reject("game.unknown");
-        var provider = FindProvider(gameId);
-        var preset = provider?.GetPresets().FirstOrDefault(x =>
+        var preset = FindProvider(gameId)?.GetPresets().FirstOrDefault(x =>
             string.Equals(x.PresetId, presetId, StringComparison.OrdinalIgnoreCase));
-        if (preset is null)
-            return GameSetupValidation.Reject("game.unknown_preset");
-        if (playerCount < definition.Definition.MinimumPlayers ||
-            playerCount > definition.Definition.MaximumPlayers)
+        if (preset is null) return GameSetupValidation.Reject("game.unknown_preset");
+        if (playerCount < definition.Definition.MinimumPlayers || playerCount > definition.Definition.MaximumPlayers)
             return GameSetupValidation.Reject("game.player_count_out_of_range");
         if (playerCount < preset.MinimumPlayers || playerCount > preset.MaximumPlayers)
             return GameSetupValidation.Reject("game.player_count_out_of_preset_range");
@@ -56,6 +54,4 @@ public sealed class GameCatalog(IEnumerable<IGameDefinition> definitions, IEnume
         _presetProviders.TryGetValue(gameId, out var provider) ? provider : null;
 }
 
-public sealed record GameCatalogEntry(
-    GameDefinitionDescriptor Definition,
-    IReadOnlyList<GamePresetDefinition> Presets);
+public sealed record GameCatalogEntry(GameDefinitionDescriptor Definition, IReadOnlyList<GamePresetDefinition> Presets);
