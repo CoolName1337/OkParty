@@ -1,0 +1,21 @@
+using System.Text.Json;
+
+namespace OkParty.Contracts.Games;
+
+/// <summary>Transport- and persistence-agnostic game rules contract.</summary>
+public interface IGameModule
+{
+    string GameId { get; }
+    int ContractVersion { get; }
+    GameStartResult Start(GameStartContext context, JsonElement settings);
+    GameCommandResult HandleCommand(JsonElement state, GameCommandContext context, string commandType, JsonElement payload);
+    JsonElement ProjectState(JsonElement state, GameViewer viewer);
+}
+
+public sealed record GameStartContext(string RoomId, IReadOnlyList<GameParticipant> Participants, DateTimeOffset StartedAt);
+public sealed record GameParticipant(string MemberId, string DisplayName);
+public sealed record GameCommandContext(string RoomId, string SessionId, string MemberId, string CommandId, long ExpectedVersion, DateTimeOffset ReceivedAt);
+public sealed record GameViewer(string MemberId, string Role);
+public sealed record GameStartResult(bool Accepted, string? ErrorCode, JsonElement InitialState, IReadOnlyList<GameEvent> Events);
+public sealed record GameCommandResult(bool Accepted, string? ErrorCode, JsonElement State, IReadOnlyList<GameEvent> Events);
+public sealed record GameEvent(string EventType, JsonElement Payload, bool IsPrivate = false, string? RecipientMemberId = null);
