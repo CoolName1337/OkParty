@@ -22,7 +22,7 @@ public static class GameCommandMetrics
         "Time spent in the PostgreSQL game-command transaction, including commit.",
         new HistogramConfiguration { Buckets = Buckets });
 
-    public static readonly HistogramVec GameCommandProcessingSeconds = Metrics.CreateHistogram(
+    public static readonly Histogram GameCommandProcessingSeconds = Metrics.CreateHistogram(
         "okparty_game_command_processing_seconds",
         "End-to-end server processing time for a submitted game command.",
         new HistogramConfiguration
