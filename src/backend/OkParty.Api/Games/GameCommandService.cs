@@ -9,7 +9,7 @@ public sealed record SubmitGameCommandRequest(string MemberId, string CommandId,
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
-    IRoomRepository rooms, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers)
+    IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
     {
@@ -17,7 +17,10 @@ public sealed class GameCommandService(
             request.CommandId.Length > 128 || string.IsNullOrWhiteSpace(request.CommandType))
             return new(false, "command.invalid_request", null, null);
 
-        var room = await rooms.GetByCodeAsync(roomCode, ct);
+        var initial = await rooms.GetByCodeAsync(roomCode, ct);
+        if (initial is null) return new(false, "room.not_found", null, null);
+        await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+        var room = await rooms.GetByIdAsync(initial.Id, ct);
         if (room is null) return new(false, "room.not_found", null, null);
         if (room.Status != RoomStatus.InGame) return new(false, "room.not_in_game", null, null);
         var member = room.Members.SingleOrDefault(x => x.MemberId == request.MemberId);
@@ -41,6 +44,13 @@ public sealed class GameCommandService(
     /// <summary>Called by the server timer worker; timeout commands are not accepted from clients.</summary>
     public async Task ProcessDueTimerAsync(string roomId, CancellationToken ct)
     {
+        var initial = await rooms.GetByIdAsync(roomId, ct);
+        if (initial is null)
+        {
+            await timers.RemoveAsync(roomId, ct);
+            return;
+        }
+        await using var lease = await roomLock.AcquireAsync(roomId, ct);
         var room = await rooms.GetByIdAsync(roomId, ct);
         if (room is null || room.Status != RoomStatus.InGame)
         {
