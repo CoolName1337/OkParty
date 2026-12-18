@@ -13,7 +13,7 @@ public interface IGameSessionRepository
     Task SaveAsync(GameSession session, CancellationToken cancellationToken);
     Task<GameSession?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken);
     Task<string?> GetCommandResultAsync(string roomId, string commandId, CancellationToken cancellationToken);
-    Task<bool> TryCommitCommandAsync(GameSession session, long expectedVersion, string commandId, string commandResult, CancellationToken cancellationToken);
+    Task<bool> TryCommitCommandAsync(GameSession session, long expectedVersion, string commandId, string commandResult, string outboxEventsJson, CancellationToken cancellationToken);
 }
 
 /// <summary>Development-only, single-process session store with atomic version checks.</summary>
@@ -44,7 +44,7 @@ public sealed class InMemoryGameSessionRepository : IGameSessionRepository
         return Task.FromResult(result);
     }
 
-    public Task<bool> TryCommitCommandAsync(GameSession session, long expectedVersion, string commandId, string commandResult, CancellationToken cancellationToken)
+    public Task<bool> TryCommitCommandAsync(GameSession session, long expectedVersion, string commandId, string commandResult, string outboxEventsJson, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gates.GetOrAdd(session.RoomId, _ => new object()))
