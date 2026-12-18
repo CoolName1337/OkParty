@@ -69,6 +69,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
         var state = JsonSerializer.SerializeToElement(new AliasState(
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
+            new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 },
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 }, members,
             0, Array.Empty<string>(), context.StartedAt.AddSeconds(duration), targetScore, duration));
         return new GameStartResult(true, null, state, new[]
@@ -112,12 +113,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (correct.Value) scores[teamKey] = scores.GetValueOrDefault(teamKey) + 1;
         var phase = scores[teamKey] >= current.TargetScore ? "completed" : "playing";
         var nextTeam = 1 - current.CurrentTeam;
-        var nextMember = current.Members.Where(x => x.Team == nextTeam)
-            .OrderBy(x => x.MemberId, StringComparer.Ordinal).First().MemberId;
+        var turnCounts = new Dictionary<string, int>(current.TeamTurnCounts);
+        turnCounts[teamKey] = turnCounts.GetValueOrDefault(teamKey) + 1;
+        var nextTeamKey = nextTeam.ToString();
+        var nextTeamMembers = current.Members.Where(x => x.Team == nextTeam).ToArray();
+        var nextMember = nextTeamMembers[turnCounts.GetValueOrDefault(nextTeamKey) % nextTeamMembers.Length].MemberId;
         var next = current with
         {
             Phase = phase, CurrentTeam = nextTeam, CurrentTurnMemberId = nextMember,
-            Scores = scores, CurrentCardIndex = current.CurrentCardIndex + 1,
+            Scores = scores, TeamTurnCounts = turnCounts, CurrentCardIndex = current.CurrentCardIndex + 1,
             TurnEndsAt = context.ReceivedAt.AddSeconds(current.RoundDurationSeconds)
         };
         var nextState = JsonSerializer.SerializeToElement(next);
@@ -150,7 +154,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 
     private sealed record AliasState(
         string Phase, int Round, int CurrentTeam, string CurrentTurnMemberId,
-        Dictionary<string, int> Scores, AliasMember[] Members,
+        Dictionary<string, int> Scores, Dictionary<string, int> TeamTurnCounts, AliasMember[] Members,
         int CurrentCardIndex, string[] Cards, DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
 }
