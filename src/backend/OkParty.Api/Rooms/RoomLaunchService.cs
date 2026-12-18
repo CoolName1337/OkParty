@@ -76,6 +76,16 @@ public sealed class RoomLaunchService(
                 new { roomId = room.Id, gameId = module.GameId, version = session.Version, startedAt },
                 ct);
 
+            foreach (var gameEvent in gameResult.Events.Where(item => !item.IsPrivate))
+            {
+                await hub.Clients.Group($"room:{room.Id}").SendAsync(
+                    "GameEvent",
+                    new { roomId = room.Id, version = session.Version, type = gameEvent.EventType, payload = gameEvent.Payload },
+                    ct);
+            }
+
+            // Private start events are deliberately not broadcast to the room group.
+            // A recipient-scoped delivery channel will be added with authenticated member connections.
             return LaunchRoomResult.Started(session);
         }
         finally { gate.Release(); }
