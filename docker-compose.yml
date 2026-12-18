@@ -94,3 +94,5 @@ services:
 volumes:
   okparty-postgres-data:
   okparty-redis-data:
+  okparty-prometheus-data:
+  okparty-grafana-data:
