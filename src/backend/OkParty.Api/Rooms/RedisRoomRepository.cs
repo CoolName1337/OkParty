@@ -4,7 +4,6 @@ using StackExchange.Redis;
 
 namespace OkParty.Api.Rooms;
 
-/// <summary>Redis-backed room store. Room snapshots are durable across API process restarts.</summary>
 public sealed class RedisRoomRepository(IConnectionMultiplexer redis) : IRoomRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -15,22 +14,22 @@ public sealed class RedisRoomRepository(IConnectionMultiplexer redis) : IRoomRep
     public async Task AddAsync(Room room, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        const string script = """
+            if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+            redis.call('SET', KEYS[1], ARGV[1])
+            redis.call('SET', KEYS[2], ARGV[2])
+            return 1
+            """;
         var payload = JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions);
-        var transaction = _db.CreateTransaction();
-        _ = transaction.StringSetAsync(RoomKey(room.Id), payload, When.NotExists);
-        _ = transaction.StringSetAsync(CodeKey(room.Code), room.Id, When.NotExists);
-        if (!await transaction.ExecuteAsync())
-        {
-            await _db.KeyDeleteAsync(RoomKey(room.Id));
-            throw new InvalidOperationException("Room code collision; retry room creation.");
-        }
+        var result = (long)await _db.ScriptEvaluateAsync(script,
+            [RoomKey(room.Id), CodeKey(room.Code)], [payload, room.Id]);
+        if (result != 1) throw new InvalidOperationException("Room code collision; retry room creation.");
     }
 
     public async Task SaveAsync(Room room, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var payload = JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions);
-        await _db.StringSetAsync(RoomKey(room.Id), payload);
+        await _db.StringSetAsync(RoomKey(room.Id), JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions));
     }
 
     public async Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken)
