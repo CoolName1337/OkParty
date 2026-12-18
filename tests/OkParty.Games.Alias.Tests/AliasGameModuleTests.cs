@@ -137,7 +137,7 @@ public sealed class AliasGameModuleTests
     public void GetNextDeadline_ExposesCurrentTurnDeadline()
     {
         var (start, startedAt) = StartGame();
-        Assert.Equal(startedAt.AddSeconds(60), _module.GetNextDeadline(start.InitialState));
+        Assert.Equal(startedAt.AddSeconds(60), _module.GetNextScheduledAction(start.InitialState)?.DueAt);
     }
 
 }
