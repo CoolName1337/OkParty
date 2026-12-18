@@ -19,6 +19,7 @@ builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, RedisRoomRepository>();
 builder.Services.AddSingleton<IGameSessionRepository, RedisGameSessionRepository>();
 builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
+builder.Services.AddSingleton<IRoomLaunchCommitter, RedisRoomLaunchCommitter>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
 builder.Services.AddSingleton<GameCommandService>();
