@@ -10,9 +10,7 @@ public sealed record SubmitGameCommandRequest(string MemberId, string CommandId,
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
-    IRoomRepository rooms,
-    GameCatalog games,
-    IGameSessionRepository sessions,
+    IRoomRepository rooms, GameCatalog games, IGameSessionRepository sessions,
     IHubContext<RoomHub> hub)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
@@ -25,7 +23,7 @@ public sealed class GameCommandService(
         if (room is null) return new(false, "room.not_found", null, null);
         if (room.Status != RoomStatus.InGame) return new(false, "room.not_in_game", null, null);
         var member = room.Members.SingleOrDefault(x => x.MemberId == request.MemberId);
-        if (member is null || member.Role == RoomRole.Spectator)
+        if (member is null || member.Role != RoomRole.Player && !(member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer))
             return new(false, "room.not_a_player", null, null);
 
         var replay = await sessions.GetCommandResultAsync(room.Id, request.CommandId, ct);
@@ -47,11 +45,7 @@ public sealed class GameCommandService(
         var result = module.HandleCommand(session.State, context, request.CommandType, request.Payload);
         if (!result.Accepted) return new(false, result.ErrorCode ?? "game.command_rejected", session.Version, null);
 
-        var next = session with
-        {
-            Version = session.Version + 1,
-            State = result.State.Clone()
-        };
+        var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var response = new GameCommandResponse(true, null, next.Version,
             module.ProjectState(next.State, new GameViewer(request.MemberId, member.Role.ToString())));
         var committed = await sessions.TryCommitCommandAsync(next, session.Version, request.CommandId,
@@ -68,21 +62,22 @@ public sealed class GameCommandService(
             return new(false, "game.version_conflict", latest?.Version, null);
         }
 
-        foreach (var gameEvent in result.Events)
+        // Persistence is authoritative. A transient SignalR failure must not report the committed command as failed.
+        try
         {
-            if (gameEvent.IsPrivate && gameEvent.RecipientMemberId is not null)
+            foreach (var gameEvent in result.Events)
             {
-                await hub.Clients.Group($"member:{gameEvent.RecipientMemberId}").SendAsync(
-                    "GameEvent", new { roomId = room.Id, version = next.Version, type = gameEvent.EventType, payload = gameEvent.Payload }, ct);
+                if (gameEvent.IsPrivate && gameEvent.RecipientMemberId is not null)
+                    await hub.Clients.Group($"member:{gameEvent.RecipientMemberId}").SendAsync("GameEvent",
+                        new { roomId = room.Id, version = next.Version, type = gameEvent.EventType, payload = gameEvent.Payload }, ct);
+                else if (!gameEvent.IsPrivate)
+                    await hub.Clients.Group($"room:{room.Id}").SendAsync("GameEvent",
+                        new { roomId = room.Id, version = next.Version, type = gameEvent.EventType, payload = gameEvent.Payload }, ct);
             }
-            else if (!gameEvent.IsPrivate)
-            {
-                await hub.Clients.Group($"room:{room.Id}").SendAsync(
-                    "GameEvent", new { roomId = room.Id, version = next.Version, type = gameEvent.EventType, payload = gameEvent.Payload }, ct);
-            }
+            await hub.Clients.Group($"room:{room.Id}").SendAsync("GameVersionAdvanced",
+                new { roomId = room.Id, version = next.Version }, ct);
         }
-        await hub.Clients.Group($"room:{room.Id}").SendAsync("GameVersionAdvanced",
-            new { roomId = room.Id, version = next.Version }, ct);
+        catch (Exception ex) { Console.Error.WriteLine($"Realtime command notification failed for room {room.Id}, version {next.Version}: {ex}"); }
         return response;
     }
 }
