@@ -86,7 +86,7 @@ public sealed class PostgresPersistenceTests
 
         Assert.Equal(RoomStatus.InGame, persistedRoom!.Status);
         Assert.Equal(session.Version, persistedSession!.Version);
-        Assert.Equal(4, pendingEvents);
+        Assert.Equal(4L, pendingEvents);
     }
 
     [Fact]
@@ -116,8 +116,8 @@ public sealed class PostgresPersistenceTests
 
         Assert.Single(results.Where(x => x));
         Assert.Single(results.Where(x => !x));
-        Assert.Equal(1, persisted!.Version);
-        Assert.Equal(1, outboxCount);
+        Assert.Equal(1L, persisted!.Version);
+        Assert.Equal(1L, outboxCount);
     }
 
     [Fact]
