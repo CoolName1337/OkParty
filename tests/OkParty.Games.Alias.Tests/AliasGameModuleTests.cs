@@ -116,4 +116,21 @@ public sealed class AliasGameModuleTests
         Assert.Equal("platform.system_command_only", result.ErrorCode);
     }
 
+    [Fact]
+    public void TeamMembers_TakeTurnsInRotation()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var first = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(1)),
+            "alias.skip", payload.RootElement);
+        var second = _module.HandleCommand(first.State,
+            new GameCommandContext("room-1", "room-1", "p2", "cmd-2", 2, startedAt.AddSeconds(62)),
+            "alias.skip", payload.RootElement);
+
+        Assert.True(first.Accepted);
+        Assert.True(second.Accepted);
+        Assert.Equal("p3", second.State.GetProperty("currentTurnMemberId").GetString());
+    }
+
 }
