@@ -11,9 +11,9 @@ export const options = {
       executor: "ramping-vus",
       startVUs: 1,
       stages: [
-        { duration: __ENV.WARMUP || "30s", target: Number(__ENV.WARM_VUS || 10) },
-        { duration: __ENV.RAMP || "60s", target: Number(__ENV.TARGET_VUS || 200) },
-        { duration: __ENV.HOLD || "90s", target: Number(__ENV.TARGET_VUS || 200) },
+        { duration: __ENV.WARMUP || "30s", target: Number(__ENV.WARM_VUS || 25) },
+        { duration: __ENV.RAMP || "2m", target: Number(__ENV.TARGET_VUS || 300) },
+        { duration: __ENV.HOLD || "3m", target: Number(__ENV.TARGET_VUS || 200) },
         { duration: "30s", target: 0 },
       ],
       gracefulRampDown: "15s",
