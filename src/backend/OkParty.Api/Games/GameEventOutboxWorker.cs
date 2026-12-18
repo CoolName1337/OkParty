@@ -16,7 +16,7 @@ public sealed class GameEventOutboxWorker(
 {
     private static readonly RedisKey StreamKey = "okparty:outbox:game-events";
     private static readonly RedisValue GroupName = "signalr-delivery";
-    private readonly RedisValue _consumerName = Environment.MachineName;
+    private readonly RedisValue _consumerName = Environment.GetEnvironmentVariable("OKPARTY_INSTANCE_ID") ?? Environment.MachineName;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
