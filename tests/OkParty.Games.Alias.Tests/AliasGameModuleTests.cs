@@ -125,7 +125,7 @@ public sealed class AliasGameModuleTests
             new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(1)),
             "alias.skip", payload.RootElement);
         var second = _module.HandleCommand(first.State,
-            new GameCommandContext("room-1", "room-1", "p2", "cmd-2", 2, startedAt.AddSeconds(62)),
+            new GameCommandContext("room-1", "room-1", "p2", "cmd-2", 2, startedAt.AddSeconds(2)),
             "alias.skip", payload.RootElement);
 
         Assert.True(first.Accepted);
