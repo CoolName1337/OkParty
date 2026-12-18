@@ -13,7 +13,7 @@ OkParty is a clean rewrite. The legacy **EdParty** repository is treated as a re
 
 ## Architecture
 
-The initial implementation is a **modular monolith**: one deployable backend with explicit module boundaries. PostgreSQL is the durable system of record; Redis is an optional coordination/cache layer; SignalR provides realtime transport. Game rules remain independent of transport and persistence.
+The initial implementation is a **modular monolith**: one deployable backend with explicit module boundaries. Redis currently backs room snapshots, game sessions, distributed room leases, and atomic command commits; SignalR provides realtime transport. PostgreSQL integration remains future work. Game rules remain independent of transport and persistence.
 
 See:
 - [Architecture overview](docs/architecture/overview.md)
@@ -38,7 +38,7 @@ docs/
 
 ## Status
 
-Foundation and Alias are at the initial implementation baseline. Production hardening, persistence adapters, authentication providers, observability, and deployment automation are incremental follow-up work.
+The backend includes a Redis-backed room/game runtime, versioned commands with idempotency, and an initial Alias turn/scoring state machine. Authentication, transactional outbox, SQL persistence, card deck/timer workers, and production hardening remain follow-up work.
 
 ## Development
 
@@ -46,7 +46,7 @@ Requires the .NET 10 SDK.
 
 ```bash
 dotnet build src/backend/OkParty.Api/OkParty.Api.csproj
-dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
+docker compose up -d redis\ndotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
 ```
 
 The API exposes `/health/live` and `/health/ready`.
