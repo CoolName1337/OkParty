@@ -21,6 +21,14 @@ public sealed class InMemoryRoomRepository : IRoomRepository
         return Task.CompletedTask;
     }
 
+    public Task SaveAsync(Room room, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_byId.ContainsKey(room.Id)) throw new InvalidOperationException("Room was not found.");
+        _byId[room.Id] = room;
+        return Task.CompletedTask;
+    }
+
     public Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
