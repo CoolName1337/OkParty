@@ -1,4 +1,5 @@
 using OkParty.Api.Games;
+using OkParty.Api.Infrastructure;
 using OkParty.Api.Rooms;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
@@ -8,7 +9,7 @@ using StackExchange.Redis;
 var builder = WebApplication.CreateBuilder(args);
 var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnection));
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks().AddCheck<RedisHealthCheck>("redis");
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<AliasGameModule>();
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGameModule>());
@@ -24,7 +25,7 @@ builder.Services.AddSingleton<GameCommandService>();
 
 var app = builder.Build();
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
-app.MapHealthChecks("/health/live");
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
 app.MapHealthChecks("/health/ready");
 app.MapGet("/api/v1/games", (GameCatalog games) => Results.Ok(games.GetGames()));
 
