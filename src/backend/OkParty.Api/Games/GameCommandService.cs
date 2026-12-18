@@ -72,31 +72,30 @@ public sealed class GameCommandService(
             return;
         }
 
-        var deadline = module.GetNextDeadline(session.State);
-        if (deadline is null)
+        var scheduledAction = module.GetNextScheduledAction(session.State);
+        if (scheduledAction is null)
         {
             await timers.RemoveAsync(roomId, ct);
             return;
         }
 
         var now = DateTimeOffset.UtcNow;
-        if (deadline > now)
+        if (scheduledAction.DueAt > now)
         {
-            await timers.ScheduleAsync(roomId, deadline.Value, ct);
+            await timers.ScheduleAsync(roomId, scheduledAction.DueAt, ct);
             return;
         }
 
-        var commandId = $"timer:{session.Version}:{deadline.Value.ToUnixTimeMilliseconds()}";
-        using var payloadDocument = JsonDocument.Parse("{}");
+        var commandId = $"timer:{session.Version}:{scheduledAction.ActionId}";
         var result = await ExecuteAsync(room, session, module, "__system__", commandId,
-            session.Version, "alias.timeout", payloadDocument.RootElement, ct, isSystem: true);
+            session.Version, scheduledAction.CommandType, scheduledAction.Payload, ct, isSystem: true);
 
         if (!result.Accepted)
         {
             var latest = await sessions.GetByRoomIdAsync(roomId, ct);
-            var latestDeadline = latest is null ? null : module.GetNextDeadline(latest.State);
-            if (latestDeadline is null) await timers.RemoveAsync(roomId, ct);
-            else await timers.ScheduleAsync(roomId, latestDeadline.Value > now ? latestDeadline.Value : now.AddSeconds(1), ct);
+            var latestAction = latest is null ? null : module.GetNextScheduledAction(latest.State);
+            if (latestAction is null) await timers.RemoveAsync(roomId, ct);
+            else await timers.ScheduleAsync(roomId, latestAction.DueAt > now ? latestAction.DueAt : now.AddSeconds(1), ct);
         }
     }
 
@@ -116,11 +115,11 @@ public sealed class GameCommandService(
             room.Members.Single(x => x.MemberId == actorMemberId).Role.ToString());
         var response = new GameCommandResponse(true, null, next.Version,
             module.ProjectState(next.State, viewer));
-        var nextDeadline = module.GetNextDeadline(next.State);
+        var nextAction = module.GetNextScheduledAction(next.State);
         var outboxEvents = result.Events
-            .Append(nextDeadline is null
+            .Append(nextAction is null
                 ? new GameEvent("platform.timer_cancelled", JsonSerializer.SerializeToElement(new { }))
-                : new GameEvent("platform.timer_scheduled", JsonSerializer.SerializeToElement(new { dueAtUnixMs = nextDeadline.Value.ToUnixTimeMilliseconds() })))
+                : new GameEvent("platform.timer_scheduled", JsonSerializer.SerializeToElement(new { dueAtUnixMs = nextAction.DueAt.ToUnixTimeMilliseconds() })))
             .Append(new GameEvent("platform.version_advanced", JsonSerializer.SerializeToElement(new { })))
             .Select(gameEvent => new
             {
