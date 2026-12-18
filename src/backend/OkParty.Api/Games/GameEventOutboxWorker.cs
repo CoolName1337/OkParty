@@ -108,13 +108,17 @@ public sealed class GameEventOutboxWorker(
             else if (isPrivate)
             {
                 if (!string.IsNullOrWhiteSpace(recipient))
+                {
+                    using var document = JsonDocument.Parse(payload);
                     await hub.Clients.Group($"member:{recipient}").SendAsync("GameEvent",
-                        new { roomId, version, type = eventType, payload }, ct);
+                        new { roomId, version, type = eventType, payload = document.RootElement.Clone() }, ct);
+                }
             }
             else
             {
+                using var document = JsonDocument.Parse(payload);
                 await hub.Clients.Group($"room:{roomId}").SendAsync("GameEvent",
-                    new { roomId, version, type = eventType, payload }, ct);
+                    new { roomId, version, type = eventType, payload = document.RootElement.Clone() }, ct);
             }
 
             await db.StreamAcknowledgeAsync(StreamKey, GroupName, entry.Id);
