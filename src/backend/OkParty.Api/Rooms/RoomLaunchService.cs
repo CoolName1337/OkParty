@@ -40,7 +40,8 @@ public sealed class RoomLaunchService(
 
         var session = new GameSession(room.Id, module.GameId, module.ContractVersion, 1,
             startedAt, gameResult.InitialState.Clone(), gameResult.Events);
-        await launchCommitter.CommitAsync(room, session, startedAt, gameResult.Events, ct);
+        await launchCommitter.CommitAsync(room, session, startedAt, gameResult.Events,
+            module.GetNextDeadline(session.State), ct);
         return LaunchRoomResult.Started(session);
     }
 
