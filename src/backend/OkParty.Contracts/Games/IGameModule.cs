@@ -10,6 +10,7 @@ public interface IGameModule
     GameStartResult Start(GameStartContext context, JsonElement settings);
     GameCommandResult HandleCommand(JsonElement state, GameCommandContext context, string commandType, JsonElement payload);
     JsonElement ProjectState(JsonElement state, GameViewer viewer);
+    DateTimeOffset? GetNextDeadline(JsonElement state) => null;
 }
 
 public sealed record GameStartContext(string RoomId, IReadOnlyList<GameParticipant> Participants, DateTimeOffset StartedAt);
