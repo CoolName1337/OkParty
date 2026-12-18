@@ -1,0 +1,34 @@
+# Alias — game module v1
+
+## Game loop
+
+Alias is a team-based word explanation game. A player explains a target word without saying the target word; teammates try to guess it before the turn ends. Correct answers increase the active team's score. Skipped cards advance without adding points.
+
+## Module responsibilities
+
+The Alias module owns game-specific state, command validation, score changes, game events, and safe state projection.
+
+The platform owns room membership and authorization, turn timers and authoritative time, command idempotency and expected-version checks, persistence, reconnects, and realtime fan-out.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `alias.correct` | Mark the current card as correctly guessed. |
+| `alias.skip` | Skip the current card. |
+
+## Events
+
+- `alias.game_started`
+- `alias.answer_correct`
+- `alias.card_skipped`
+
+## State and privacy
+
+The initial state tracks phase, round, active team, current turn member, team scores, team membership, card cursor, card deck, and optional turn end timestamp.
+
+The deck must never be included in a public room projection. A production implementation should use separate host/player projections and deliver the active target card only to the explaining player through a private recipient-scoped message.
+
+## Remaining game work
+
+Turn rotation, timers, card-pack selection, forbidden words, host controls, team balancing, and full private projections remain to be implemented before Alias is feature-complete.
