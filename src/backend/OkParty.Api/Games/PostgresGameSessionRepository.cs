@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -46,47 +47,58 @@ public sealed class PostgresGameSessionRepository(NpgsqlDataSource dataSource) :
     public async Task<bool> TryCommitCommandAsync(GameSession session, long expectedVersion, string commandId,
         string commandResult, string outboxEventsJson, CancellationToken cancellationToken)
     {
+        var connectionStopwatch = Stopwatch.StartNew();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        GameCommandMetrics.PostgresConnectionOpenSeconds.Observe(connectionStopwatch.Elapsed.TotalSeconds);
 
-        const string updateSql = """
-            UPDATE game_sessions
-            SET game_id = @game_id, version = @version, snapshot = @snapshot, updated_at = now()
-            WHERE room_id = @room_id AND version = @expected_version
-            """;
-        await using (var update = new NpgsqlCommand(updateSql, connection, transaction))
+        var transactionStopwatch = Stopwatch.StartNew();
+        try
         {
-            AddSessionParameters(update, session);
-            update.Parameters.AddWithValue("expected_version", expectedVersion);
-            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+            const string updateSql = """
+                UPDATE game_sessions
+                SET game_id = @game_id, version = @version, snapshot = @snapshot, updated_at = now()
+                WHERE room_id = @room_id AND version = @expected_version
+                """;
+            await using (var update = new NpgsqlCommand(updateSql, connection, transaction))
+            {
+                AddSessionParameters(update, session);
+                update.Parameters.AddWithValue("expected_version", expectedVersion);
+                if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return false;
+                }
+            }
+
+            try
+            {
+                const string commandSql = """
+                    INSERT INTO game_commands (room_id, command_id, result)
+                    VALUES (@room_id, @command_id, @result)
+                    """;
+                await using (var insert = new NpgsqlCommand(commandSql, connection, transaction))
+                {
+                    insert.Parameters.AddWithValue("room_id", session.RoomId);
+                    insert.Parameters.AddWithValue("command_id", commandId);
+                    insert.Parameters.Add(new NpgsqlParameter("result", NpgsqlDbType.Jsonb) { Value = commandResult });
+                    await insert.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                await InsertOutboxEventsAsync(connection, transaction, outboxEventsJson, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return true;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return false;
             }
         }
-
-        try
+        finally
         {
-            const string commandSql = """
-                INSERT INTO game_commands (room_id, command_id, result)
-                VALUES (@room_id, @command_id, @result)
-                """;
-            await using (var insert = new NpgsqlCommand(commandSql, connection, transaction))
-            {
-                insert.Parameters.AddWithValue("room_id", session.RoomId);
-                insert.Parameters.AddWithValue("command_id", commandId);
-                insert.Parameters.Add(new NpgsqlParameter("result", NpgsqlDbType.Jsonb) { Value = commandResult });
-                await insert.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            await InsertOutboxEventsAsync(connection, transaction, outboxEventsJson, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return true;
-        }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return false;
+            GameCommandMetrics.GameCommandTransactionSeconds.Observe(transactionStopwatch.Elapsed.TotalSeconds);
         }
     }
 
