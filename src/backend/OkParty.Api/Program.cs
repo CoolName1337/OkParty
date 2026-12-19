@@ -1,6 +1,7 @@
 using Npgsql;
 using OkParty.Api.Games;
 using OkParty.Api.Infrastructure;
+using OkParty.Api.Identity;
 using OkParty.Api.Rooms;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
@@ -29,6 +30,7 @@ builder.Services.AddSingleton<IGameSessionRepository, PostgresGameSessionReposit
 builder.Services.AddSingleton<IGameTimerQueue, RedisGameTimerQueue>();
 builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
 builder.Services.AddSingleton<IRoomLaunchCommitter, PostgresRoomLaunchCommitter>();
+builder.Services.AddSingleton<GuestIdentityService>();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
 builder.Services.AddSingleton<GameCommandService>();
@@ -44,6 +46,11 @@ app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
 app.MapHealthChecks("/health/ready");
 app.MapMetrics();
 app.MapGet("/api/v1/games", (GameCatalog games) => Results.Ok(games.GetGames()));
+app.MapPost("/api/v1/guest/session", async (HttpContext http, GuestIdentityService identities, CancellationToken ct) =>
+{
+    await identities.GetOrCreateAsync(http, ct);
+    return Results.Ok(new { authenticated = true, recovery = "same-device-cookie" });
+});
 
 var rooms = app.MapGroup("/api/v1/rooms");
 rooms.MapPost("/", async (CreateRoomRequest request, RoomService service, HttpContext http, CancellationToken ct) =>
