@@ -17,7 +17,9 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
           "properties": {
             "roundDurationSeconds": { "type": "integer", "minimum": 30, "maximum": 180 },
             "targetScore": { "type": "integer", "minimum": 5, "maximum": 200 },
-            "teamMode": { "type": "string", "enum": ["balanced"] }
+            "teamMode": { "type": "string", "enum": ["balanced", "manual"] },
+            "teamOneName": { "type": "string", "minLength": 2, "maxLength": 24 },
+            "teamTwoName": { "type": "string", "minLength": 2, "maxLength": 24 }
           }
         }
         """).RootElement.Clone();
@@ -55,7 +57,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
-        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode" };
+        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamOneName", "teamTwoName" };
         foreach (var property in overrides.EnumerateObject())
             if (!allowed.Contains(property.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
         var merged = JsonNode.Parse(preset.DefaultSettings.GetRawText())!.AsObject();
@@ -65,7 +67,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (!IsIntegerInRange(settings, "roundDurationSeconds", 30, 180) ||
             !IsIntegerInRange(settings, "targetScore", 5, 200) ||
             !settings.TryGetProperty("teamMode", out var mode) || mode.ValueKind != JsonValueKind.String ||
-            mode.GetString() != "balanced")
+            mode.GetString() is not ("balanced" or "manual") ||
+            !IsTeamNameValid(settings, "teamOneName") || !IsTeamNameValid(settings, "teamTwoName"))
             return GameSetupValidation.Reject("game.settings_out_of_range");
         return GameSetupValidation.Accept(preset, settings);
     }
@@ -73,7 +76,18 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     public GameStartResult Start(GameStartContext context, JsonElement settings)
     {
         if (context.Participants.Count < 2) return RejectStart("alias.requires_two_participants");
-        var members = context.Participants.Select((p, i) => new AliasMember(p.MemberId, p.DisplayName, i % 2)).ToArray();
+        var manualTeams = settings.TryGetProperty("teamMode", out var teamMode) && teamMode.GetString() == "manual";
+        if (manualTeams && context.Participants.Any(x => x.TeamId is not ("0" or "1")))
+            return RejectStart("alias.team_assignment_required");
+        var members = context.Participants.Select((p, i) => new AliasMember(
+            p.MemberId, p.DisplayName, manualTeams ? (p.TeamId == "1" ? 1 : 0) : i % 2)).ToArray();
+        if (members.All(x => x.Team != 0) || members.All(x => x.Team != 1))
+            return RejectStart("alias.both_teams_required");
+        var teamNames = new[]
+        {
+            ReadTeamName(settings, "teamOneName", "Команда 1"),
+            ReadTeamName(settings, "teamTwoName", "Команда 2")
+        };
         var targetScore = settings.TryGetProperty("targetScore", out var target) && target.TryGetInt32(out var parsed) ? parsed : 30;
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
         var packs = context.ContentPacks?.ToArray() ?? Array.Empty<ContentPackSnapshot>();
@@ -90,7 +104,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 },
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 }, members,
-            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration), StateJsonOptions);
+            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
         {
             new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new
@@ -248,6 +262,14 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     private static bool IsIntegerInRange(JsonElement element, string name, int minimum, int maximum) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
         value.TryGetInt32(out var parsed) && parsed >= minimum && parsed <= maximum;
+
+    private static bool IsTeamNameValid(JsonElement settings, string name) =>
+        !settings.TryGetProperty(name, out var value) ||
+        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: >= 2 and <= 24 };
+
+    private static string ReadTeamName(JsonElement settings, string name, string fallback) =>
+        settings.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()!.Trim() : fallback;
     private static GameStartResult RejectStart(string code) =>
         new(false, code, JsonSerializer.SerializeToElement(new { }), Array.Empty<GameEvent>());
     private static GameCommandResult Reject(JsonElement state, string code) =>
@@ -257,7 +279,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         string Phase, int Round, int CurrentTeam, string CurrentTurnMemberId,
         Dictionary<string, int> Scores, Dictionary<string, int> TeamTurnCounts, AliasMember[] Members,
         int CurrentCardIndex, AliasCard[] Cards, ContentPackSnapshot[] ContentPacks,
-        DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, int? PausedRemainingSeconds = null);
+        DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, string[] TeamNames, int? PausedRemainingSeconds = null);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
     private sealed record AliasCard(string Text, string[] ForbiddenWords);
 }
