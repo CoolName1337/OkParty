@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 
-type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean };
+type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean; teamId?: string | null };
+type AliasSettings = { roundDurationSeconds: number; targetScore: number; teamMode: string; teamOneName: string; teamTwoName: string };
 type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; defaultSettings?: { roundDurationSeconds: number; targetScore: number; teamMode: string }; settingsSchema?: Record<string, unknown> };
 type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number }; presets: Preset[] };
-type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; status: string; members: Member[] };
-type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; pausedRemainingSeconds?: number | null; targetScore: number; currentWord?: string; forbiddenWords?: string[] };
+type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; settings: AliasSettings; status: string; members: Member[] };
+type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; pausedRemainingSeconds?: number | null; targetScore: number; teamNames?: string[]; currentWord?: string; forbiddenWords?: string[] };
 type Session = { gameId: string; version: number; state: GameState };
 type Account = { userId: string; email: string; displayName: string; authenticated: boolean };
 type ContentItem = { id: string; contentTypeId: string; title: string; description: string | null; visibility: string; status: string; currentVersion: number; createdAt: string; updatedAt: string };
@@ -69,7 +70,7 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
   const [hostIsBigScreen, setHostIsBigScreen] = useState(false);
   const [hostParticipatesAsPlayer, setHostParticipatesAsPlayer] = useState(true);
   const [allowSpectators, setAllowSpectators] = useState(false);
-  const [aliasSettings, setAliasSettings] = useState({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced" });
+  const [aliasSettings, setAliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
   const game = games.find(x => x.definition.gameId === selectedGame) ?? games[0];
   const presets = game?.presets ?? [];
   const preset = presets.find(x => x.presetId === presetId) ?? presets[0];
@@ -78,7 +79,7 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
     if (!preset) return;
     setHostParticipatesAsPlayer(preset.hostParticipatesAsPlayer);
     setAllowSpectators(preset.allowSpectators);
-    if (preset.defaultSettings) setAliasSettings({ ...preset.defaultSettings });
+    if (preset.defaultSettings) setAliasSettings({ ...preset.defaultSettings, teamOneName: "Команда 1", teamTwoName: "Команда 2" });
   }, [preset?.presetId]);
   useEffect(() => {
     if (!account || selectedGame !== "alias") { setOwnedPacks([]); setSelectedPackIds([]); return; }
@@ -122,7 +123,9 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
         <div className="alias-settings-heading"><strong>Правила Alias</strong><span>Настройки ведущего</span></div>
         <label className="field"><span>ВРЕМЯ НА ХОД · СЕКУНДЫ</span><select value={aliasSettings.roundDurationSeconds} onChange={e => setAliasSettings(current => ({ ...current, roundDurationSeconds: Number(e.target.value) }))}>{[30,45,60,90,120,180].map(value => <option key={value} value={value}>{value} секунд</option>)}</select></label>
         <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={aliasSettings.targetScore} onChange={e => setAliasSettings(current => ({ ...current, targetScore: Number(e.target.value) }))}/></label>
-        <p>Команды автоматически распределяются максимально равномерно. Дополнительные режимы и штрафы добавим отдельными настройками.</p>
+        <label className="field"><span>РАСПРЕДЕЛЕНИЕ КОМАНД</span><select value={aliasSettings.teamMode} onChange={e => setAliasSettings(current => ({ ...current, teamMode: e.target.value }))}><option value="balanced">Автоматически и поровну</option><option value="manual">Распределить вручную в комнате</option></select></label>
+        <div className="team-name-fields"><label className="field"><span>КОМАНДА 1</span><input maxLength={24} value={aliasSettings.teamOneName} onChange={e => setAliasSettings(current => ({ ...current, teamOneName: e.target.value }))}/></label><label className="field"><span>КОМАНДА 2</span><input maxLength={24} value={aliasSettings.teamTwoName} onChange={e => setAliasSettings(current => ({ ...current, teamTwoName: e.target.value }))}/></label></div>
+        <p>При ручном режиме игроков можно будет распределить по командам в лобби перед запуском.</p>
       </div>}
       {mode === "create" && selectedGame === "alias" && <div className="pack-picker">
         <div className="pack-picker-heading"><strong>Наборы слов</strong><span>{selectedPackIds.length ? "Выбрано: " + selectedPackIds.length : "Будет стандартная колода"}</span></div>
