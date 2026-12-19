@@ -211,20 +211,23 @@ function JoinPage({ code, onJoined, onBack }: { code: string; onJoined: () => vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [isBigScreen, setIsBigScreen] = useState(false);
+  const [asSpectator, setAsSpectator] = useState(false);
+  const [allowSpectators, setAllowSpectators] = useState(false);
   useEffect(() => {
+    api<Room>(`/api/v1/rooms/${code}`).then(room => setAllowSpectators(room.allowSpectators)).catch(() => undefined);
     api(`/api/v1/rooms/${code}/me`).then(() => onJoined()).catch(() => undefined);
   }, [code, onJoined]);
   const join = async () => {
     if (!name.trim()) { setError("Введи имя, чтобы друзья узнали тебя."); return; }
     setBusy(true); setError("");
     try {
-      await api(`/api/v1/rooms/${code}/members`, { method: "POST", body: JSON.stringify({ displayName: name.trim(), asSpectator: false, isBigScreen }) });
+      await api(`/api/v1/rooms/${code}/members`, { method: "POST", body: JSON.stringify({ displayName: name.trim(), asSpectator, isBigScreen }) });
       localStorage.setItem("okparty-name", name.trim()); onJoined();
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   return <main className="room-wrap join-wrap">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
-    <section className="join-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">ТЕБЯ ПРИГЛАСИЛИ</div><h1>Вход в комнату <em>{code}</em></h1><p>Остался один шаг — представься компании.</p><label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label><label className="display-mode-choice join-display-choice"><input type="checkbox" checked={isBigScreen} onChange={e => setIsBigScreen(e.target.checked)}/><span><strong>Войти как Big Screen</strong><small>Общий экран комнаты, без участия в команде.</small></span></label>{error && <div className="inline-error"><X size={15}/>{error}</div>}<button className="button primary wide" disabled={busy} onClick={join}>{busy ? <LoaderCircle className="spin" size={17}/> : <>Войти в комнату <ArrowRight size={17}/></>}</button><span className="minimum-note"><LockKeyhole size={12}/> Гостевой вход — без регистрации</span></section>
+    <section className="join-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">ТЕБЯ ПРИГЛАСИЛИ</div><h1>Вход в комнату <em>{code}</em></h1><p>Остался один шаг — представься компании.</p><label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>{allowSpectators && <label className="display-mode-choice join-display-choice"><input type="checkbox" checked={asSpectator} onChange={e => setAsSpectator(e.target.checked)}/><span><strong>Войти зрителем</strong><small>Смотреть игру, не занимая место в команде.</small></span></label>}<label className="display-mode-choice join-display-choice"><input type="checkbox" checked={isBigScreen} onChange={e => setIsBigScreen(e.target.checked)}/><span><strong>Войти как Big Screen</strong><small>Общий экран комнаты, без участия в команде.</small></span></label>{error && <div className="inline-error"><X size={15}/>{error}</div>}<button className="button primary wide" disabled={busy} onClick={join}>{busy ? <LoaderCircle className="spin" size={17}/> : <>Войти в комнату <ArrowRight size={17}/></>}</button><span className="minimum-note"><LockKeyhole size={12}/> Гостевой вход — без регистрации</span></section>
   </main>;
 }
 
@@ -236,6 +239,9 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
+  const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
+  const [draftHostParticipates, setDraftHostParticipates] = useState(true);
+  const [draftAllowSpectators, setDraftAllowSpectators] = useState(false);
   const refresh = useCallback(async () => {
     const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me`);
     setRoom(result.room); setMe(result.member);
@@ -252,6 +258,12 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
     return () => { alive = false; window.clearInterval(timer); };
   }, [refresh]);
   useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 250); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    if (!room) return;
+    setDraftSettings({ ...room.settings, teamOneName: room.settings?.teamOneName ?? "Команда 1", teamTwoName: room.settings?.teamTwoName ?? "Команда 2" });
+    setDraftHostParticipates(room.hostParticipatesAsPlayer);
+    setDraftAllowSpectators(room.allowSpectators);
+  }, [room?.code]);
   useEffect(() => {
     if (!me?.isBigScreen) return;
     const onRemoteKey = (event: KeyboardEvent) => {
@@ -281,6 +293,29 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
       setRoom(result.room); setMe(result.member);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
+  const saveLobbySettings = async () => {
+    setBusy(true); setError("");
+    try {
+      const updated = await api<Room>(`/api/v1/rooms/${code}/settings`, { method: "PUT", body: JSON.stringify({ settings: draftSettings, hostParticipatesAsPlayer: draftHostParticipates, allowSpectators: draftAllowSpectators }) });
+      setRoom(updated);
+    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
+  const assignTeam = async (memberId: string, teamId: string) => {
+    setBusy(true); setError("");
+    try { setRoom(await api<Room>(`/api/v1/rooms/${code}/members/${memberId}/team`, { method: "POST", body: JSON.stringify({ teamId: teamId || null }) })); }
+    catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
+  const changeMemberRole = async (memberId: string, role: string) => {
+    setBusy(true); setError("");
+    try { setRoom(await api<Room>(`/api/v1/rooms/${code}/members/${memberId}/role`, { method: "POST", body: JSON.stringify({ asSpectator: role === "Spectator" }) })); }
+    catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
+  const kickMember = async (memberId: string) => {
+    if (!window.confirm("Удалить игрока из комнаты?")) return;
+    setBusy(true); setError("");
+    try { setRoom(await api<Room>(`/api/v1/rooms/${code}/members/${memberId}`, { method: "DELETE" })); }
+    catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
   const start = async () => {
     setBusy(true); setError("");
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
@@ -301,12 +336,15 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
   const myTurn = active?.currentTurnMemberId === me.memberId;
   const playerCount = room.members.filter(x => x.role === "Player" && !x.isBigScreen).length + (room.hostParticipatesAsPlayer && !room.members.some(x => x.role === "Host" && x.isBigScreen) ? 1 : 0);
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
+  const aliasTeamNames = active?.teamNames ?? [room.settings?.teamOneName ?? "Команда 1", room.settings?.teamTwoName ?? "Команда 2"];
+  const manualTeamMembers = room.members.filter(x => !x.isBigScreen && (x.role === "Player" || x.role === "Host" && room.hostParticipatesAsPlayer));
+  const manualTeamsReady = room.settings?.teamMode !== "manual" || manualTeamMembers.every(x => x.teamId === "0" || x.teamId === "1") && manualTeamMembers.some(x => x.teamId === "0") && manualTeamMembers.some(x => x.teamId === "1");
   return <main className={me.isBigScreen ? "room-wrap big-screen-mode" : "room-wrap"}>
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
     <div className="room-head"><div><div className="eyebrow"><span className="eyebrow-dot"/> {room.status === "InGame" ? "ИГРА ИДЁТ" : "КОМНАТА ОЖИДАЕТ"}</div><h1>Комната <em>{code}</em></h1><p>{room.gameId.toUpperCase()} · {room.presetId} · {room.minimumPlayers}–{room.maximumPlayers} игроков</p></div><div className="room-head-actions"><button className="button secondary" disabled={room.status !== "Waiting" || busy} onClick={toggleDisplayMode}>{me.isBigScreen ? "Player view" : "Big Screen"}</button>{me.isBigScreen && <button className="button secondary" onClick={() => document.documentElement.requestFullscreen?.()}>На весь экран</button>}<button className="button secondary" onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? "Скопировано" : "Пригласить"}</button></div></div>
     <div className="room-grid"><section className="room-main">
-      {active ? <div className={me.isBigScreen ? "game-board big-screen-game-board" : "game-board"}><div className="game-board-top"><span className="eyebrow">ALIAS · РАУНД {active.round}</span><span className="live-pill"><i/> LIVE</span></div><h2>{active.phase === "completed" ? (active.scores["0"] === active.scores["1"] ? "Ничья!" : active.scores["0"] > active.scores["1"] ? "Победила команда 1!" : "Победила команда 2!") : active.phase === "paused" ? "ПАУЗА" : myTurn ? "ТВОЙ ВЫХОД!" : "Ход команды"}</h2><p>{active.phase === "completed" ? `Матч завершён. Итоговый счёт: ${active.scores["0"] ?? 0} : ${active.scores["1"] ?? 0}. Сыграем ещё раз в новой комнате!` : active.phase === "paused" ? "Игра на паузе. Время остановлено, прогресс сохранён." : myTurn ? "Объясняй слово своей команде. Не называй его!" : `Сейчас ходит ${active.members.find(x => x.memberId === active.currentTurnMemberId)?.displayName ?? "игрок"}`}</p>{active.phase !== "completed" && myTurn && !me.isBigScreen && <div className="alias-current-word"><strong>{active.currentWord ?? "Подготавливаем слово…"}</strong>{!!active.forbiddenWords?.length && <small>НЕ ГОВОРИТЬ: {active.forbiddenWords.join(" · ")}</small>}</div>}<div className="score-row"><div><span>КОМАНДА 1</span><strong>{active.scores["0"] ?? 0}</strong></div><div className="score-divider">:</div><div><span>КОМАНДА 2</span><strong>{active.scores["1"] ?? 0}</strong></div></div>{active.phase === "playing" && (myTurn || isHost && me.isBigScreen) && <div className="game-actions"><button className="button correct" disabled={busy} onClick={() => send(myTurn ? "alias.correct" : "alias.host.correct")}><Check size={18}/> Угадали</button><button className="button skip" disabled={busy} onClick={() => send(myTurn ? "alias.skip" : "alias.host.skip")}><ArrowRight size={18}/> Пропустить</button><button className="button penalty" disabled={busy} onClick={() => send(myTurn ? "alias.penalty" : "alias.host.penalty")}><X size={18}/> Запретное слово (−1)</button></div>}{isHost && active.phase !== "completed" && <div className="alias-host-actions"><button className="button secondary" disabled={busy} onClick={() => send(active.phase === "paused" ? "alias.host.resume" : "alias.host.pause")}>{active.phase === "paused" ? "Продолжить игру" : "Пауза"}</button></div>}{me.isBigScreen && active.phase !== "completed" && <div className="big-screen-timer">{active.phase === "paused" ? active.pausedRemainingSeconds ?? "--" : secondsRemaining ?? "--"}<small>{active.phase === "paused" ? "ОСТАЛОСЬ · ПАУЗА" : "СЕКУНД"}</small></div>}<div className="turn-note">{active.phase === "paused" ? "Ход и таймер заморожены. Организатор может продолжить игру." : myTurn ? "Ты можешь отметить правильный ответ, пропуск или нарушение правила." : "Кнопки результата доступны активному игроку и организатору на общем экране."}</div></div> :
-      <div className="waiting-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">КОМНАТА СОЗДАНА</div><h2>Ждём остальных</h2><p>Отправь друзьям код комнаты. Как только все соберутся, можно начинать.</p><div className="room-code-big">{code}</div><button className="button secondary wide" onClick={copy}><Link2 size={16}/> Скопировать ссылку-приглашение</button>{isHost && <button className="button primary wide" disabled={busy || (playerCount) < room.minimumPlayers} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта</span></div>}
+      {active ? <div className={me.isBigScreen ? "game-board big-screen-game-board" : "game-board"}><div className="game-board-top"><span className="eyebrow">ALIAS · РАУНД {active.round}</span><span className="live-pill"><i/> LIVE</span></div><h2>{active.phase === "completed" ? (active.scores["0"] === active.scores["1"] ? "Ничья!" : active.scores["0"] > active.scores["1"] ? "Победила команда 1!" : "Победила команда 2!") : active.phase === "paused" ? "ПАУЗА" : myTurn ? "ТВОЙ ВЫХОД!" : "Ход команды"}</h2><p>{active.phase === "completed" ? `Матч завершён. Итоговый счёт: ${active.scores["0"] ?? 0} : ${active.scores["1"] ?? 0}. Сыграем ещё раз в новой комнате!` : active.phase === "paused" ? "Игра на паузе. Время остановлено, прогресс сохранён." : myTurn ? "Объясняй слово своей команде. Не называй его!" : `Сейчас ходит ${active.members.find(x => x.memberId === active.currentTurnMemberId)?.displayName ?? "игрок"}`}</p>{active.phase !== "completed" && myTurn && !me.isBigScreen && <div className="alias-current-word"><strong>{active.currentWord ?? "Подготавливаем слово…"}</strong>{!!active.forbiddenWords?.length && <small>НЕ ГОВОРИТЬ: {active.forbiddenWords.join(" · ")}</small>}</div>}<div className="score-row"><div><span>{aliasTeamNames[0]?.toUpperCase()}</span><strong>{active.scores["0"] ?? 0}</strong></div><div className="score-divider">:</div><div><span>{aliasTeamNames[1]?.toUpperCase()}</span><strong>{active.scores["1"] ?? 0}</strong></div></div>{active.phase === "playing" && (myTurn || isHost && me.isBigScreen) && <div className="game-actions"><button className="button correct" disabled={busy} onClick={() => send(myTurn ? "alias.correct" : "alias.host.correct")}><Check size={18}/> Угадали</button><button className="button skip" disabled={busy} onClick={() => send(myTurn ? "alias.skip" : "alias.host.skip")}><ArrowRight size={18}/> Пропустить</button><button className="button penalty" disabled={busy} onClick={() => send(myTurn ? "alias.penalty" : "alias.host.penalty")}><X size={18}/> Запретное слово (−1)</button></div>}{isHost && active.phase !== "completed" && <div className="alias-host-actions"><button className="button secondary" disabled={busy} onClick={() => send(active.phase === "paused" ? "alias.host.resume" : "alias.host.pause")}>{active.phase === "paused" ? "Продолжить игру" : "Пауза"}</button></div>}{me.isBigScreen && active.phase !== "completed" && <div className="big-screen-timer">{active.phase === "paused" ? active.pausedRemainingSeconds ?? "--" : secondsRemaining ?? "--"}<small>{active.phase === "paused" ? "ОСТАЛОСЬ · ПАУЗА" : "СЕКУНД"}</small></div>}<div className="turn-note">{active.phase === "paused" ? "Ход и таймер заморожены. Организатор может продолжить игру." : myTurn ? "Ты можешь отметить правильный ответ, пропуск или нарушение правила." : "Кнопки результата доступны активному игроку и организатору на общем экране."}</div></div> :
+      <div className="waiting-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">КОМНАТА СОЗДАНА</div><h2>Ждём остальных</h2><p>Отправь друзьям код комнаты. Как только все соберутся, можно начинать.</p><div className="room-code-big">{code}</div><button className="button secondary wide" onClick={copy}><Link2 size={16}/> Скопировать ссылку-приглашение</button>{isHost && <button className="button primary wide" disabled={busy || (playerCount) < room.minimumPlayers || !manualTeamsReady} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта</span></div>}
       {error && <div className="inline-error"><X size={15}/>{error}</div>}
     </section><aside className="players-card"><div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ</div><h3>Свои люди <span>{room.members.length}</span></h3></div><button className="icon-button" onClick={() => void refresh()}><RefreshCw size={16}/></button></div><div className="players-list">{room.members.map((member, index) => <div className="player" key={member.memberId}><div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div><div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : member.role === "Spectator" ? "Зритель" : "Игрок"}</span></div>{member.role === "Host" && <Crown size={16} className="crown"/>}<span className={`connection-dot ${member.isConnected ? "online" : ""}`}/></div>)}</div><div className="room-info"><div><span>Игра</span><strong>{room.gameId.toUpperCase()}</strong></div><div><span>Формат</span><strong>{room.presetId}</strong></div><div><span>Твоя роль</span><strong>{me.isBigScreen ? "Big Screen" : me.role === "Host" ? "Организатор" : me.role === "Player" ? "Игрок" : "Зритель"}</strong></div></div><div className="identity-note"><LockKeyhole size={15}/><span>Ты вернёшься в эту комнату, пока сохраняется cookie на этом устройстве.</span></div></aside></div>
   </main>;
