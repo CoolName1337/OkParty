@@ -20,9 +20,9 @@ public sealed class RoomLaunchService(
 
         var module = games.GetModule(room.GameSetup.GameId);
         if (module is null) return LaunchRoomResult.Conflict("game.module_not_registered");
-        var participants = room.Members.Where(x => x.Role == RoomRole.Player)
+        var participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
             .Select(x => new GameParticipant(x.MemberId, x.DisplayName)).ToList();
-        if (room.GameSetup.HostParticipatesAsPlayer)
+        if (room.GameSetup.HostParticipatesAsPlayer && !room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen)
         {
             var host = room.Members.Single(x => x.MemberId == room.HostMemberId);
             participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName));
@@ -54,7 +54,7 @@ public sealed class RoomLaunchService(
         var module = games.GetModule(session.GameId);
         if (module is null) return null;
         var member = room.Members.Single(x => x.MemberId == memberId);
-        var projected = module.ProjectState(session.State, new GameViewer(memberId, member.Role.ToString()));
+        var projected = module.ProjectState(session.State, new GameViewer(member.IsBigScreen ? "__big_screen__" : memberId, member.IsBigScreen ? "BigScreen" : member.Role.ToString()));
         return new GameSessionResponse(session.RoomId, session.GameId, session.ContractVersion, session.Version, session.StartedAt, projected);
     }
 }
