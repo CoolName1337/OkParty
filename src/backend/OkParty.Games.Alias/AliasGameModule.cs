@@ -110,6 +110,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         }
         else
         {
+            if (current.TurnEndsAt is not null && context.ReceivedAt >= current.TurnEndsAt)
+                return Reject(state, "alias.turn_expired");
             if (isHostCommand)
             {
                 if (!string.Equals(context.Role, "Host", StringComparison.Ordinal))
