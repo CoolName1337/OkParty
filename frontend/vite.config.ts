@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: {
-        "/api": { target: api, changeOrigin: true },
+        "/api": { target: api, changeOrigin: false },
         "/hubs": { target: api, changeOrigin: true, ws: true }
       }
     }

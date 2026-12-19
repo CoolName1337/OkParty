@@ -13,7 +13,8 @@ public interface IGameModule
     GameScheduledAction? GetNextScheduledAction(JsonElement state) => null;
 }
 
-public sealed record GameStartContext(string RoomId, IReadOnlyList<GameParticipant> Participants, DateTimeOffset StartedAt);
+public sealed record ContentPackSnapshot(Guid ContentId, int Version, string Title, IReadOnlyList<string> Words);
+public sealed record GameStartContext(string RoomId, IReadOnlyList<GameParticipant> Participants, DateTimeOffset StartedAt, IReadOnlyList<ContentPackSnapshot>? ContentPacks = null);
 public sealed record GameParticipant(string MemberId, string DisplayName);
 public sealed record GameCommandContext(string RoomId, string SessionId, string MemberId, string CommandId, long ExpectedVersion, DateTimeOffset ReceivedAt);
 public sealed record GameScheduledAction(string ActionId, DateTimeOffset DueAt, string CommandType, JsonElement Payload);

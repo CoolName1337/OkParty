@@ -140,4 +140,60 @@ public sealed class AliasGameModuleTests
         Assert.Equal(startedAt.AddSeconds(60), _module.GetNextScheduledAction(start.InitialState)?.DueAt);
     }
 
+
+    [Fact]
+    public void SelectedPack_IsSnapshottedAndDeckContainsEachWordOnce()
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var pack = new ContentPackSnapshot(Guid.NewGuid(), 7, "My private pack", ["one", "two", "three"]);
+        var result = _module.Start(new GameStartContext("room-1",
+        [
+            new GameParticipant("p1", "Player One"),
+            new GameParticipant("p2", "Player Two")
+        ], startedAt, [pack]), Settings());
+
+        Assert.True(result.Accepted);
+        var cards = result.InitialState.GetProperty("cards").EnumerateArray().Select(x => x.GetString()).ToArray();
+        Assert.Equal(3, cards.Length);
+        Assert.Equal(3, cards.Distinct().Count());
+        Assert.All(new[] { "one", "two", "three" }, word => Assert.Contains(word, cards));
+        Assert.Equal(7, result.InitialState.GetProperty("contentPacks")[0].GetProperty("version").GetInt32());
+    }
+
+    [Fact]
+    public void ProjectState_OnlyShowsCurrentWordToExplainingPlayer()
+    {
+        var (start, _) = StartGame();
+        var explainer = _module.ProjectState(start.InitialState, new GameViewer("p1", "Player"));
+        var teammate = _module.ProjectState(start.InitialState, new GameViewer("p2", "Player"));
+
+        Assert.True(explainer.TryGetProperty("currentWord", out _));
+        Assert.False(teammate.TryGetProperty("currentWord", out _));
+        Assert.False(explainer.TryGetProperty("cards", out _));
+        Assert.False(teammate.TryGetProperty("cards", out _));
+        Assert.False(teammate.TryGetProperty("contentPacks", out _));
+    }
+
+    [Fact]
+    public void ExhaustingSelectedDeck_CompletesGameWithoutRepeatingCards()
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var pack = new ContentPackSnapshot(Guid.NewGuid(), 1, "One word", ["only"]);
+        var start = _module.Start(new GameStartContext("room-1",
+        [
+            new GameParticipant("p1", "Player One"),
+            new GameParticipant("p2", "Player Two")
+        ], startedAt, [pack]), Settings(targetScore: 200));
+        using var payload = JsonDocument.Parse("{}");
+
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "skip-1", 1, startedAt.AddSeconds(1)),
+            "alias.skip", payload.RootElement);
+
+        Assert.True(result.Accepted);
+        Assert.Equal("completed", result.State.GetProperty("phase").GetString());
+        Assert.Equal(1, result.State.GetProperty("currentCardIndex").GetInt32());
+    }
+
+
 }

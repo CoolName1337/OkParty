@@ -5,7 +5,7 @@ type Member = { memberId: string; displayName: string; role: string; isConnected
 type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean };
 type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number }; presets: Preset[] };
 type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; status: string; members: Member[] };
-type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; targetScore: number };
+type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; targetScore: number; currentWord?: string };
 type Session = { gameId: string; version: number; state: GameState };
 type Account = { userId: string; email: string; displayName: string; authenticated: boolean };
 type ContentItem = { id: string; contentTypeId: string; title: string; description: string | null; visibility: string; status: string; currentVersion: number; createdAt: string; updatedAt: string };
@@ -51,12 +51,12 @@ export default function App() {
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
     <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate("/studio")}><FileText size={14}/> Мои паки</button><span className="secure-label"><LockKeyhole size={13}/> {account ? account.displayName : "Гостевой режим"}</span><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span></div></header>
-    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} onOpen={navigate}/>}
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} account={account} onOpen={navigate}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
 
-function HomePage({ games, onOpen }: { games: Game[]; onOpen: (path: string) => void }) {
+function HomePage({ games, account, onOpen }: { games: Game[]; account: Account | null; onOpen: (path: string) => void }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [joinCode, setJoinCode] = useState("");
   const [selectedGame, setSelectedGame] = useState("alias");
@@ -64,10 +64,18 @@ function HomePage({ games, onOpen }: { games: Game[]; onOpen: (path: string) => 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"create" | "join">("create");
+  const [ownedPacks, setOwnedPacks] = useState<ContentItem[]>([]);
+  const [selectedPackIds, setSelectedPackIds] = useState<string[]>([]);
   const game = games.find(x => x.definition.gameId === selectedGame) ?? games[0];
   const presets = game?.presets ?? [];
   const preset = presets.find(x => x.presetId === presetId) ?? presets[0];
   useEffect(() => { if (preset && !presets.some(x => x.presetId === presetId)) setPresetId(preset.presetId); }, [game, presetId, preset, presets]);
+  useEffect(() => {
+    if (!account || selectedGame !== "alias") { setOwnedPacks([]); setSelectedPackIds([]); return; }
+    let alive = true;
+    api<ContentItem[]>("/api/v1/content").then(items => { if (alive) setOwnedPacks(items.filter(x => x.contentTypeId === "alias.words")); }).catch(() => { if (alive) setOwnedPacks([]); });
+    return () => { alive = false; };
+  }, [account, selectedGame]);
   const saveName = (value: string) => { setName(value); localStorage.setItem("okparty-name", value); };
   const create = async () => {
     setError("");
@@ -75,7 +83,7 @@ function HomePage({ games, onOpen }: { games: Game[]; onOpen: (path: string) => 
     if (!game || !preset) return setError("Пока нет доступных игр.");
     setBusy(true);
     try {
-      const result = await api<{ room: Room }>("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameId: game.definition.gameId, hostDisplayName: name.trim(), presetId: preset.presetId }) });
+      const result = await api<{ room: Room }>("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameId: game.definition.gameId, hostDisplayName: name.trim(), presetId: preset.presetId, contentPackIds: selectedPackIds }) });
       onOpen(`/room/${result.room.code}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
@@ -95,6 +103,15 @@ function HomePage({ games, onOpen }: { games: Game[]; onOpen: (path: string) => 
     <section className="action-panel"><div className="panel-heading"><div><div className="eyebrow">ПОГНАЛИ?</div><h2>Начнём с комнаты</h2></div><div className="mode-switch"><button className={mode === "create" ? "active" : ""} onClick={() => {setMode("create");setError("");}}>Создать</button><button className={mode === "join" ? "active" : ""} onClick={() => {setMode("join");setError("");}}>Присоединиться</button></div></div>
       <div className="form-grid"><label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => saveName(e.target.value)} placeholder="Например, Макс" maxLength={24}/></label>
       {mode === "create" ? <><label className="field"><span>ВО ЧТО ИГРАЕМ</span><div className="select-wrap"><select value={selectedGame} onChange={e => {setSelectedGame(e.target.value);setPresetId("");}}>{games.map(g => <option key={g.definition.gameId} value={g.definition.gameId}>{g.definition.displayName}</option>)}</select><ChevronDown size={16}/></div></label><label className="field"><span>ФОРМАТ</span><div className="select-wrap"><select value={preset?.presetId ?? ""} onChange={e => setPresetId(e.target.value)}>{presets.map(p => <option key={p.presetId} value={p.presetId}>{p.displayName} · {p.minimumPlayers}–{p.maximumPlayers}</option>)}</select><ChevronDown size={16}/></div></label></> : <label className="field"><span>КОД КОМНАТЫ</span><input className="code-input" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" maxLength={6}/></label>}</div>
+      {mode === "create" && selectedGame === "alias" && <div className="pack-picker">
+        <div className="pack-picker-heading"><strong>Наборы слов</strong><span>{selectedPackIds.length ? "Выбрано: " + selectedPackIds.length : "Будет стандартная колода"}</span></div>
+        {!account ? <p className="muted">Войди через Google, чтобы использовать собственные приватные паки.</p> :
+          ownedPacks.length ? <div className="pack-picker-list">{ownedPacks.map(pack => <label className="pack-choice" key={pack.id}>
+            <input type="checkbox" checked={selectedPackIds.includes(pack.id)} onChange={e => setSelectedPackIds(current => e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>
+            <span><strong>{pack.title}</strong><small>v{pack.currentVersion} · Приватный</small></span>
+          </label>)}</div> : <p className="muted">Пока нет своих паков. Создай их в разделе «Мои паки».</p>}
+        <button type="button" className="text-link" onClick={() => go("/studio")}>Открыть конструктор паков <ArrowRight size={14}/></button>
+      </div>}
       {error && <div className="inline-error"><X size={15}/>{error}</div>}
       <div className="panel-bottom"><span className="hint"><ShieldCheck size={15}/> Гость — без регистрации и пароля</span><button className="button primary" disabled={busy} onClick={mode === "create" ? create : join}>{busy ? <LoaderCircle className="spin" size={17}/> : mode === "create" ? <><Plus size={17}/> Создать комнату</> : <>Войти в комнату <ArrowRight size={17}/></>}</button></div>
     </section>
@@ -231,7 +248,7 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
     <div className="room-head"><div><div className="eyebrow"><span className="eyebrow-dot"/> {room.status === "InGame" ? "ИГРА ИДЁТ" : "КОМНАТА ОЖИДАЕТ"}</div><h1>Комната <em>{code}</em></h1><p>{room.gameId.toUpperCase()} · {room.presetId} · {room.minimumPlayers}–{room.maximumPlayers} игроков</p></div><button className="button secondary" onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? "Скопировано" : "Пригласить"}</button></div>
     <div className="room-grid"><section className="room-main">
-      {active ? <div className="game-board"><div className="game-board-top"><span className="eyebrow">ALIAS · РАУНД {active.round}</span><span className="live-pill"><i/> LIVE</span></div><h2>{active.phase === "completed" ? "Игра завершена!" : myTurn ? "ТВОЙ ВЫХОД!" : "Ход команды"}</h2><p>{active.phase === "completed" ? "Отличная игра. Можно устроить реванш в новой комнате." : myTurn ? "Объясняй слово своей команде. Не называй его!" : `Сейчас ходит ${active.members.find(x => x.memberId === active.currentTurnMemberId)?.displayName ?? "игрок"}`}</p><div className="score-row"><div><span>КОМАНДА 1</span><strong>{active.scores["0"] ?? 0}</strong></div><div className="score-divider">:</div><div><span>КОМАНДА 2</span><strong>{active.scores["1"] ?? 0}</strong></div></div>{active.phase !== "completed" && <div className="game-actions"><button className="button correct" disabled={!myTurn || busy} onClick={() => send("alias.correct")}><Check size={18}/> Угадали</button><button className="button skip" disabled={!myTurn || busy} onClick={() => send("alias.skip")}><ArrowRight size={18}/> Пропустить</button></div>}<div className="turn-note">{myTurn ? "Только ты можешь отправить результат своего хода." : "Кнопки станут доступны, когда наступит твой ход."}</div></div> :
+      {active ? <div className="game-board"><div className="game-board-top"><span className="eyebrow">ALIAS · РАУНД {active.round}</span><span className="live-pill"><i/> LIVE</span></div><h2>{active.phase === "completed" ? "Игра завершена!" : myTurn ? "ТВОЙ ВЫХОД!" : "Ход команды"}</h2><p>{active.phase === "completed" ? "Отличная игра. Можно устроить реванш в новой комнате." : myTurn ? "Объясняй слово своей команде. Не называй его!" : `Сейчас ходит ${active.members.find(x => x.memberId === active.currentTurnMemberId)?.displayName ?? "игрок"}`}</p>{active.phase !== "completed" && myTurn && <div className="alias-current-word">{active.currentWord ?? "Подготавливаем слово…"}</div>}<div className="score-row"><div><span>КОМАНДА 1</span><strong>{active.scores["0"] ?? 0}</strong></div><div className="score-divider">:</div><div><span>КОМАНДА 2</span><strong>{active.scores["1"] ?? 0}</strong></div></div>{active.phase !== "completed" && <div className="game-actions"><button className="button correct" disabled={!myTurn || busy} onClick={() => send("alias.correct")}><Check size={18}/> Угадали</button><button className="button skip" disabled={!myTurn || busy} onClick={() => send("alias.skip")}><ArrowRight size={18}/> Пропустить</button></div>}<div className="turn-note">{myTurn ? "Только ты можешь отправить результат своего хода." : "Кнопки станут доступны, когда наступит твой ход."}</div></div> :
       <div className="waiting-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">КОМНАТА СОЗДАНА</div><h2>Ждём остальных</h2><p>Отправь друзьям код комнаты. Как только все соберутся, можно начинать.</p><div className="room-code-big">{code}</div><button className="button secondary wide" onClick={copy}><Link2 size={16}/> Скопировать ссылку-приглашение</button>{isHost && <button className="button primary wide" disabled={busy || (room.members.filter(x => x.role === "Player").length + (room.hostParticipatesAsPlayer ? 1 : 0)) < room.minimumPlayers} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{room.members.filter(x => x.role === "Player").length + (room.hostParticipatesAsPlayer ? 1 : 0)} / {room.minimumPlayers} игроков для старта</span></div>}
       {error && <div className="inline-error"><X size={15}/>{error}</div>}
     </section><aside className="players-card"><div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ</div><h3>Свои люди <span>{room.members.length}</span></h3></div><button className="icon-button" onClick={() => void refresh()}><RefreshCw size={16}/></button></div><div className="players-list">{room.members.map((member, index) => <div className="player" key={member.memberId}><div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div><div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.role === "Host" ? "Организатор" : member.role === "Spectator" ? "Зритель" : "Игрок"}</span></div>{member.role === "Host" && <Crown size={16} className="crown"/>}<span className={`connection-dot ${member.isConnected ? "online" : ""}`}/></div>)}</div><div className="room-info"><div><span>Игра</span><strong>{room.gameId.toUpperCase()}</strong></div><div><span>Формат</span><strong>{room.presetId}</strong></div><div><span>Твоя роль</span><strong>{me.role === "Host" ? "Организатор" : me.role === "Player" ? "Игрок" : "Зритель"}</strong></div></div><div className="identity-note"><LockKeyhole size={15}/><span>Ты вернёшься в эту комнату, пока сохраняется cookie на этом устройстве.</span></div></aside></div>
