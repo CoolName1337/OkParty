@@ -55,7 +55,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var room = new Room(roomId, CreateCode(), hostId, request.HostDisplayName.Trim(), setup, DateTimeOffset.UtcNow, identity.Id);
+            var room = new Room(roomId, CreateCode(), hostId, request.HostDisplayName.Trim(), setup, DateTimeOffset.UtcNow, identity.Id, request.HostIsBigScreen);
             try { await repository.AddAsync(room, ct); return room; }
             catch (InvalidOperationException) when (attempt < 4) { }
         }
@@ -68,7 +68,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         return new RoomResponse(room.Id, room.Code, joinUrl, joinUrl, room.GameSetup.GameId, room.GameSetup.PresetId,
             room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.HostParticipatesAsPlayer,
             room.GameSetup.AllowSpectators, room.GameSetup.Settings, room.Status.ToString(),
-            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected)).ToArray(),
+            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen)).ToArray(),
             room.CreatedAt);
     }
 
