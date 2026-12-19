@@ -1,4 +1,9 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Google;
 using Npgsql;
+using OkParty.Api.Content;
 using OkParty.Api.Games;
 using OkParty.Api.Identity;
 using OkParty.Api.Infrastructure;
@@ -31,6 +36,57 @@ builder.Services.AddSingleton<IGameTimerQueue, RedisGameTimerQueue>();
 builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
 builder.Services.AddSingleton<IRoomLaunchCommitter, PostgresRoomLaunchCommitter>();
 builder.Services.AddSingleton<GuestIdentityService>();
+builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<IContentTypeDefinition, AliasWordsContentType>();
+builder.Services.AddSingleton<ContentTypeRegistry>();
+builder.Services.AddSingleton<ContentService>();
+
+var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
+var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
+var googleEnabled = !string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret);
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = builder.Environment.IsDevelopment() ? "okparty_auth_dev" : "__Host-okparty_auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.Path = "/";
+        options.ExpireTimeSpan = TimeSpan.FromDays(30);
+        options.SlidingExpiration = true;
+    });
+if (googleEnabled)
+{
+    builder.Services.AddAuthentication().AddGoogle("Google", options =>
+    {
+        options.ClientId = googleClientId!;
+        options.ClientSecret = googleClientSecret!;
+        options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.SaveTokens = false;
+        options.Scope.Add("email");
+        options.Scope.Add("profile");
+        options.Events.OnCreatingTicket = async context =>
+        {
+            var profile = context.User;
+            var subject = profile.TryGetProperty("id", out var idValue) ? idValue.GetString() : null;
+            var email = profile.TryGetProperty("email", out var emailValue) ? emailValue.GetString() : null;
+            var displayName = profile.TryGetProperty("name", out var nameValue) ? nameValue.GetString() : email;
+            var verified = profile.TryGetProperty("verified_email", out var verifiedValue) && verifiedValue.ValueKind == System.Text.Json.JsonValueKind.True;
+            if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(email) || !verified)
+            {
+                context.Fail("identity.google_email_not_verified");
+                return;
+            }
+
+            var identities = context.HttpContext.RequestServices.GetRequiredService<GuestIdentityService>();
+            var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountService>();
+            var guest = await identities.GetOrCreateAsync(context.HttpContext, context.HttpContext.RequestAborted);
+            var account = await accounts.SignInWithGoogleAsync(subject, email, displayName ?? email, guest.Id, context.HttpContext.RequestAborted);
+            context.Identity?.AddClaim(new Claim("okparty_user_id", account.UserId.ToString()));
+        };
+    });
+}
+builder.Services.AddAuthorization();
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<RoomLaunchService>();
 builder.Services.AddSingleton<GameCommandService>();
@@ -39,6 +95,8 @@ builder.Services.AddHostedService<GameEventOutboxWorker>();
 builder.Services.AddHostedService<GameTimerWorker>();
 
 var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseHttpMetrics(options => options.ReduceStatusCodeCardinality());
 await PostgresDatabase.InitializeAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
@@ -50,6 +108,65 @@ app.MapPost("/api/v1/guest/session", async (HttpContext http, GuestIdentityServi
 {
     await identities.GetOrCreateAsync(http, ct);
     return Results.Ok(new { authenticated = true, recovery = "same-device-cookie" });
+});
+app.MapGet("/api/v1/auth/google", (HttpContext http) =>
+    googleEnabled
+        ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["Google"])
+        : Results.Problem(statusCode: 503, title: "identity.google_not_configured"));
+app.MapPost("/api/v1/auth/logout", async (HttpContext http) =>
+{
+    await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.Ok(new { signedOut = true });
+});
+app.MapGet("/api/v1/account", (HttpContext http) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    return Results.Ok(new
+    {
+        userId,
+        email = http.User.FindFirstValue(ClaimTypes.Email),
+        displayName = http.User.FindFirstValue(ClaimTypes.Name),
+        authenticated = true
+    });
+});
+
+var content = app.MapGroup("/api/v1/content");
+content.MapGet("/types", (ContentTypeRegistry types) => Results.Ok(types.GetAll()));
+content.MapGet("/", async (HttpContext http, ContentService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    return userId is null ? Results.Unauthorized() : Results.Ok(await service.ListOwnedAsync(userId.Value, ct));
+});
+content.MapPost("/", async (CreateContentRequest request, HttpContext http, ContentService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    try
+    {
+        var item = await service.CreateAsync(userId.Value, request, ct);
+        return Results.Created($"/api/v1/content/{item.Id}", item);
+    }
+    catch (ContentValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+});
+content.MapGet("/{id:guid}", async (Guid id, HttpContext http, ContentService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    var item = await service.GetOwnedAsync(userId.Value, id, ct);
+    return item is null ? Results.NotFound() : Results.Ok(item);
+});
+content.MapPut("/{id:guid}", async (Guid id, UpdateContentRequest request, HttpContext http, ContentService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    try
+    {
+        var item = await service.UpdateAsync(userId.Value, id, request, ct);
+        return item is null ? Results.NotFound() : Results.Ok(item);
+    }
+    catch (ContentValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+    catch (ContentConflictException) { return Results.Conflict(new { error = "content.version_conflict" }); }
 });
 
 var rooms = app.MapGroup("/api/v1/rooms");
