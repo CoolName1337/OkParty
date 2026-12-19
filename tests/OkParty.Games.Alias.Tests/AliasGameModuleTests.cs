@@ -193,12 +193,16 @@ public sealed class AliasGameModuleTests
         var (start, _) = StartGame();
         var explainer = _module.ProjectState(start.InitialState, new GameViewer("p1", "Player"));
         var teammate = _module.ProjectState(start.InitialState, new GameViewer("p2", "Player"));
+        var bigScreen = _module.ProjectState(start.InitialState, new GameViewer("__big_screen__", "BigScreen"));
 
         Assert.True(explainer.TryGetProperty("currentWord", out _));
         Assert.False(teammate.TryGetProperty("currentWord", out _));
+        Assert.False(bigScreen.TryGetProperty("currentWord", out _));
         Assert.False(explainer.TryGetProperty("cards", out _));
         Assert.False(teammate.TryGetProperty("cards", out _));
         Assert.False(teammate.TryGetProperty("contentPacks", out _));
+        Assert.False(bigScreen.TryGetProperty("cards", out _));
+        Assert.False(bigScreen.TryGetProperty("contentPacks", out _));
     }
 
     [Fact]
