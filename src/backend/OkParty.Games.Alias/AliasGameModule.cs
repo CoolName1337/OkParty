@@ -77,7 +77,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var targetScore = settings.TryGetProperty("targetScore", out var target) && target.TryGetInt32(out var parsed) ? parsed : 30;
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
         var packs = context.ContentPacks?.ToArray() ?? Array.Empty<ContentPackSnapshot>();
-        var words = packs.Length == 0 ? BuiltInWords.ToArray() : packs.SelectMany(x => x.Words).ToArray();
+        var words = packs.Length == 0 ? BuiltInWords.ToArray() : packs.SelectMany(x => x.Words).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (words.Length == 0) return RejectStart("alias.deck_empty");
         Shuffle(words);
         var state = JsonSerializer.SerializeToElement(new AliasState(
