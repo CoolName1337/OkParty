@@ -3,12 +3,13 @@ using System.Text.Json;
 using OkParty.Api.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Api.Identity;
+using OkParty.Api.Content;
 
 namespace OkParty.Api.Rooms;
 
-public sealed class RoomService(IRoomRepository repository, GameCatalog games)
+public sealed class RoomService(IRoomRepository repository, GameCatalog games, ContentService content)
 {
-    public async Task<Room> CreateAsync(CreateRoomRequest request, GuestIdentity identity, CancellationToken ct)
+    public async Task<Room> CreateAsync(CreateRoomRequest request, GuestIdentity identity, Guid? ownerUserId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.GameId) || string.IsNullOrWhiteSpace(request.HostDisplayName))
             throw new ArgumentException("GameId and host display name are required.");
@@ -36,9 +37,20 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games)
 
         var roomId = Guid.NewGuid().ToString("N");
         var hostId = Guid.NewGuid().ToString("N");
+        IReadOnlyList<OkParty.Contracts.Games.ContentPackSnapshot> contentPacks = Array.Empty<OkParty.Contracts.Games.ContentPackSnapshot>();
+        if (request.ContentPackIds is { Length: > 0 })
+        {
+            if (!string.Equals(game.Definition.GameId, "alias", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Content packs are not supported by this game.");
+            if (ownerUserId is null)
+                throw new ArgumentException("Sign in to use your private content packs.");
+            try { contentPacks = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct); }
+            catch (ContentValidationException ex) { throw new ArgumentException(ex.ErrorCode); }
+        }
+
         var setup = new RoomGameSetup(game.Definition.GameId, preset.PresetId,
             preset.MinimumPlayers, preset.MaximumPlayers, hostParticipates, allowSpectators,
-            validation.NormalizedSettings);
+            validation.NormalizedSettings, contentPacks);
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
