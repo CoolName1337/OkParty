@@ -79,6 +79,10 @@ if (googleEnabled)
         options.Scope.Add("profile");
         options.Events.OnCreatingTicket = async context =>
         {
+            Console.WriteLine("[GOOGLE AUTH] OnCreatingTicket ENTERED");
+            Console.WriteLine(
+                $"[GOOGLE AUTH] PrincipalExists={context.Principal is not null}, " +
+                $"IdentityExists={context.Identity is not null}");
             var profile = context.User;
             var subject = profile.TryGetProperty("id", out var idValue) ? idValue.GetString() : null;
             var email = profile.TryGetProperty("email", out var emailValue) ? emailValue.GetString() : null;
@@ -94,7 +98,14 @@ if (googleEnabled)
             var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountService>();
             var guest = await identities.GetOrCreateAsync(context.HttpContext, context.HttpContext.RequestAborted);
             var account = await accounts.SignInWithGoogleAsync(subject, email, displayName ?? email, guest.Id, context.HttpContext.RequestAborted);
-            context.Identity?.AddClaim(new Claim("okparty_user_id", account.UserId.ToString()));
+            var userIdentity = new ClaimsIdentity("OkParty");
+            userIdentity.AddClaim(
+                new Claim("okparty_user_id", account.UserId.ToString()));
+
+            context.Principal?.AddIdentity(userIdentity);
+
+            Console.WriteLine(
+                $"[GOOGLE AUTH] ClaimAdded={context.Principal?.HasClaim(c => c.Type == "okparty_user_id")}");
         };
     });
 }
@@ -132,6 +143,10 @@ app.MapPost("/api/v1/auth/logout", async (HttpContext http) =>
 });
 app.MapGet("/api/v1/account", (HttpContext http) =>
 {
+    Console.WriteLine(
+    $"[ACCOUNT DEBUG] Authenticated={http.User.Identity?.IsAuthenticated}, " +
+    $"HasUserIdClaim={http.User.HasClaim(c => c.Type == "okparty_user_id")}, " +
+    $"ClaimTypes={string.Join(",", http.User.Claims.Select(c => c.Type))}");
     var userId = AccountService.GetUserId(http.User);
     if (userId is null) return Results.Unauthorized();
     return Results.Ok(new
