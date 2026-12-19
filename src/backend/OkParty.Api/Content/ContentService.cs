@@ -48,7 +48,7 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
         foreach (var id in contentIds)
         {
             var document = await GetOwnedAsync(ownerUserId, id, ct);
-            if (document is null || document.Item.ContentTypeId != "alias.words" || document.Item.Status != "Draft")
+            if (document is null || document.Item.ContentTypeId != "alias.words" || !string.Equals(document.Item.Status, "draft", StringComparison.OrdinalIgnoreCase))
                 throw new ContentValidationException("content.pack_not_available");
             var words = document.Payload.GetProperty("words").EnumerateArray()
                 .Select(x => x.GetProperty("text").GetString()!.Trim()).ToArray();
