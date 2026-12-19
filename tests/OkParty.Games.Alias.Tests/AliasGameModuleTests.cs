@@ -227,4 +227,79 @@ public sealed class AliasGameModuleTests
     }
 
 
+
+    [Fact]
+    public void HostCanPauseAndResume_KeepingRemainingTurnTime()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var paused = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "host", "pause-1", 1, startedAt.AddSeconds(10), "Host"),
+            "alias.host.pause", payload.RootElement);
+
+        Assert.True(paused.Accepted);
+        Assert.Equal("paused", paused.State.GetProperty("phase").GetString());
+        Assert.Equal(50, paused.State.GetProperty("pausedRemainingSeconds").GetInt32());
+        Assert.Null(_module.GetNextScheduledAction(paused.State));
+
+        var resumedAt = startedAt.AddSeconds(100);
+        var resumed = _module.HandleCommand(paused.State,
+            new GameCommandContext("room-1", "room-1", "host", "resume-1", 2, resumedAt, "Host"),
+            "alias.host.resume", payload.RootElement);
+
+        Assert.True(resumed.Accepted);
+        Assert.Equal("playing", resumed.State.GetProperty("phase").GetString());
+        Assert.Equal(resumedAt.AddSeconds(50), resumed.State.GetProperty("turnEndsAt").GetDateTimeOffset());
+        Assert.Null(resumed.State.GetProperty("pausedRemainingSeconds").ValueKind == JsonValueKind.Null
+            ? null
+            : resumed.State.GetProperty("pausedRemainingSeconds").GetInt32() as int?);
+    }
+
+    [Fact]
+    public void NonHostCannotPauseOrResumeGame()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "pause-1", 1, startedAt.AddSeconds(1), "Player"),
+            "alias.host.pause", payload.RootElement);
+
+        Assert.False(result.Accepted);
+        Assert.Equal("platform.host_only", result.ErrorCode);
+    }
+
+    [Fact]
+    public void ForbiddenWordPenalty_DecrementsCurrentTeamScoreAndAdvancesCard()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var first = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "correct-1", 1, startedAt.AddSeconds(1)),
+            "alias.correct", payload.RootElement);
+        var second = _module.HandleCommand(first.State,
+            new GameCommandContext("room-1", "room-1", "p2", "skip-1", 2, startedAt.AddSeconds(2)),
+            "alias.skip", payload.RootElement);
+        var penalty = _module.HandleCommand(second.State,
+            new GameCommandContext("room-1", "room-1", "p3", "penalty-1", 3, startedAt.AddSeconds(3)),
+            "alias.penalty", payload.RootElement);
+
+        Assert.True(penalty.Accepted);
+        Assert.Equal(0, penalty.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(3, penalty.State.GetProperty("currentCardIndex").GetInt32());
+        Assert.Equal("alias.forbidden_word_penalty", Assert.Single(penalty.Events).EventType);
+    }
+
+    [Fact]
+    public void ForbiddenWordPenalty_CannotReduceScoreBelowZero()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "penalty-1", 1, startedAt.AddSeconds(1)),
+            "alias.penalty", payload.RootElement);
+
+        Assert.True(result.Accepted);
+        Assert.Equal(0, result.State.GetProperty("scores").GetProperty("0").GetInt32());
+    }
+
 }
