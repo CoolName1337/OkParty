@@ -36,8 +36,9 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     public int ContractVersion => 1;
     public GameDefinitionDescriptor Definition { get; } = new(
         "alias", 1, "Alias", "Explain words to your teammates without saying the target word.",
-        2, 24, GameCapability.Teams | GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.Spectators,
-        Array.Empty<GameRoleDefinition>());
+        2, 24, GameCapability.Teams | GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.Spectators | GameCapability.ContentPacks,
+        Array.Empty<GameRoleDefinition>(),
+        new[] { "alias.words" });
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
@@ -90,12 +91,12 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         };
         var targetScore = settings.TryGetProperty("targetScore", out var target) && target.TryGetInt32(out var parsed) ? parsed : 30;
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
-        var packs = context.ContentPacks?.ToArray() ?? Array.Empty<ContentPackSnapshot>();
+        var packs = context.ContentPacks?.ToArray() ?? Array.Empty<GameContentPackSnapshot>();
+        if (packs.Any(pack => !string.Equals(pack.ContentTypeId, "alias.words", StringComparison.OrdinalIgnoreCase)))
+            return RejectStart("alias.content_type_not_supported");
         var cards = packs.Length == 0
             ? BuiltInWords.Select(word => new AliasCard(word, Array.Empty<string>())).ToArray()
-            : packs.SelectMany(pack => pack.Cards ?? pack.Words
-                    .Select(word => new AliasCardSnapshot(word, Array.Empty<string>())).ToArray())
-                .Select(card => new AliasCard(card.Text, card.ForbiddenWords.ToArray()))
+            : packs.SelectMany(ReadAliasCards)
                 .GroupBy(card => card.Text, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToArray();
         if (cards.Length == 0) return RejectStart("alias.deck_empty");
@@ -270,6 +271,42 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     private static string ReadTeamName(JsonElement settings, string name, string fallback) =>
         settings.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()!.Trim() : fallback;
+    private static IEnumerable<AliasCard> ReadAliasCards(GameContentPackSnapshot pack)
+    {
+        if (pack.Payload is { ValueKind: JsonValueKind.Object } payload
+            && payload.TryGetProperty("words", out var words)
+            && words.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var word in words.EnumerateArray())
+            {
+                if (!word.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String)
+                    continue;
+                var value = text.GetString()?.Trim();
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                var forbidden = word.TryGetProperty("forbiddenWords", out var forbiddenWords)
+                    && forbiddenWords.ValueKind == JsonValueKind.Array
+                    ? forbiddenWords.EnumerateArray()
+                        .Where(item => item.ValueKind == JsonValueKind.String)
+                        .Select(item => item.GetString()!.Trim()).ToArray()
+                    : Array.Empty<string>();
+                yield return new AliasCard(value, forbidden);
+            }
+            yield break;
+        }
+
+        // Backward compatibility for room/session snapshots created before content payloads became generic.
+        if (pack.Cards is not null)
+        {
+            foreach (var card in pack.Cards)
+                yield return new AliasCard(card.Text, card.ForbiddenWords.ToArray());
+        }
+        else if (pack.Words is not null)
+        {
+            foreach (var word in pack.Words)
+                yield return new AliasCard(word, Array.Empty<string>());
+        }
+    }
+
     private static GameStartResult RejectStart(string code) =>
         new(false, code, JsonSerializer.SerializeToElement(new { }), Array.Empty<GameEvent>());
     private static GameCommandResult Reject(JsonElement state, string code) =>
@@ -278,7 +315,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     private sealed record AliasState(
         string Phase, int Round, int CurrentTeam, string CurrentTurnMemberId,
         Dictionary<string, int> Scores, Dictionary<string, int> TeamTurnCounts, AliasMember[] Members,
-        int CurrentCardIndex, AliasCard[] Cards, ContentPackSnapshot[] ContentPacks,
+        int CurrentCardIndex, AliasCard[] Cards, GameContentPackSnapshot[] ContentPacks,
         DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, string[] TeamNames, int? PausedRemainingSeconds = null);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
     private sealed record AliasCard(string Text, string[] ForbiddenWords);

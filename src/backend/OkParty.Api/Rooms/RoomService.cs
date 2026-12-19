@@ -4,6 +4,7 @@ using OkParty.Api.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Api.Identity;
 using OkParty.Api.Content;
+using OkParty.Contracts.Content;
 
 namespace OkParty.Api.Rooms;
 
@@ -40,13 +41,19 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         IReadOnlyList<RoomContentPackSnapshot> contentPacks = Array.Empty<RoomContentPackSnapshot>();
         if (request.ContentPackIds is { Length: > 0 })
         {
-            if (!string.Equals(game.Definition.GameId, "alias", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Content packs are not supported by this game.");
             if (ownerUserId is null)
                 throw new ArgumentException("Sign in to use your private content packs.");
-            try { contentPacks = (await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct))
-                .Select(x => new RoomContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words,
-                    x.Cards?.Select(card => new RoomContentCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray(); }
+            try
+            {
+                var snapshots = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct);
+                var supportedTypes = game.Definition.SupportedContentTypeIds ?? Array.Empty<string>();
+                var unsupported = snapshots.FirstOrDefault(x =>
+                    !supportedTypes.Contains(x.ContentTypeId, StringComparer.OrdinalIgnoreCase));
+                if (unsupported is not null)
+                    throw new ArgumentException("game.content_type_not_supported");
+                contentPacks = snapshots.Select(x => new RoomContentPackSnapshot(
+                    x.ContentId, x.Version, x.Title, x.ContentTypeId, x.SchemaVersion, x.Payload.Clone())).ToArray();
+            }
             catch (ContentValidationException ex) { throw new ArgumentException(ex.ErrorCode); }
         }
 
@@ -63,6 +70,61 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         throw new InvalidOperationException("Could not allocate a unique room code.");
     }
 
+    public async Task UpdateActivityAsync(
+        Room room, string requesterMemberId, UpdateRoomActivityRequest request,
+        Guid? ownerUserId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.GameId))
+            throw new ArgumentException("GameId is required.");
+
+        var game = games.Find(request.GameId.Trim());
+        if (game is null) throw new ArgumentException("Unknown game.");
+        var presetId = string.IsNullOrWhiteSpace(request.PresetId)
+            ? game.Presets.FirstOrDefault()?.PresetId
+            : request.PresetId.Trim();
+        if (presetId is null) throw new ArgumentException("The game has no launch presets.");
+        var preset = game.Presets.FirstOrDefault(x =>
+            string.Equals(x.PresetId, presetId, StringComparison.OrdinalIgnoreCase));
+        if (preset is null) throw new ArgumentException("Unknown game preset.");
+
+        var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
+        var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
+        var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
+        var playerCount = room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+            + (hostParticipates && !hostIsBigScreen ? 1 : 0);
+        var settings = request.Settings.ValueKind == JsonValueKind.Undefined
+            ? JsonDocument.Parse("null").RootElement.Clone()
+            : request.Settings.Clone();
+        // Activity selection is allowed before the room reaches its launch minimum.
+        // The actual participant count is validated again when the host starts the game.
+        var validation = games.ValidateSetup(
+            game.Definition.GameId, preset.PresetId, Math.Max(playerCount, preset.MinimumPlayers),
+            hostParticipates, allowSpectators, settings);
+        if (!validation.IsValid)
+            throw new ArgumentException($"Invalid game setup: {validation.ErrorCode}");
+
+        IReadOnlyList<RoomContentPackSnapshot> contentPacks = Array.Empty<RoomContentPackSnapshot>();
+        if (request.ContentPackIds is { Length: > 0 })
+        {
+            if (ownerUserId is null)
+                throw new ArgumentException("Sign in to use your private content packs.");
+            try
+            {
+                var snapshots = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct);
+                var supportedTypes = game.Definition.SupportedContentTypeIds ?? Array.Empty<string>();
+                if (snapshots.Any(x => !supportedTypes.Contains(x.ContentTypeId, StringComparer.OrdinalIgnoreCase)))
+                    throw new ArgumentException("game.content_type_not_supported");
+                contentPacks = snapshots.Select(x => new RoomContentPackSnapshot(
+                    x.ContentId, x.Version, x.Title, x.ContentTypeId, x.SchemaVersion, x.Payload.Clone())).ToArray();
+            }
+            catch (ContentValidationException ex) { throw new ArgumentException(ex.ErrorCode); }
+        }
+
+        room.UpdateGameSetup(requesterMemberId, new RoomGameSetup(
+            game.Definition.GameId, preset.PresetId, preset.MinimumPlayers, preset.MaximumPlayers,
+            hostParticipates, allowSpectators, validation.NormalizedSettings, contentPacks));
+    }
+
     public static RoomResponse ToResponse(Room room, string? publicBaseUrl)
     {
         var joinUrl = $"{(publicBaseUrl ?? "").TrimEnd('/')}/join/{room.Code}";
@@ -70,7 +132,9 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
             room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.HostParticipatesAsPlayer,
             room.GameSetup.AllowSpectators, room.GameSetup.Settings, room.Status.ToString(),
             room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId)).ToArray(),
-            room.CreatedAt);
+            room.CreatedAt,
+            room.GameSetup.ContentPacks?.Select(pack => new RoomContentPackResponse(
+                pack.ContentId, pack.ContentTypeId ?? "alias.words", pack.Version, pack.Title)).ToArray());
     }
 
     private static string CreateCode()

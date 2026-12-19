@@ -10,7 +10,8 @@ public enum GameCapability
     GameRoles = 1 << 1,
     Spectators = 1 << 2,
     HostMayPlay = 1 << 3,
-    CustomSettings = 1 << 4
+    CustomSettings = 1 << 4,
+    ContentPacks = 1 << 5
 }
 
 public sealed record GameRoleDefinition(string Id, string DisplayName, bool IsAssignableByHost = false);
@@ -23,7 +24,8 @@ public sealed record GameDefinitionDescriptor(
     int MinimumPlayers,
     int MaximumPlayers,
     GameCapability Capabilities,
-    IReadOnlyList<GameRoleDefinition> Roles);
+    IReadOnlyList<GameRoleDefinition> Roles,
+    IReadOnlyList<string>? SupportedContentTypeIds = null);
 
 /// <summary>A named, game-owned launch configuration. SettingsSchema is a JSON Schema document.</summary>
 public sealed record GamePresetDefinition(

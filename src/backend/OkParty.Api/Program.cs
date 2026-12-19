@@ -389,7 +389,7 @@ rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeReque
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memberId, SetMemberTeamRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memberId, SetMemberTeamRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, GameCatalog games, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -400,7 +400,8 @@ rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memb
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
-    if (!string.Equals(room.GameSetup.GameId, "alias", StringComparison.OrdinalIgnoreCase))
+    var selectedGame = games.Find(room.GameSetup.GameId);
+    if (selectedGame is null || !selectedGame.Definition.Capabilities.HasFlag(GameCapability.Teams))
         return Results.BadRequest(new { error = "room.teams_not_supported" });
     try
     {
@@ -477,6 +478,28 @@ rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest r
         await repository.SaveAsync(room, ct);
         return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+rooms.MapPut("/{code}/activity", async (
+    string code, UpdateRoomActivityRequest request, IRoomRepository repository, IRoomLock roomLock,
+    GuestIdentityService identities, HttpContext http, RoomService service, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var host = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (host?.Role != RoomRole.Host) return Results.Forbid();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    try
+    {
+        await service.UpdateActivityAsync(room, host.MemberId, request, AccountService.GetUserId(http.User), ct);
+        await repository.SaveAsync(room, ct);
+        return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
+    }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
 rooms.MapPost("/{code}/start", async (string code, IRoomRepository repository, GuestIdentityService identities, HttpContext http, RoomLaunchService launcher, CancellationToken ct) =>

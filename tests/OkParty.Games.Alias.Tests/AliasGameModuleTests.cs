@@ -218,12 +218,9 @@ public sealed class AliasGameModuleTests
     public void SelectedPack_IsSnapshottedAndDeckContainsEachWordOnce()
     {
         var startedAt = DateTimeOffset.UtcNow;
-        var pack = new ContentPackSnapshot(Guid.NewGuid(), 7, "My private pack", ["one", "two", "three"],
-            [
-                new AliasCardSnapshot("one", ["first", "single"]),
-                new AliasCardSnapshot("two", ["second"]),
-                new AliasCardSnapshot("three", [])
-            ]);
+        using var packPayload = JsonDocument.Parse("""{"words":[{"text":"one","forbiddenWords":["first","single"]},{"text":"two","forbiddenWords":["second"]},{"text":"three"}]}""");
+        var pack = new GameContentPackSnapshot(Guid.NewGuid(), "alias.words", 7, 1,
+            "My private pack", packPayload.RootElement.Clone());
         var result = _module.Start(new GameStartContext("room-1",
         [
             new GameParticipant("p1", "Player One"),
@@ -242,8 +239,9 @@ public sealed class AliasGameModuleTests
     public void ProjectState_OnlyShowsCurrentWordToExplainingPlayer()
     {
         var startedAt = DateTimeOffset.UtcNow;
-        var pack = new ContentPackSnapshot(Guid.NewGuid(), 1, "Private cards", ["secret"],
-            [new AliasCardSnapshot("secret", ["hidden", "forbidden"])]);
+        using var packPayload = JsonDocument.Parse("""{"words":[{"text":"secret","forbiddenWords":["hidden","forbidden"]}]}""");
+        var pack = new GameContentPackSnapshot(Guid.NewGuid(), "alias.words", 1, 1,
+            "Private cards", packPayload.RootElement.Clone());
         var start = _module.Start(new GameStartContext("room-1",
         [
             new GameParticipant("p1", "Player One"),
@@ -270,7 +268,9 @@ public sealed class AliasGameModuleTests
     public void ExhaustingSelectedDeck_CompletesGameWithoutRepeatingCards()
     {
         var startedAt = DateTimeOffset.UtcNow;
-        var pack = new ContentPackSnapshot(Guid.NewGuid(), 1, "One word", ["only"]);
+        using var packPayload = JsonDocument.Parse("""{"words":[{"text":"only"}]}""");
+        var pack = new GameContentPackSnapshot(Guid.NewGuid(), "alias.words", 1, 1,
+            "One word", packPayload.RootElement.Clone());
         var start = _module.Start(new GameStartContext("room-1",
         [
             new GameParticipant("p1", "Player One"),

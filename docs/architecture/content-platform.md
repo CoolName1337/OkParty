@@ -25,7 +25,7 @@ The first implementation supports alias.words. All new items are private drafts.
 
 ## Versioning
 
-content_items.current_version points to the current immutable row in content_versions. Updates append a new version; they do not overwrite an existing payload. A game launch must copy or pin the selected version into its durable session setup. A running session never reads a moving current_version pointer.
+content_items.current_version points to the current immutable row in content_versions. Updates append a new version; they do not overwrite an existing payload. A game launch copies the selected version, schema version, content type ID, and opaque JSON payload into the durable room setup. The room/game module consumes that immutable snapshot; a running session never reads a moving current_version pointer. The platform does not interpret payload fields. Each game definition declares its supported content type IDs, and the selected game module interprets its own payload.
 
 ## Access model
 
