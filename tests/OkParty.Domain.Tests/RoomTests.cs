@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OkParty.Domain.Rooms;
+using Xunit;
 
 namespace OkParty.Domain.Tests;
 
