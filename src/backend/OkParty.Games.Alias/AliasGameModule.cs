@@ -101,6 +101,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (current is null) return Reject(state, "alias.invalid_state");
         if (current.Phase != "playing") return Reject(state, "alias.game_not_playing");
         var isTimeout = commandType == "alias.timeout";
+        var isHostCommand = commandType is "alias.host.correct" or "alias.host.skip";
         if (isTimeout)
         {
             if (context.MemberId != "__system__") return Reject(state, "platform.system_command_only");
@@ -109,18 +110,26 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         }
         else
         {
-            var actor = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
-            if (actor is null) return Reject(state, "platform.not_a_participant");
-            if (current.TurnEndsAt is not null && context.ReceivedAt >= current.TurnEndsAt)
-                return Reject(state, "alias.turn_expired");
-            if (actor.Team != current.CurrentTeam || actor.MemberId != current.CurrentTurnMemberId)
-                return Reject(state, "alias.not_your_turn");
+            if (isHostCommand)
+            {
+                if (!string.Equals(context.Role, "Host", StringComparison.Ordinal))
+                    return Reject(state, "platform.host_only");
+            }
+            else
+            {
+                var actor = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
+                if (actor is null) return Reject(state, "platform.not_a_participant");
+                if (current.TurnEndsAt is not null && context.ReceivedAt >= current.TurnEndsAt)
+                    return Reject(state, "alias.turn_expired");
+                if (actor.Team != current.CurrentTeam || actor.MemberId != current.CurrentTurnMemberId)
+                    return Reject(state, "alias.not_your_turn");
+            }
         }
 
         var correct = commandType switch
         {
-            "alias.correct" => true,
-            "alias.skip" or "alias.timeout" => false,
+            "alias.correct" or "alias.host.correct" => true,
+            "alias.skip" or "alias.timeout" or "alias.host.skip" => false,
             _ => (bool?)null
         };
         if (correct is null) return Reject(state, "platform.unknown_command");
