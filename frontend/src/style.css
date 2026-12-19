@@ -237,3 +237,25 @@
 .room-lobby-layout .lobby-settings{margin:0}
 @media(max-width:1050px){.room-lobby-layout{grid-template-columns:1fr 1fr}.room-lobby-activity{grid-column:2}.room-lobby-launch{grid-column:1/-1}}
 @media(max-width:700px){.room-lobby-layout{grid-template-columns:1fr}.room-lobby-activity{grid-column:auto}.room-lobby-launch{grid-column:auto}}
+
+.catalog-page{width:min(1240px,calc(100% - 48px));margin:0 auto;flex:1;padding:26px 0 64px}
+.catalog-hero{display:grid;grid-template-columns:1fr auto;gap:10px 24px;align-items:end;padding:30px;margin:22px 0 34px;border:1px solid #35352d;border-radius:18px;background:linear-gradient(120deg,#1b1b18,#25261e)}
+.catalog-hero .eyebrow,.catalog-hero h1,.catalog-hero p{grid-column:1}
+.catalog-hero h1{font:800 clamp(42px,6vw,68px)/1 Manrope;letter-spacing:-.05em;margin:0}
+.catalog-hero p{max-width:620px;color:#aaa99d;font-size:16px;line-height:1.6;margin:0}
+.catalog-hero .field{grid-column:1;max-width:380px;margin:8px 0 0}
+.catalog-hero>.button{grid-column:2;grid-row:2/5;align-self:center;min-height:54px}
+.catalog-toolbar{display:flex;gap:12px;margin-bottom:18px}
+.catalog-toolbar .pack-search{flex:1}
+.catalog-toolbar select{min-width:180px;border:1px solid #3b3b33;border-radius:9px;background:#1b1b18;color:#eee;padding:0 12px;font:14px Manrope}
+.catalog-pack-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.catalog-pack-card{display:flex;align-items:center;gap:14px;min-height:116px;padding:14px;border:1px solid #35352d;border-radius:13px;background:#1b1b18;color:#f5f2e9;text-align:left;cursor:pointer}
+.catalog-pack-card:hover{border-color:#777b4d;transform:translateY(-2px)}
+.catalog-pack-card>svg{margin-left:auto;flex-shrink:0;color:var(--lime)}
+.catalog-pack-art{width:76px;height:84px;display:grid;place-items:center;flex-shrink:0;border-radius:9px;background:#d8f36a;color:#202116}
+.catalog-pack-art.lilac{background:#bcb0f7;color:#272333}
+.catalog-pack-copy{min-width:0;display:grid;gap:5px}
+.catalog-pack-copy strong{font-size:15px}
+.catalog-pack-copy p{margin:0;color:#aaa99d;font-size:12px;line-height:1.4}
+.catalog-pack-copy small{font:10px 'DM Mono',monospace;color:#d8f36a}
+@media(max-width:700px){.catalog-page{width:calc(100% - 28px)}.catalog-hero{grid-template-columns:1fr;padding:20px}.catalog-hero>.button{grid-column:1;grid-row:auto}.catalog-toolbar{flex-direction:column}.catalog-toolbar select{height:44px}.catalog-pack-grid{grid-template-columns:1fr}}
