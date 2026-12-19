@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OkParty.Contracts.Games;
@@ -20,6 +21,13 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
           }
         }
         """).RootElement.Clone();
+    private static readonly string[] BuiltInWords =
+    [
+        "Космос", "Банан", "Самолёт", "Шахматы", "Пингвин", "Мороженое", "Вулкан", "Телефон",
+        "Пират", "Радуга", "Библиотека", "Робот", "Кенгуру", "Пианино", "Палатка", "Светофор",
+        "Подводная лодка", "Фотография", "Велосипед", "Арбуз", "Дракон", "Чемодан", "Маяк",
+        "Карусель", "Снеговик", "Кофемашина", "Молния", "Остров", "Театр", "Компас"
+    ];
 
     public string GameId => "alias";
     string IGamePresetProvider.GameId => GameId;
@@ -68,14 +76,22 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var members = context.Participants.Select((p, i) => new AliasMember(p.MemberId, p.DisplayName, i % 2)).ToArray();
         var targetScore = settings.TryGetProperty("targetScore", out var target) && target.TryGetInt32(out var parsed) ? parsed : 30;
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
+        var packs = context.ContentPacks?.ToArray() ?? Array.Empty<ContentPackSnapshot>();
+        var words = packs.Length == 0 ? BuiltInWords.ToArray() : packs.SelectMany(x => x.Words).ToArray();
+        if (words.Length == 0) return RejectStart("alias.deck_empty");
+        Shuffle(words);
         var state = JsonSerializer.SerializeToElement(new AliasState(
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 },
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 }, members,
-            0, Array.Empty<string>(), context.StartedAt.AddSeconds(duration), targetScore, duration), StateJsonOptions);
+            0, words, packs, context.StartedAt.AddSeconds(duration), targetScore, duration), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
         {
-            new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new { participantCount = members.Length, targetScore }))
+            new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new
+            {
+                participantCount = members.Length, targetScore, cardCount = words.Length,
+                selectedPacks = packs.Select(x => new { x.ContentId, x.Version, x.Title })
+            }))
         });
     }
 
@@ -112,24 +128,27 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var scores = new Dictionary<string, int>(current.Scores);
         var teamKey = current.CurrentTeam.ToString();
         if (correct.Value) scores[teamKey] = scores.GetValueOrDefault(teamKey) + 1;
-        var phase = scores[teamKey] >= current.TargetScore ? "completed" : "playing";
+        var nextCardIndex = current.CurrentCardIndex + 1;
         var nextTeam = 1 - current.CurrentTeam;
         var turnCounts = new Dictionary<string, int>(current.TeamTurnCounts);
         turnCounts[teamKey] = turnCounts.GetValueOrDefault(teamKey) + 1;
         var nextTeamKey = nextTeam.ToString();
         var nextTeamMembers = current.Members.Where(x => x.Team == nextTeam).ToArray();
         var nextMember = nextTeamMembers[turnCounts.GetValueOrDefault(nextTeamKey) % nextTeamMembers.Length].MemberId;
+        var completed = scores[teamKey] >= current.TargetScore || nextCardIndex >= current.Cards.Length;
+        var phase = completed ? "completed" : "playing";
         var next = current with
         {
-            Phase = phase, CurrentTeam = nextTeam, CurrentTurnMemberId = nextMember,
-            Scores = scores, TeamTurnCounts = turnCounts, CurrentCardIndex = current.CurrentCardIndex + 1,
-            TurnEndsAt = context.ReceivedAt.AddSeconds(current.RoundDurationSeconds)
+            Phase = phase, Round = current.Round + (nextTeam == 0 ? 1 : 0),
+            CurrentTeam = nextTeam, CurrentTurnMemberId = nextMember,
+            Scores = scores, TeamTurnCounts = turnCounts, CurrentCardIndex = nextCardIndex,
+            TurnEndsAt = completed ? null : context.ReceivedAt.AddSeconds(current.RoundDurationSeconds)
         };
         var nextState = JsonSerializer.SerializeToElement(next, StateJsonOptions);
         var eventPayload = JsonSerializer.SerializeToElement(new
         {
             team = current.CurrentTeam, correct = correct.Value, score = scores[teamKey],
-            nextTeam, phase
+            nextTeam, phase, cardsRemaining = Math.Max(0, current.Cards.Length - nextCardIndex)
         });
         return new GameCommandResult(true, null, nextState, new[]
         {
@@ -137,7 +156,20 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         });
     }
 
-    public JsonElement ProjectState(JsonElement state, GameViewer viewer) => state;
+    public JsonElement ProjectState(JsonElement state, GameViewer viewer)
+    {
+        var current = state.Deserialize<AliasState>(StateJsonOptions);
+        if (current is null) return state.Clone();
+        var projected = JsonNode.Parse(state.GetRawText())!.AsObject();
+        projected.Remove("cards");
+        projected.Remove("contentPacks");
+        if (viewer.MemberId == current.CurrentTurnMemberId &&
+            current.CurrentCardIndex >= 0 && current.CurrentCardIndex < current.Cards.Length)
+            projected["currentWord"] = current.Cards[current.CurrentCardIndex];
+        else
+            projected.Remove("currentWord");
+        return JsonSerializer.SerializeToElement(projected, StateJsonOptions);
+    }
 
     public GameScheduledAction? GetNextScheduledAction(JsonElement state)
     {
@@ -148,6 +180,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             current.TurnEndsAt.Value,
             "alias.timeout",
             JsonSerializer.SerializeToElement(new { }));
+    }
+
+    private static void Shuffle(string[] cards)
+    {
+        for (var i = cards.Length - 1; i > 0; i--)
+        {
+            var j = RandomNumberGenerator.GetInt32(i + 1);
+            (cards[i], cards[j]) = (cards[j], cards[i]);
+        }
     }
 
     private static bool IsIntegerInRange(JsonElement element, string name, int minimum, int maximum) =>
@@ -161,6 +202,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     private sealed record AliasState(
         string Phase, int Round, int CurrentTeam, string CurrentTurnMemberId,
         Dictionary<string, int> Scores, Dictionary<string, int> TeamTurnCounts, AliasMember[] Members,
-        int CurrentCardIndex, string[] Cards, DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds);
+        int CurrentCardIndex, string[] Cards, ContentPackSnapshot[] ContentPacks,
+        DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
 }
