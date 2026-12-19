@@ -104,6 +104,33 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
+    public void HostCanAdvanceTurnFromBigScreenWithoutBeingAnAliasPlayer()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "host", "host-cmd-1", 1, startedAt.AddSeconds(1), "Host"),
+            "alias.host.correct", payload.RootElement);
+
+        Assert.True(result.Accepted);
+        Assert.Equal(1, result.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(1, result.State.GetProperty("currentTeam").GetInt32());
+    }
+
+    [Fact]
+    public void NonHostCannotUseBigScreenHostControls()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var result = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "host-cmd-1", 1, startedAt.AddSeconds(1), "Player"),
+            "alias.host.correct", payload.RootElement);
+
+        Assert.False(result.Accepted);
+        Assert.Equal("platform.host_only", result.ErrorCode);
+    }
+
+    [Fact]
     public void ClientCannotInvokeServerTimeout()
     {
         var (start, startedAt) = StartGame();
