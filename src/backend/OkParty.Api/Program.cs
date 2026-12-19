@@ -178,7 +178,7 @@ rooms.MapPost("/", async (CreateRoomRequest request, RoomService service, GuestI
     try
     {
         var identity = await identities.GetOrCreateAsync(http, ct);
-        var room = await service.CreateAsync(request, identity, ct);
+        var room = await service.CreateAsync(request, identity, AccountService.GetUserId(http.User), ct);
         var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}";
         return Results.Created($"/api/v1/rooms/{room.Code}", new { room = RoomService.ToResponse(room, baseUrl) });
     }
