@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace OkParty.Domain.Rooms;
 
-public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null);
+public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false);
 public sealed record RoomContentPackSnapshot(Guid ContentId, int Version, string Title, IReadOnlyList<string> Words);
 public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
 public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
@@ -19,12 +19,12 @@ public sealed class Room
     public DateTimeOffset CreatedAt { get; }
     public IReadOnlyList<RoomMember> Members => _members.AsReadOnly();
 
-    public Room(string id, string code, string hostMemberId, string hostDisplayName, RoomGameSetup gameSetup, DateTimeOffset createdAt, string? hostIdentityId = null)
+    public Room(string id, string code, string hostMemberId, string hostDisplayName, RoomGameSetup gameSetup, DateTimeOffset createdAt, string? hostIdentityId = null, bool hostIsBigScreen = false)
     {
         if (gameSetup.MinimumPlayers < 1 || gameSetup.MaximumPlayers < gameSetup.MinimumPlayers)
             throw new ArgumentOutOfRangeException(nameof(gameSetup));
         Id = id; Code = code; HostMemberId = hostMemberId; GameSetup = gameSetup; CreatedAt = createdAt;
-        _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true, hostIdentityId));
+        _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true, hostIdentityId, hostIsBigScreen));
     }
 
     public RoomSnapshot ToSnapshot() => new(Id, Code, HostMemberId, GameSetup, Status, CreatedAt, _members.ToArray());
@@ -39,7 +39,7 @@ public sealed class Room
         return room;
     }
 
-    public RoomMember AddMember(string memberId, string displayName, RoomRole requestedRole, DateTimeOffset now, string? identityId = null)
+    public RoomMember AddMember(string memberId, string displayName, RoomRole requestedRole, DateTimeOffset now, string? identityId = null, bool isBigScreen = false)
     {
         EnsureWaiting();
         if (_members.Any(x => x.IdentityId == identityId && identityId is not null)) return _members.Single(x => x.IdentityId == identityId);
@@ -47,11 +47,22 @@ public sealed class Room
         if (requestedRole == RoomRole.Host) throw new InvalidOperationException("A room can have only one host.");
         if (requestedRole == RoomRole.Spectator && !GameSetup.AllowSpectators)
             throw new InvalidOperationException("Spectators are not allowed in this room.");
-        if (requestedRole == RoomRole.Player && PlayerCount >= GameSetup.MaximumPlayers)
+        if (requestedRole == RoomRole.Player && !isBigScreen && PlayerCount >= GameSetup.MaximumPlayers)
             throw new InvalidOperationException("The room has reached its player limit.");
-        var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId);
+        var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId, isBigScreen);
         _members.Add(member);
         return member;
+    }
+
+    public void SetBigScreen(string memberId, bool isBigScreen)
+    {
+        EnsureWaiting();
+        var index = _members.FindIndex(x => x.MemberId == memberId);
+        if (index < 0) throw new InvalidOperationException("Room member was not found.");
+        var member = _members[index];
+        if (!isBigScreen && member.Role == RoomRole.Player && PlayerCount >= GameSetup.MaximumPlayers)
+            throw new InvalidOperationException("The room has reached its player limit.");
+        _members[index] = member with { IsBigScreen = isBigScreen };
     }
 
     public void SetConnection(string memberId, bool connected)
@@ -83,8 +94,8 @@ public sealed class Room
         Status = RoomStatus.Closed;
     }
 
-    private int PlayerCount => _members.Count(x => x.Role == RoomRole.Player)
-        + (GameSetup.HostParticipatesAsPlayer ? 1 : 0);
+    private int PlayerCount => _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+        + (GameSetup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
 
     private void EnsureWaiting()
     {
