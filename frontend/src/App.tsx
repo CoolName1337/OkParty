@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, Gamepad2, Link2, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 
 type Member = { memberId: string; displayName: string; role: string; isConnected: boolean };
@@ -25,15 +25,20 @@ export default function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [guestReady, setGuestReady] = useState(false);
   const [bootError, setBootError] = useState("");
+  const bootstrapStarted = useRef(false);
   useEffect(() => {
     const onPop = () => setRoute(window.location.pathname);
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   useEffect(() => {
+    // React StrictMode replays effects in development. Keep guest bootstrap single-shot
+    // so two initial requests cannot race to issue different guest cookies.
+    if (bootstrapStarted.current) return;
+    bootstrapStarted.current = true;
     api("/api/v1/guest/session", { method: "POST" })
-      .then(() => Promise.all([api<Game[]>("/api/v1/games")]))
-      .then(([catalog]) => { setGames(catalog); setGuestReady(true); })
+      .then(() => api<Game[]>("/api/v1/games"))
+      .then(catalog => { setGames(catalog); setGuestReady(true); })
       .catch(error => setBootError(prettyError(error)));
   }, []);
   const navigate = (path: string) => go(path);
