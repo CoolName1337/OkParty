@@ -103,10 +103,19 @@ if (googleEnabled)
                 $"[GOOGLE AUTH] PrincipalExists={context.Principal is not null}, " +
                 $"IdentityExists={context.Identity is not null}");
             var profile = context.User;
-            var subject = profile.TryGetProperty("id", out var idValue) ? idValue.GetString() : null;
-            var email = profile.TryGetProperty("email", out var emailValue) ? emailValue.GetString() : null;
-            var displayName = profile.TryGetProperty("name", out var nameValue) ? nameValue.GetString() : email;
-            var verified = profile.TryGetProperty("verified_email", out var verifiedValue)
+
+            // Google UserInfo returns the stable OpenID Connect subject as "sub"
+            // and the email verification flag as "email_verified".
+            var subject = profile.TryGetProperty("sub", out var subjectValue)
+                ? subjectValue.GetString()
+                : null;
+            var email = profile.TryGetProperty("email", out var emailValue)
+                ? emailValue.GetString()
+                : null;
+            var displayName = profile.TryGetProperty("name", out var nameValue)
+                ? nameValue.GetString()
+                : email;
+            var verified = profile.TryGetProperty("email_verified", out var verifiedValue)
                 && verifiedValue.ValueKind == System.Text.Json.JsonValueKind.True;
 
             if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(email) || !verified)
