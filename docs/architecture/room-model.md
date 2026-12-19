@@ -9,7 +9,7 @@ A room is a platform aggregate with a stable common core. It is not a universal 
 Every game uses the same room foundation:
 - stable room ID and short join code;
 - host identity and shared member collection;
-- platform membership roles (`Host`, `Player`, `Spectator`);
+- platform membership roles (`Host`, `Player`, `Spectator`) plus a per-device `IsBigScreen` presentation mode;
 - member display name and connection status;
 - room lifecycle and creation timestamp;
 - selected game, selected preset, and normalized game setup;
@@ -21,7 +21,7 @@ Game-specific fields do not become columns or branches in the shared Room aggreg
 
 Each game can implement `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`. The catalog exposes definitions and presets to clients. Presets declare player bounds, host participation, spectator policy, default settings, and a settings schema. Game definitions may also describe capabilities and game-specific roles.
 
-The platform validates the selected preset and normalized settings when creating a room. It validates the actual participant count again at launch, because the room's membership can change after creation. The host is counted as a participant only when the preset/setup says the host participates as a player.
+The platform validates the selected preset and normalized settings when creating a room. It validates the actual participant count again at launch, because the room's membership can change after creation. The host is counted as a participant only when the preset/setup says the host participates as a player and the host device is in Player mode. Any member device in Big Screen mode is excluded from player limits and game participant lists. Big Screen receives the shared projection and never the active secret word; host authority remains independent from presentation mode.
 
 Platform roles and game roles are different namespaces. A room host can be a non-playing host at the platform level while a game independently assigns in-game roles to eligible participants.
 
@@ -49,7 +49,7 @@ This is an implementation-stage protocol, not a trusted identity boundary. Authe
 
 The runtime acquires a room lease, checks room lifecycle and membership, returns a stored response for a repeated command ID, rejects stale expected versions, invokes the selected module, and commits the next session version, idempotency record, and outbox entries. Clients must deduplicate at-least-once event delivery by room/version/event identity and refresh projected state after a version gap.
 
-Alias v1 currently validates that only the active player on the active team can submit `alias.correct` or `alias.skip`, enforces the configured turn deadline, alternates turns between teams, tracks scores, and marks the session complete at the target score. Card content/deck distribution and full round progression are not implemented yet.
+Alias v1 validates that only the active player on the active team can submit `alias.correct` or `alias.skip`; the room host can use the explicit `alias.host.correct` / `alias.host.skip` commands from a Big Screen controller, enforces the configured turn deadline, alternates turns between teams, tracks scores, and marks the session complete at the target score. Card content/deck distribution and full round progression are not implemented yet.
 
 ## Persistence and local development
 
