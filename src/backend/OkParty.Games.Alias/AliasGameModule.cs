@@ -99,9 +99,34 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     {
         var current = state.Deserialize<AliasState>(StateJsonOptions);
         if (current is null) return Reject(state, "alias.invalid_state");
-        if (current.Phase != "playing") return Reject(state, "alias.game_not_playing");
+        if (current.Phase is not ("playing" or "paused")) return Reject(state, "alias.game_not_playing");
+        var isPauseCommand = commandType is "alias.host.pause" or "alias.host.resume";
         var isTimeout = commandType == "alias.timeout";
-        var isHostCommand = commandType is "alias.host.correct" or "alias.host.skip";
+        var isHostCommand = commandType.StartsWith("alias.host.", StringComparison.Ordinal);
+        if (isPauseCommand)
+        {
+            if (!string.Equals(context.Role, "Host", StringComparison.Ordinal))
+                return Reject(state, "platform.host_only");
+            if (commandType == "alias.host.pause")
+            {
+                if (current.Phase != "playing") return Reject(state, "alias.game_not_playing");
+                var remaining = current.TurnEndsAt is null ? current.RoundDurationSeconds :
+                    Math.Max(1, (int)Math.Ceiling((current.TurnEndsAt.Value - context.ReceivedAt).TotalSeconds));
+                var paused = current with { Phase = "paused", PausedRemainingSeconds = remaining, TurnEndsAt = null };
+                return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(paused, StateJsonOptions),
+                    new[] { new GameEvent("alias.game_paused", JsonSerializer.SerializeToElement(new { remainingSeconds = remaining })) });
+            }
+            if (current.Phase != "paused") return Reject(state, "alias.game_not_paused");
+            var resumed = current with
+            {
+                Phase = "playing",
+                TurnEndsAt = context.ReceivedAt.AddSeconds(Math.Max(1, current.PausedRemainingSeconds ?? current.RoundDurationSeconds)),
+                PausedRemainingSeconds = null
+            };
+            return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(resumed, StateJsonOptions),
+                new[] { new GameEvent("alias.game_resumed", JsonSerializer.SerializeToElement(new { })) });
+        }
+        if (current.Phase == "paused") return Reject(state, "alias.game_paused");
         if (isTimeout)
         {
             if (context.MemberId != "__system__") return Reject(state, "platform.system_command_only");
@@ -128,10 +153,11 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             }
         }
 
+        var isPenalty = commandType is "alias.penalty" or "alias.host.penalty";
         var correct = commandType switch
         {
             "alias.correct" or "alias.host.correct" => true,
-            "alias.skip" or "alias.timeout" or "alias.host.skip" => false,
+            "alias.skip" or "alias.timeout" or "alias.host.skip" or "alias.penalty" or "alias.host.penalty" => false,
             _ => (bool?)null
         };
         if (correct is null) return Reject(state, "platform.unknown_command");
@@ -139,6 +165,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var scores = new Dictionary<string, int>(current.Scores);
         var teamKey = current.CurrentTeam.ToString();
         if (correct.Value) scores[teamKey] = scores.GetValueOrDefault(teamKey) + 1;
+        else if (isPenalty) scores[teamKey] = Math.Max(0, scores.GetValueOrDefault(teamKey) - 1);
         var nextCardIndex = current.CurrentCardIndex + 1;
         var nextTeam = 1 - current.CurrentTeam;
         var turnCounts = new Dictionary<string, int>(current.TeamTurnCounts);
@@ -153,7 +180,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             Phase = phase, Round = current.Round + (nextTeam == 0 ? 1 : 0),
             CurrentTeam = nextTeam, CurrentTurnMemberId = nextMember,
             Scores = scores, TeamTurnCounts = turnCounts, CurrentCardIndex = nextCardIndex,
-            TurnEndsAt = completed ? null : context.ReceivedAt.AddSeconds(current.RoundDurationSeconds)
+            TurnEndsAt = completed ? null : context.ReceivedAt.AddSeconds(current.RoundDurationSeconds),
+            PausedRemainingSeconds = null
         };
         var nextState = JsonSerializer.SerializeToElement(next, StateJsonOptions);
         var eventPayload = JsonSerializer.SerializeToElement(new
@@ -163,7 +191,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         });
         return new GameCommandResult(true, null, nextState, new[]
         {
-            new GameEvent(correct.Value ? "alias.answer_correct" : "alias.card_skipped", eventPayload)
+            new GameEvent(isPenalty ? "alias.forbidden_word_penalty" : correct.Value ? "alias.answer_correct" : "alias.card_skipped", eventPayload)
         });
     }
 
@@ -214,6 +242,6 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         string Phase, int Round, int CurrentTeam, string CurrentTurnMemberId,
         Dictionary<string, int> Scores, Dictionary<string, int> TeamTurnCounts, AliasMember[] Members,
         int CurrentCardIndex, string[] Cards, ContentPackSnapshot[] ContentPacks,
-        DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds);
+        DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, int? PausedRemainingSeconds = null);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
 }
