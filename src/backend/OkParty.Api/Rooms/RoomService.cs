@@ -95,8 +95,10 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         var settings = request.Settings.ValueKind == JsonValueKind.Undefined
             ? JsonDocument.Parse("null").RootElement.Clone()
             : request.Settings.Clone();
+        // Activity selection is allowed before the room reaches its launch minimum.
+        // The actual participant count is validated again when the host starts the game.
         var validation = games.ValidateSetup(
-            game.Definition.GameId, preset.PresetId, playerCount,
+            game.Definition.GameId, preset.PresetId, Math.Max(playerCount, preset.MinimumPlayers),
             hostParticipates, allowSpectators, settings);
         if (!validation.IsValid)
             throw new ArgumentException($"Invalid game setup: {validation.ErrorCode}");
