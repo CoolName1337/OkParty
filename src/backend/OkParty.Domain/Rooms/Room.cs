@@ -1,10 +1,10 @@
 using System.Text.Json;
-using OkParty.Contracts.Games;
 
 namespace OkParty.Domain.Rooms;
 
 public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null);
-public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, IReadOnlyList<ContentPackSnapshot>? ContentPacks = null);
+public sealed record RoomContentPackSnapshot(Guid ContentId, int Version, string Title, IReadOnlyList<string> Words);
+public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
 public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
 
 /// <summary>Platform-owned room aggregate. Game-specific rules live in the selected game module.</summary>
