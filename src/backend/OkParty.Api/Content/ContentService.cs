@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Npgsql;
 using OkParty.Contracts.Content;
-using OkParty.Contracts.Games;
 
 namespace OkParty.Api.Content;
 
@@ -45,22 +44,27 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
             throw new ContentValidationException("content.pack_selection_invalid");
 
         var snapshots = new List<ContentPackSnapshot>(contentIds.Count);
+        var totalPayloadCharacters = 0;
         foreach (var id in contentIds)
         {
             var document = await GetOwnedAsync(ownerUserId, id, ct);
-            if (document is null || document.Item.ContentTypeId != "alias.words" || !string.Equals(document.Item.Status, "draft", StringComparison.OrdinalIgnoreCase))
+            if (document is null || !string.Equals(document.Item.Status, "draft", StringComparison.OrdinalIgnoreCase))
                 throw new ContentValidationException("content.pack_not_available");
-            var cards = document.Payload.GetProperty("words").EnumerateArray()
-                .Select(x => new AliasCardSnapshot(
-                    x.GetProperty("text").GetString()!.Trim(),
-                    x.TryGetProperty("forbiddenWords", out var forbidden) && forbidden.ValueKind == JsonValueKind.Array
-                        ? forbidden.EnumerateArray().Select(value => value.GetString()!.Trim()).ToArray()
-                        : Array.Empty<string>()))
-                .ToArray();
-            var words = cards.Select(x => x.Text).ToArray();
-            snapshots.Add(new ContentPackSnapshot(id, document.Item.CurrentVersion, document.Item.Title, words, cards));
-            if (snapshots.Sum(x => x.Words.Count) > 10000)
+
+            var definition = types.Find(document.Item.ContentTypeId);
+            if (definition is null)
+                throw new ContentValidationException("content.type_not_supported");
+            var validation = definition.Validate(document.Payload, document.SchemaVersion);
+            if (!validation.IsValid)
+                throw new ContentValidationException(validation.ErrorCode ?? "content.payload_invalid");
+
+            totalPayloadCharacters += document.Payload.GetRawText().Length;
+            if (totalPayloadCharacters > 5_000_000)
                 throw new ContentValidationException("content.pack_selection_too_large");
+
+            snapshots.Add(new ContentPackSnapshot(
+                id, document.Item.ContentTypeId, document.Item.CurrentVersion,
+                document.SchemaVersion, document.Item.Title, document.Payload.Clone()));
         }
         return snapshots;
     }
