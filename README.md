@@ -64,9 +64,11 @@ See the roadmap for sequencing and acceptance criteria.
 
 ## Development
 
-Requires the .NET 10 SDK, Node.js 20+, and Docker Compose.
+Requires the .NET 10 SDK, Node.js 20+, and Docker Compose. Local configuration is read from the repository-root `.env` file (copy `.env.example` to `.env`).
 
 ```bash
+cp .env.example .env
+# Fill in Authentication__Google__ClientId and Authentication__Google__ClientSecret
 docker compose up -d postgres redis
 dotnet build src/backend/OkParty.Api/OkParty.Api.csproj
 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
@@ -80,6 +82,6 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` and `/hubs` to the API at `http://localhost:5000`. Override this with `OKPARTY_API_TARGET` if the API listens on another address. For a quick multiplayer check, open the app in two separate browsers or an incognito window: create a room in one, copy the invite link, and join from the other. The guest identity is recovered only by the HttpOnly cookie in the same browser profile.
+Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` and `/hubs` to the API at `http://localhost:5000`. The Vite proxy reads `OKPARTY_API_TARGET` from the same root `.env` file. Google sign-in is enabled when both Google OAuth values are configured; without them, guest play still works. For a quick multiplayer check, open the app in two separate browsers or an incognito window: create a room in one, copy the invite link, and join from the other. The guest identity is recovered only by the HttpOnly cookie in the same browser profile.
 
 The API exposes `/health/live` and `/health/ready`.
