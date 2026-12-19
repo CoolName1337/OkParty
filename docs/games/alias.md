@@ -18,13 +18,18 @@ Capabilities: teams, host participation, custom settings, and spectator support 
 
 - `roundDurationSeconds`: 30–180, default 60.
 - `targetScore`: 5–200, default 30.
-- `teamMode`: `balanced` or `manual`, default `balanced`.
-
-The game definition validates the selected preset and settings and returns the normalized settings document. The JSON Schema is exposed as descriptive metadata for clients; server-side validation remains authoritative.
+- `teamMode`: `balanced` or `manual`, default `balanced`. Manual team assignment is not yet exposed; current assignment alternates players between two teams.
 
 ## Game loop
 
-Alias is a team-based word explanation game. A player explains a target word without saying the target word; teammates try to guess it before the turn ends. Correct answers increase the active team's score. Skipped cards advance without adding points.
+Alias is a team-based word explanation game. The active player explains the target word without saying it or any forbidden words. Teammates try to guess it before the turn ends.
+
+- Correct answer: +1 point and advance to the other team.
+- Skip: no score change and advance to the other team.
+- Forbidden word: −1 point (never below zero), consume the card, and advance to the other team.
+- Timeout: the server advances the turn without accepting a client timeout command.
+- Pause/resume: the host can pause the match; the current turn's remaining time is preserved and restored on resume.
+- End: the match ends when the target score is reached or the selected deck is exhausted. The result view shows the winner (or a draw) and final score.
 
 ## Module responsibilities
 
@@ -38,19 +43,37 @@ The platform owns room membership and authorization, turn timers and authoritati
 |---|---|
 | `alias.correct` | Mark the current card as correctly guessed. |
 | `alias.skip` | Skip the current card. |
+| `alias.penalty` | Report a forbidden-word violation; subtract one point and consume the card. |
+| `alias.host.correct` / `alias.host.skip` | Host controls for the shared screen. |
+| `alias.host.penalty` | Host reports a forbidden-word violation from Big Screen. |
+| `alias.host.pause` / `alias.host.resume` | Pause or resume the match. |
+| `alias.timeout` | Server-only timeout action. |
 
 ## Events
 
 - `alias.game_started`
 - `alias.answer_correct`
 - `alias.card_skipped`
+- `alias.forbidden_word_penalty`
+- `alias.game_paused`
+- `alias.game_resumed`
 
-## State and privacy
+## Cards and privacy
 
-The initial state tracks phase, round, active team, current turn member, team scores, team membership, card cursor, card deck, and optional turn end timestamp.
+A card contains a target word and up to eight forbidden words. Content Studio accepts one card per line in the form:
 
-The deck must never be included in a public room projection. A production implementation should use separate host/player projections and deliver the active target card only to the explaining player through a private recipient-scoped message.
+`target word | forbidden word 1, forbidden word 2`
 
-## Remaining game work
+Forbidden words are validated and snapshotted with the selected content-pack version. The full deck and pack payload are removed from every viewer projection. Only the active explaining player receives the current word and its forbidden words. Teammates and Big Screen never receive either.
 
-Private Alias word packs can be selected when creating a room. The server verifies ownership, pins each selected content ID and version with its word payload in the room setup, and copies that immutable snapshot into the game session at launch. The deck is shuffled, de-duplicated across selected packs, and never repeats a card; it ends when the deck is exhausted or the target score is reached. State projection removes the deck and pack payload for every viewer, exposing only the active word to the current explaining player. Remaining work includes forbidden words, configurable penalties, pause/resume, manual team balancing, and the full Big Screen / Player Controller UI. The room-start endpoint is connected to `IGameModule.Start`. A device can join or switch to Big Screen mode before launch; Big Screen devices are excluded from player counts and participant lists. The room host can advance the active turn with host-only `alias.host.correct` and `alias.host.skip` commands without becoming a player. The Big Screen projection hides the secret word.
+## Big Screen and controllers
+
+A device can join or switch to Big Screen mode before launch. Big Screen devices are excluded from player counts and participant lists. The host role is independent from player participation. The host can advance the active turn and pause/resume the match without becoming an Alias player. Big Screen uses a TV-friendly layout and never receives the active card's secret data.
+
+## Remaining work
+
+- Manual team assignment and richer team configuration.
+- Realtime push instead of the current polling refresh.
+- Dedicated TV pairing and QR display.
+- More detailed match history, round statistics, and rematch flow.
+- Richer card metadata and a visual card editor.
