@@ -109,7 +109,7 @@ public sealed class RoomTests
     [Fact]
     public void BigScreenMode_CanOnlyChangeBeforeGameStarts()
     {
-        var room = CreateRoom(minimumPlayers: 1);
+        var room = CreateRoom(minimumPlayers: 1, hostParticipates: true);
         room.SetBigScreen("host-id", true);
         room.SetBigScreen("host-id", false);
         room.Start("host-id");
