@@ -133,6 +133,24 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void TeamAssignments_AreOpaqueToThePlatformAndSupportGameDefinedIdentifiers()
+    {
+        var room = CreateRoom(minimumPlayers: 2, hostParticipates: true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+
+        room.SetTeam("host-id", "host-id", "red");
+        room.SetTeam("host-id", "player-1", "blue");
+        room.SetTeam("host-id", "player-2", "blue");
+
+        var restored = Room.FromSnapshot(room.ToSnapshot());
+        Assert.Equal("red", restored.Members.Single(x => x.MemberId == "host-id").TeamId);
+        Assert.Equal("blue", restored.Members.Single(x => x.MemberId == "player-1").TeamId);
+        Assert.Throws<InvalidOperationException>(() => room.SetTeam("host-id", "player-1", " "));
+        Assert.Throws<InvalidOperationException>(() => room.SetTeam("host-id", "player-1", new string('x', 65)));
+    }
+
+    [Fact]
     public void NonHostCannotManageTeamsRolesOrRemovePlayers()
     {
         var room = CreateRoom();
