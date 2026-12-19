@@ -33,6 +33,7 @@ See:
 ## Repository layout
 
 ```
+frontend/             # React + Vite browser client
 src/
   backend/
     OkParty.Api/
@@ -51,23 +52,33 @@ tests/
 The backend includes room creation/joining, game catalog and preset validation, PostgreSQL room/session persistence, versioned idempotent game commands, a launch workflow, Redis-backed distributed coordination and server-side timers, a Redis Streams outbox, and a SignalR Redis backplane. Alias has an initial turn/scoring state machine and automated unit tests.
 
 Important unfinished areas:
-- Authentication and trusted member identity; current member IDs supplied by API clients are not an authentication boundary.
-- Secure reconnect and authorization of realtime room membership.
+- Production CSRF/Origin validation and broader security hardening for cookie-authenticated state-changing requests.
+- Full realtime push updates (the first frontend prototype polls room state while SignalR authorization is in place).
 - Complete game-specific role assignment, persistence, and permission policies.
 - Participant-specific state projection and private game information.
 - Alias card/deck content, full round progression, host controls, and complete match flow.
-- Frontend and end-to-end room-to-results experience.
+- Full Alias content/deck, round progression, host controls, and complete match-to-results experience.
 
 See the roadmap for sequencing and acceptance criteria.
 
 ## Development
 
-Requires the .NET 10 SDK.
+Requires the .NET 10 SDK, Node.js 20+, and Docker Compose.
 
 ```bash
 docker compose up -d postgres redis
 dotnet build src/backend/OkParty.Api/OkParty.Api.csproj
 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
 ```
+
+In a second terminal, start the browser client:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` and `/hubs` to the API at `http://localhost:5000`. Override this with `OKPARTY_API_TARGET` if the API listens on another address. For a quick multiplayer check, open the app in two separate browsers or an incognito window: create a room in one, copy the invite link, and join from the other. The guest identity is recovered only by the HttpOnly cookie in the same browser profile.
 
 The API exposes `/health/live` and `/health/ready`.
