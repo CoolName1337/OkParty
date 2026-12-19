@@ -8,6 +8,7 @@ using OkParty.Api.Games;
 using OkParty.Api.Identity;
 using OkParty.Api.Infrastructure;
 using OkParty.Api.Rooms;
+using OkParty.Contracts.Content;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
@@ -63,6 +64,7 @@ if (googleEnabled)
         options.ClientSecret = googleClientSecret!;
         options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
         options.SaveTokens = false;
+        options.CallbackPath = "/api/v1/auth/google/callback";
         options.Scope.Add("email");
         options.Scope.Add("profile");
         options.Events.OnCreatingTicket = async context =>
@@ -133,12 +135,12 @@ app.MapGet("/api/v1/account", (HttpContext http) =>
 
 var content = app.MapGroup("/api/v1/content");
 content.MapGet("/types", (ContentTypeRegistry types) => Results.Ok(types.GetAll()));
-content.MapGet("/", async (HttpContext http, ContentService service, CancellationToken ct) =>
+content.MapGet("", async (HttpContext http, ContentService service, CancellationToken ct) =>
 {
     var userId = AccountService.GetUserId(http.User);
     return userId is null ? Results.Unauthorized() : Results.Ok(await service.ListOwnedAsync(userId.Value, ct));
 });
-content.MapPost("/", async (CreateContentRequest request, HttpContext http, ContentService service, CancellationToken ct) =>
+content.MapPost("", async (CreateContentRequest request, HttpContext http, ContentService service, CancellationToken ct) =>
 {
     var userId = AccountService.GetUserId(http.User);
     if (userId is null) return Results.Unauthorized();
