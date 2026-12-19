@@ -116,6 +116,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             if (commandType == "alias.host.pause")
             {
                 if (current.Phase != "playing") return Reject(state, "alias.game_not_playing");
+                if (current.TurnEndsAt is not null && context.ReceivedAt >= current.TurnEndsAt)
+                    return Reject(state, "alias.turn_expired");
                 var remaining = current.TurnEndsAt is null ? current.RoundDurationSeconds :
                     Math.Max(1, (int)Math.Ceiling((current.TurnEndsAt.Value - context.ReceivedAt).TotalSeconds));
                 var paused = current with { Phase = "paused", PausedRemainingSeconds = remaining, TurnEndsAt = null };
