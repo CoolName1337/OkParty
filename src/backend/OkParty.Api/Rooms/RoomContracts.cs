@@ -9,7 +9,8 @@ public sealed record CreateRoomRequest(
     string? PresetId = null,
     bool? HostParticipatesAsPlayer = null,
     bool? AllowSpectators = null,
-    JsonElement Settings = default);
+    JsonElement Settings = default,
+    Guid[]? ContentPackIds = null);
 public sealed record JoinRoomRequest(string DisplayName, bool AsSpectator = false);
 public sealed record RoomResponse(string Id, string Code, string JoinUrl, string QrPayload, string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, string Status, IReadOnlyList<RoomMemberResponse> Members, DateTimeOffset CreatedAt);
 public sealed record RoomMemberResponse(string MemberId, string DisplayName, string Role, bool IsConnected);
