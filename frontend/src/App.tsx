@@ -32,6 +32,7 @@ export default function App() {
   const [guestReady, setGuestReady] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
   const [bootError, setBootError] = useState("");
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const bootstrapStarted = useRef(false);
   useEffect(() => {
     const onPop = () => setRoute(window.location.pathname);
@@ -53,7 +54,7 @@ export default function App() {
   if (bootError) return <main className="center-screen"><div className="error-card"><ShieldCheck size={30}/><h2>Не удалось подключиться</h2><p>{bootError}</p><span>Проверь, что API и PostgreSQL с Redis запущены.</span><button className="button primary" onClick={() => location.reload()}>Повторить</button></div></main>;
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
-    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate(route === "/tv" ? "/" : "/tv")}><MonitorPlay size={14}/> {route === "/tv" ? "Обычный режим" : "Режим ТВ"}</button><button className="studio-nav" onClick={() => navigate("/studio")}><FileText size={14}/> Мои паки</button><span className="secure-label"><LockKeyhole size={13}/> {account ? account.displayName : "Гостевой режим"}</span><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span></div></header>
+    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate(route === "/tv" ? "/" : "/tv")}><MonitorPlay size={14}/> {route === "/tv" ? "Обычный режим" : "Режим ТВ"}</button><div className={profileMenuOpen ? "profile-menu open" : "profile-menu"} onMouseEnter={() => setProfileMenuOpen(true)} onMouseLeave={() => setProfileMenuOpen(false)}><button className="profile-trigger" onClick={() => setProfileMenuOpen(value => !value)}><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span><span className="profile-trigger-copy"><strong>{account ? account.displayName : "Гость"}</strong><small>{account ? "Аккаунт OkParty" : "Гостевой режим"}</small></span><ChevronDown size={14}/></button><div className="profile-dropdown"><button onClick={() => { navigate("/settings"); setProfileMenuOpen(false); }} disabled><ShieldCheck size={15}/> Настройки <small>Скоро</small></button><button onClick={() => { navigate("/studio"); setProfileMenuOpen(false); }}><FileText size={15}/> Studio</button><button disabled><Sparkles size={15}/> Billing <small>Скоро</small></button>{!account && <a href="/api/v1/auth/google"><LogIn size={15}/> Войти через Google</a>}</div></div></div></header>
     {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} account={account} onOpen={navigate} tvMode={route === "/tv"}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
@@ -62,41 +63,32 @@ export default function App() {
 function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: Account | null; onOpen: (path: string) => void; tvMode: boolean }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [joinCode, setJoinCode] = useState("");
-  const [selectedGame, setSelectedGame] = useState("alias");
-  const [presetId, setPresetId] = useState("quick");
+  const [selectedGame, setSelectedGame] = useState(games[0]?.definition.gameId ?? "alias");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"create" | "join">("create");
   const [ownedPacks, setOwnedPacks] = useState<ContentItem[]>([]);
-  const [selectedPackIds, setSelectedPackIds] = useState<string[]>([]);
+  const [packSearch, setPackSearch] = useState("");
+  const [packFilter, setPackFilter] = useState<"all" | "alias">("all");
   const [hostIsBigScreen, setHostIsBigScreen] = useState(tvMode);
+  const [aliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
+
   useEffect(() => { setHostIsBigScreen(tvMode); }, [tvMode]);
-  const [hostParticipatesAsPlayer, setHostParticipatesAsPlayer] = useState(true);
-  const [allowSpectators, setAllowSpectators] = useState(false);
-  const [aliasSettings, setAliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
-  const game = games.find(x => x.definition.gameId === selectedGame) ?? games[0];
-  const presets = game?.presets ?? [];
-  const preset = presets.find(x => x.presetId === presetId) ?? presets[0];
-  useEffect(() => { if (preset && !presets.some(x => x.presetId === presetId)) setPresetId(preset.presetId); }, [game, presetId, preset, presets]);
   useEffect(() => {
-    if (!preset) return;
-    setHostParticipatesAsPlayer(preset.hostParticipatesAsPlayer);
-    setAllowSpectators(preset.allowSpectators);
-    if (preset.defaultSettings) setAliasSettings({ ...preset.defaultSettings, teamOneName: "Команда 1", teamTwoName: "Команда 2" });
-  }, [preset?.presetId]);
-  useEffect(() => {
-    if (!account || selectedGame !== "alias") { setOwnedPacks([]); setSelectedPackIds([]); return; }
+    if (!account) { setOwnedPacks([]); return; }
     let alive = true;
-    api<ContentItem[]>("/api/v1/content").then(items => { if (alive) setOwnedPacks(items.filter(x => x.contentTypeId === "alias.words")); }).catch(() => { if (alive) setOwnedPacks([]); });
+    api<ContentItem[]>("/api/v1/content").then(items => { if (alive) setOwnedPacks(items); })
+      .catch(() => { if (alive) setOwnedPacks([]); });
     return () => { alive = false; };
-  }, [account, selectedGame]);
+  }, [account]);
+
   useEffect(() => {
     if (!tvMode) return;
     const onRemoteKey = (event: KeyboardEvent) => {
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
       const active = document.activeElement as HTMLElement | null;
       if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) return;
-      const controls = Array.from(document.querySelectorAll<HTMLElement>(".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home select:not(:disabled), .tv-home a[href]"));
+      const controls = Array.from(document.querySelectorAll<HTMLElement>(".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home a[href]"));
       if (!controls.length) return;
       const index = controls.indexOf(active as HTMLElement);
       const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
@@ -106,14 +98,29 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
     window.addEventListener("keydown", onRemoteKey);
     return () => window.removeEventListener("keydown", onRemoteKey);
   }, [tvMode]);
+
   const saveName = (value: string) => { setName(value); localStorage.setItem("okparty-name", value); };
-  const create = async () => {
+  const create = async (targetGame?: Game, contentPackIds: string[] = []) => {
+    const game = targetGame ?? games.find(item => item.definition.gameId === selectedGame) ?? games[0];
+    const preset = game?.presets[0];
     setError("");
-    if (!name.trim()) return setError("Напиши, как тебя будут видеть игроки.");
-    if (!game || !preset) return setError("Пока нет доступных игр.");
+    if (!name.trim()) { setMode("create"); setSelectedGame(game?.definition.gameId ?? selectedGame); setError("Сначала укажи имя — оно появится в комнате."); return; }
+    if (!game || !preset) { setError("Для этого режима пока нет доступной конфигурации запуска."); return; }
     setBusy(true);
     try {
-      const result = await api<{ room: Room }>("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameId: game.definition.gameId, hostDisplayName: name.trim(), presetId: preset.presetId, contentPackIds: selectedPackIds, hostIsBigScreen, hostParticipatesAsPlayer, allowSpectators, settings: selectedGame === "alias" ? aliasSettings : undefined }) });
+      const result = await api<{ room: Room }>("/api/v1/rooms", {
+        method: "POST",
+        body: JSON.stringify({
+          gameId: game.definition.gameId,
+          hostDisplayName: name.trim(),
+          presetId: preset.presetId,
+          contentPackIds,
+          hostIsBigScreen,
+          hostParticipatesAsPlayer: preset.hostParticipatesAsPlayer,
+          allowSpectators: preset.allowSpectators,
+          settings: game.definition.gameId === "alias" ? aliasSettings : preset.defaultSettings
+        })
+      });
       onOpen(`/room/${result.room.code}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
@@ -128,37 +135,69 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
       onOpen(`/room/${joinCode.trim().toUpperCase()}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  return <main className={tvMode ? "home tv-home" : "home"}>
-    <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> ТВОЯ КОМПАНИЯ. ТВОИ ПРАВИЛА.</div><h1>Вечер, который<br/><em>запомнится.</em></h1><p>Собирай друзей, создавай комнату и запускай игры. Всё начинается с одного кода.</p><div className="hero-stats"><div><strong>{games.length.toString().padStart(2, "0")}</strong><span>игр в каталоге</span></div><i/><div><strong>∞</strong><span>поводов собраться</span></div></div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-card card-yellow"><span>01</span><strong>СОБЕРИ<br/>КОМАНДУ</strong><Users size={26}/></div><div className="art-card card-lilac"><span>02</span><strong>ВЫБЕРИ<br/>ИГРУ</strong><Gamepad2 size={26}/></div><div className="art-sticker">LET'S<br/>PLAY!</div><div className="art-spark">✳</div></div></section>
-    <section className="action-panel"><div className="panel-heading"><div><div className="eyebrow">ПОГНАЛИ?</div><h2>Начнём с комнаты</h2></div><div className="mode-switch"><button className={mode === "create" ? "active" : ""} onClick={() => {setMode("create");setError("");}}>Создать</button><button className={mode === "join" ? "active" : ""} onClick={() => {setMode("join");setError("");}}>Присоединиться</button></div></div>
-      {mode === "create" && <label className="display-mode-choice"><input type="checkbox" checked={hostIsBigScreen} onChange={e => setHostIsBigScreen(e.target.checked)}/><span><strong>Это устройство — Big Screen</strong><small>Телевизор или общий монитор. Не занимает место игрока.</small></span></label>}
-      <div className="form-grid"><label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => saveName(e.target.value)} placeholder="Например, Макс" maxLength={24}/></label>
-      {mode === "create" ? <><label className="field"><span>ВО ЧТО ИГРАЕМ</span><div className="select-wrap"><select value={selectedGame} onChange={e => {setSelectedGame(e.target.value);setPresetId("");}}>{games.map(g => <option key={g.definition.gameId} value={g.definition.gameId}>{g.definition.displayName}</option>)}</select><ChevronDown size={16}/></div></label><label className="field"><span>ФОРМАТ</span><div className="select-wrap"><select value={preset?.presetId ?? ""} onChange={e => setPresetId(e.target.value)}>{presets.map(p => <option key={p.presetId} value={p.presetId}>{p.displayName} · {p.minimumPlayers}–{p.maximumPlayers}</option>)}</select><ChevronDown size={16}/></div></label></> : <label className="field"><span>КОД КОМНАТЫ</span><input className="code-input" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" maxLength={6}/></label>}</div>
-      {mode === "create" && <div className="room-options">
-        <label className="display-mode-choice"><input type="checkbox" checked={hostParticipatesAsPlayer} onChange={e => setHostParticipatesAsPlayer(e.target.checked)}/><span><strong>Ведущий тоже играет</strong><small>Если выключить, ведущий управляет комнатой, но не занимает место в команде.</small></span></label>
-        {preset?.allowSpectators && <label className="display-mode-choice"><input type="checkbox" checked={allowSpectators} onChange={e => setAllowSpectators(e.target.checked)}/><span><strong>Разрешить зрителей</strong><small>Гости могут смотреть игру, не участвуя в командах.</small></span></label>}
-      </div>}
-      {mode === "create" && selectedGame === "alias" && <div className="alias-settings">
-        <div className="alias-settings-heading"><strong>Правила Alias</strong><span>Настройки ведущего</span></div>
-        <label className="field"><span>ВРЕМЯ НА ХОД · СЕКУНДЫ</span><select value={aliasSettings.roundDurationSeconds} onChange={e => setAliasSettings(current => ({ ...current, roundDurationSeconds: Number(e.target.value) }))}>{[30,45,60,90,120,180].map(value => <option key={value} value={value}>{value} секунд</option>)}</select></label>
-        <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={aliasSettings.targetScore} onChange={e => setAliasSettings(current => ({ ...current, targetScore: Number(e.target.value) }))}/></label>
-        <label className="field"><span>РАСПРЕДЕЛЕНИЕ КОМАНД</span><select value={aliasSettings.teamMode} onChange={e => setAliasSettings(current => ({ ...current, teamMode: e.target.value }))}><option value="balanced">Автоматически и поровну</option><option value="manual">Распределить вручную в комнате</option></select></label>
-        <div className="team-name-fields"><label className="field"><span>КОМАНДА 1</span><input maxLength={24} value={aliasSettings.teamOneName} onChange={e => setAliasSettings(current => ({ ...current, teamOneName: e.target.value }))}/></label><label className="field"><span>КОМАНДА 2</span><input maxLength={24} value={aliasSettings.teamTwoName} onChange={e => setAliasSettings(current => ({ ...current, teamTwoName: e.target.value }))}/></label></div>
-        <p>При ручном режиме игроков можно будет распределить по командам в лобби перед запуском.</p>
-      </div>}
-      {mode === "create" && selectedGame === "alias" && <div className="pack-picker">
-        <div className="pack-picker-heading"><strong>Наборы слов</strong><span>{selectedPackIds.length ? "Выбрано: " + selectedPackIds.length : "Будет стандартная колода"}</span></div>
-        {!account ? <p className="muted">Войди через Google, чтобы использовать собственные приватные паки.</p> :
-          ownedPacks.length ? <div className="pack-picker-list">{ownedPacks.map(pack => <label className="pack-choice" key={pack.id}>
-            <input type="checkbox" checked={selectedPackIds.includes(pack.id)} onChange={e => setSelectedPackIds(current => e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>
-            <span><strong>{pack.title}</strong><small>v{pack.currentVersion} · Приватный</small></span>
-          </label>)}</div> : <p className="muted">Пока нет своих паков. Создай их в разделе «Мои паки».</p>}
-        <button type="button" className="text-link" onClick={() => go("/studio")}>Открыть конструктор паков <ArrowRight size={14}/></button>
-      </div>}
-      {error && <div className="inline-error"><X size={15}/>{error}</div>}
-      <div className="panel-bottom"><span className="hint"><ShieldCheck size={15}/> Гость — без регистрации и пароля</span><button className="button primary" disabled={busy} onClick={mode === "create" ? create : join}>{busy ? <LoaderCircle className="spin" size={17}/> : mode === "create" ? <><Plus size={17}/> Создать комнату</> : <>Войти в комнату <ArrowRight size={17}/></>}</button></div>
-    </section>
-    <section className="game-preview"><div><div className="eyebrow">НА СТАРТЕ</div><h3>Первая игра — Alias</h3><p>Объясняй слова своей команде, не называя их. Просто, шумно, весело.</p></div><div className="preview-icon"><span>A</span><Sparkles size={22}/></div></section>
+
+  const filteredPacks = ownedPacks.filter(pack => {
+    const matchesSearch = pack.title.toLowerCase().includes(packSearch.toLowerCase())
+      || (pack.description ?? "").toLowerCase().includes(packSearch.toLowerCase());
+    const matchesType = packFilter === "all" || pack.contentTypeId === "alias.words";
+    return matchesSearch && matchesType;
+  });
+  const aliasGame = games.find(item => item.definition.gameId === "alias");
+
+  return <main className={tvMode ? "home-layout tv-home-layout" : "home-layout"}>
+    <aside className="catalog-sidebar">
+      <div className="catalog-sidebar-heading">КАТАЛОГ</div>
+      <button className="catalog-link active" onClick={() => document.getElementById("popular-modes")?.scrollIntoView({ behavior: "smooth" })}><Gamepad2 size={17}/> Все режимы</button>
+      <div className="catalog-group-label">ИГРЫ</div>
+      {games.map(game => <button key={game.definition.gameId} className={selectedGame === game.definition.gameId ? "catalog-link selected" : "catalog-link"} onClick={() => { setSelectedGame(game.definition.gameId); void create(game); }}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
+      <button className="catalog-link catalog-soon" disabled><Users size={16}/> WhoAmI <small>скоро</small></button>
+      <button className="catalog-link catalog-soon" disabled><FileText size={16}/> Квизы <small>скоро</small></button>
+      <div className="catalog-divider"/>
+      <button className="catalog-link" onClick={() => onOpen("/studio")}><Plus size={16}/> Своя игра</button>
+      <button className="catalog-link" onClick={() => onOpen("/studio")}><FileText size={16}/> Мои паки</button>
+    </aside>
+
+    <div className="home-main">
+      <section className="hero home-hero">
+        <div className="hero-copy">
+          <div className="eyebrow"><span className="eyebrow-dot"/> ТВОЯ КОМПАНИЯ. ТВОИ ПРАВИЛА.</div>
+          <h1>Вечер, который<br/><em>запомнится.</em></h1>
+          <p>Создай комнату, позови друзей и выбери, во что играть. Одна комната — сколько угодно вечеров.</p>
+          <div className="hero-stats"><div><strong>{games.length.toString().padStart(2, "0")}</strong><span>режимов доступно</span></div><i/><div><strong>∞</strong><span>поводов собраться</span></div></div>
+        </div>
+        <div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-card card-yellow"><span>01</span><strong>СОБЕРИ<br/>КОМАНДУ</strong><Users size={26}/></div><div className="art-card card-lilac"><span>02</span><strong>ВЫБЕРИ<br/>ИГРУ</strong><Gamepad2 size={26}/></div><div className="art-sticker">LET'S<br/>PLAY!</div><div className="art-spark">✳</div></div>
+      </section>
+
+      <section className="action-panel home-room-panel">
+        <div className="panel-heading"><div><div className="eyebrow">ТВОЯ КОМНАТА</div><h2>{mode === "create" ? "Создать или подключиться" : "Войти по коду"}</h2></div><div className="mode-switch"><button className={mode === "create" ? "active" : ""} onClick={() => { setMode("create"); setError(""); }}>Создать</button><button className={mode === "join" ? "active" : ""} onClick={() => { setMode("join"); setError(""); }}>Подключиться</button></div></div>
+        <div className="home-room-fields">
+          <label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => saveName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>
+          {mode === "join" && <label className="field"><span>КОД КОМНАТЫ</span><input className="code-input" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" maxLength={6}/></label>}
+        </div>
+        {mode === "create" && <label className="display-mode-choice home-display-choice"><input type="checkbox" checked={hostIsBigScreen} onChange={e => setHostIsBigScreen(e.target.checked)}/><span><strong>Это устройство — Big Screen</strong><small>Телевизор или общий монитор. Не занимает место игрока.</small></span></label>}
+        {error && <div className="inline-error"><X size={15}/>{error}</div>}
+        <div className="panel-bottom"><span className="hint"><ShieldCheck size={15}/> Гостевой вход — без регистрации</span><button className="button primary" disabled={busy} onClick={() => mode === "create" ? void create() : void join()}>{busy ? <LoaderCircle className="spin" size={17}/> : mode === "create" ? <><Plus size={17}/> Создать комнату</> : <>Войти в комнату <ArrowRight size={17}/></>}</button></div>
+      </section>
+
+      <section className="popular-section" id="popular-modes">
+        <div className="section-heading"><div><div className="eyebrow">ВЫБИРАЙ ИГРУ</div><h2>Популярные режимы</h2></div><span>{games.length} доступно</span></div>
+        <div className="popular-grid">
+          {games.map((game, index) => <button className="popular-card" key={game.definition.gameId} onClick={() => { setSelectedGame(game.definition.gameId); void create(game); }}>
+            <span className={index % 2 === 0 ? "popular-card-art art-lime" : "popular-card-art art-lilac"}><Gamepad2 size={28}/><small>{String(index + 1).padStart(2, "0")}</small></span>
+            <span className="popular-card-copy"><strong>{game.definition.displayName}</strong><small>{game.definition.description || "Играй вместе с друзьями"}</small><em>{game.presets[0]?.minimumPlayers ?? game.definition.minimumPlayers}–{game.presets[0]?.maximumPlayers ?? game.definition.maximumPlayers} игроков</em></span>
+            <span className="popular-card-arrow"><ArrowRight size={18}/></span>
+          </button>)}
+        </div>
+      </section>
+
+      <section className="pack-catalog">
+        <div className="section-heading"><div><div className="eyebrow">КОНТЕНТ СООБЩЕСТВА</div><h2>Паки для игр</h2></div><button className="text-link" onClick={() => onOpen("/studio")}>Создать свой пак <ArrowRight size={14}/></button></div>
+        <div className="pack-search-row"><label className="pack-search"><LockKeyhole size={16}/><input value={packSearch} onChange={e => setPackSearch(e.target.value)} placeholder="Поиск по твоим пакам..."/></label><div className="pack-filter"><button className={packFilter === "all" ? "active" : ""} onClick={() => setPackFilter("all")}>Все</button><button className={packFilter === "alias" ? "active" : ""} onClick={() => setPackFilter("alias")}>Alias</button></div></div>
+        {!account ? <div className="catalog-empty"><LockKeyhole size={20}/><p>Войди в аккаунт, чтобы видеть личные паки и запускать игры со своим контентом.</p></div> : filteredPacks.length ? <div className="content-pack-grid">{filteredPacks.map(pack => <button className="content-pack-card" key={pack.id} onClick={() => { if (pack.contentTypeId === "alias.words" && aliasGame) { setSelectedGame(aliasGame.definition.gameId); void create(aliasGame, [pack.id]); } }}>
+          <span className="pack-icon"><FileText size={18}/></span><span><strong>{pack.title}</strong><small>{pack.contentTypeId} · v{pack.currentVersion}</small></span><ArrowRight size={16}/>
+        </button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{packSearch ? "По этому запросу ничего не найдено." : "Пока нет паков. Создай свой первый набор в Studio."}</p></div>}
+      </section>
+    </div>
   </main>;
 }
 
