@@ -1,0 +1,10 @@
+export type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean; teamId?: string | null };
+export type AliasSettings = { roundDurationSeconds: number; targetScore: number; teamMode: string; teamOneName: string; teamTwoName: string };
+export type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; defaultSettings?: { roundDurationSeconds: number; targetScore: number; teamMode: string }; settingsSchema?: Record<string, unknown> };
+export type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; capabilities?: number; supportedContentTypeIds?: string[] }; presets: Preset[] };
+export type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; settings: AliasSettings; status: string; members: Member[]; contentPacks?: { contentId: string; contentTypeId: string; version: number; title: string }[] };
+export type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; pausedRemainingSeconds?: number | null; targetScore: number; teamNames?: string[]; currentWord?: string; forbiddenWords?: string[] };
+export type Session = { gameId: string; version: number; state: GameState };
+export type Account = { userId: string; email: string; displayName: string; authenticated: boolean };
+export type ContentItem = { id: string; contentTypeId: string; title: string; description: string | null; visibility: string; status: string; currentVersion: number; createdAt: string; updatedAt: string };
+export type ContentDocument = { item: ContentItem; schemaVersion: number; payload: { words: { text: string; difficulty?: string; category?: string; forbiddenWords?: string[] }[] } };
