@@ -82,10 +82,10 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IHostEnvir
     }
 
 
-    private static string? ReadToken(HttpContext http) =>
+    private string? ReadToken(HttpContext http) =>
         http.Request.Cookies[environment.IsDevelopment() ? "okparty_guest_dev" : CookieName];
 
-    private static void SetCookie(HttpContext http, string token, DateTimeOffset expiresAt)
+    private void SetCookie(HttpContext http, string token, DateTimeOffset expiresAt)
     {
         // __Host- cookies require Secure, Path=/ and no Domain attribute.
         // Development uses a separate cookie name; production always uses Secure, including behind TLS-terminating proxies.
