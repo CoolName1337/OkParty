@@ -50,3 +50,17 @@ jobs:
         run: dotnet test tests/OkParty.Games.Alias.Tests/OkParty.Games.Alias.Tests.csproj --configuration Release
       - name: Test persistence and infrastructure
         run: dotnet test tests/OkParty.Infrastructure.Tests/OkParty.Infrastructure.Tests.csproj --configuration Release
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
