@@ -273,8 +273,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             ? value.GetString()!.Trim() : fallback;
     private static IEnumerable<AliasCard> ReadAliasCards(GameContentPackSnapshot pack)
     {
-        if (pack.Payload.ValueKind == JsonValueKind.Object
-            && pack.Payload.TryGetProperty("words", out var words)
+        if (pack.Payload is { ValueKind: JsonValueKind.Object } payload
+            && payload.TryGetProperty("words", out var words)
             && words.ValueKind == JsonValueKind.Array)
         {
             foreach (var word in words.EnumerateArray())
