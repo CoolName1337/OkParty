@@ -4,6 +4,7 @@ using OkParty.Api.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Api.Identity;
 using OkParty.Api.Content;
+using OkParty.Contracts.Content;
 
 namespace OkParty.Api.Rooms;
 
@@ -40,13 +41,19 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         IReadOnlyList<RoomContentPackSnapshot> contentPacks = Array.Empty<RoomContentPackSnapshot>();
         if (request.ContentPackIds is { Length: > 0 })
         {
-            if (!string.Equals(game.Definition.GameId, "alias", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Content packs are not supported by this game.");
             if (ownerUserId is null)
                 throw new ArgumentException("Sign in to use your private content packs.");
-            try { contentPacks = (await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct))
-                .Select(x => new RoomContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words,
-                    x.Cards?.Select(card => new RoomContentCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray(); }
+            try
+            {
+                var snapshots = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct);
+                var supportedTypes = game.Definition.SupportedContentTypeIds ?? Array.Empty<string>();
+                var unsupported = snapshots.FirstOrDefault(x =>
+                    !supportedTypes.Contains(x.ContentTypeId, StringComparer.OrdinalIgnoreCase));
+                if (unsupported is not null)
+                    throw new ArgumentException("game.content_type_not_supported");
+                contentPacks = snapshots.Select(x => new RoomContentPackSnapshot(
+                    x.ContentId, x.Version, x.Title, x.ContentTypeId, x.SchemaVersion, x.Payload.Clone())).ToArray();
+            }
             catch (ContentValidationException ex) { throw new ArgumentException(ex.ErrorCode); }
         }
 
