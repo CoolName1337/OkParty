@@ -43,11 +43,12 @@ export default function App() {
   }, []);
   const navigate = (path: string) => go(path);
   const roomCode = route.match(/^\/(?:room|join)\/([A-Za-z0-9]+)/i)?.[1]?.toUpperCase();
+  const catalogGameId = route.match(/^\/catalog\/([A-Za-z0-9_-]+)/i)?.[1];
   if (bootError) return <main className="center-screen"><div className="error-card"><ShieldCheck size={30}/><h2>Не удалось подключиться</h2><p>{bootError}</p><span>Проверь, что API и PostgreSQL с Redis запущены.</span><button className="button primary" onClick={() => location.reload()}>Повторить</button></div></main>;
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
     <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><div className={profileMenuOpen ? "profile-menu open" : "profile-menu"} onMouseEnter={() => setProfileMenuOpen(true)} onMouseLeave={() => setProfileMenuOpen(false)}><button className="profile-trigger" onClick={() => setProfileMenuOpen(value => !value)}><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span><span className="profile-trigger-copy"><strong>{account ? account.displayName : "Гость"}</strong><small>{account ? "Аккаунт OkParty" : "Гостевой режим"}</small></span><ChevronDown size={14}/></button><div className="profile-dropdown"><button onClick={() => { navigate("/settings"); setProfileMenuOpen(false); }} disabled><ShieldCheck size={15}/> Настройки <small>Скоро</small></button><button onClick={() => { navigate("/studio"); setProfileMenuOpen(false); }}><FileText size={15}/> Studio</button><button disabled><Sparkles size={15}/> Billing <small>Скоро</small></button>{!account && <a href="/api/v1/auth/google"><LogIn size={15}/> Войти через Google</a>}</div></div></div></header>
-    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} account={account} onOpen={navigate} tvMode={route === "/tv"}/>}
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : catalogGameId ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} account={account} onOpen={navigate} tvMode={route === "/tv"}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
@@ -142,7 +143,7 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
       <div className="catalog-sidebar-heading">КАТАЛОГ</div>
       <button className="catalog-link active" onClick={() => document.getElementById("popular-modes")?.scrollIntoView({ behavior: "smooth" })}><Gamepad2 size={17}/> Все режимы</button>
       <div className="catalog-group-label">ИГРЫ</div>
-      {games.map(game => <button key={game.definition.gameId} className={selectedGame === game.definition.gameId ? "catalog-link selected" : "catalog-link"} onClick={() => { setSelectedGame(game.definition.gameId); setSelectedPackIds([]); void create(game, []); }}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
+      {games.map(game => <button key={game.definition.gameId} className={selectedGame === game.definition.gameId ? "catalog-link selected" : "catalog-link"} onClick={() => onOpen(`/catalog/${game.definition.gameId}`)}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
       <button className="catalog-link catalog-soon" disabled><Users size={16}/> WhoAmI <small>скоро</small></button>
       <button className="catalog-link catalog-soon" disabled><FileText size={16}/> Квизы <small>скоро</small></button>
       <div className="catalog-divider"/>
@@ -183,17 +184,45 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
         </div>
       </section>
 
-      <section className="pack-catalog">
-        <div className="section-heading"><div><div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h2>Паки для игр</h2></div><button className="text-link" onClick={() => onOpen("/studio")}>Создать свой пак <ArrowRight size={14}/></button></div>
-        <div className="pack-search-row"><label className="pack-search"><LockKeyhole size={16}/><input value={packSearch} onChange={e => setPackSearch(e.target.value)} placeholder="Поиск по твоим пакам..."/></label><div className="pack-filter"><button className={packFilter === "all" ? "active" : ""} onClick={() => setPackFilter("all")}>Все</button><button className={packFilter === "alias" ? "active" : ""} onClick={() => setPackFilter("alias")}>Alias</button></div></div>
-        {!account ? <div className="catalog-empty"><LockKeyhole size={20}/><p>Войди в аккаунт, чтобы видеть личные паки и запускать игры со своим контентом.</p></div> : filteredPacks.length ? <div className="content-pack-grid">{filteredPacks.map(pack => <button className="content-pack-card" key={pack.id} disabled={pack.contentTypeId !== "alias.words" || !aliasGame} onClick={() => { if (aliasGame) { setSelectedGame(aliasGame.definition.gameId); setSelectedPackIds([pack.id]); void create(aliasGame, [pack.id]); } }}>
-          <span className="pack-icon"><FileText size={18}/></span><span><strong>{pack.title}</strong><small>{pack.contentTypeId} · v{pack.currentVersion}</small></span><ArrowRight size={16}/>
-        </button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{packSearch ? "По этому запросу ничего не найдено." : "Пока нет паков. Создай свой первый набор в Studio."}</p></div>}
-      </section>
-    </div>
+   </div>
   </main>;
 }
 
+
+
+function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games: Game[]; account: Account | null; onOpen: (path: string) => void }) {
+  const game = games.find(item => item.definition.gameId === gameId);
+  const [packs, setPacks] = useState<ContentItem[]>([]);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
+  useEffect(() => { let alive=true; if(account) api<ContentItem[]>("/api/v1/content").then(items=>{if(alive)setPacks(items);}).catch(()=>undefined); return()=>{alive=false;}; },[account]);
+  const compatible = packs.filter(pack => game?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
+  const categories = Array.from(new Set(compatible.map(pack=>pack.contentTypeId)));
+  const filtered = compatible.filter(pack => (category==="all" || pack.contentTypeId===category) && (pack.title+" "+(pack.description??"")).toLowerCase().includes(query.toLowerCase()));
+  const create = async (contentPackIds: string[] = []) => {
+    const preset=game?.presets[0];
+    if(!game || !preset) return setError("Для этого режима пока нет доступного формата запуска.");
+    if(!name.trim()) return setError("Укажи имя игрока перед созданием комнаты.");
+    setBusy(true);setError("");
+    try {
+      const result=await api<{room:Room}>("/api/v1/rooms",{method:"POST",body:JSON.stringify({gameId:game.definition.gameId,hostDisplayName:name.trim(),presetId:preset.presetId,contentPackIds,hostIsBigScreen:false,hostParticipatesAsPlayer:preset.hostParticipatesAsPlayer,allowSpectators:preset.allowSpectators,settings:game.definition.gameId==="alias"?{roundDurationSeconds:60,targetScore:30,teamMode:"balanced",teamOneName:"Команда 1",teamTwoName:"Команда 2"}:preset.defaultSettings})});
+      localStorage.setItem("okparty-name",name.trim());onOpen("/room/"+result.room.code);
+    } catch(e){setError(prettyError(e));} finally{setBusy(false);}
+  };
+  if(!game) return <main className="catalog-page"><button className="back-link" onClick={()=>onOpen("/")}>← На главную</button><p>Режим не найден.</p></main>;
+  return <main className="catalog-page">
+    <button className="back-link" onClick={()=>onOpen("/")}><ArrowLeft size={16}/> На главную</button>
+    <section className="catalog-hero"><div className="eyebrow">КАТАЛОГ · РЕЖИМ</div><h1>{game.definition.displayName}</h1><p>{game.definition.description}</p><label className="field"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label><button className="button primary" disabled={busy} onClick={()=>void create()}>{busy?<LoaderCircle className="spin" size={16}/>:<Plus size={16}/>} Быстрый старт без пака</button></section>
+    <section className="catalog-results"><div className="section-heading"><div><div className="eyebrow">ВЫБЕРИ КОНТЕНТ</div><h2>Паки для {game.definition.displayName}</h2></div><span>{filtered.length} найдено</span></div>
+      <div className="catalog-toolbar"><label className="pack-search"><LockKeyhole size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по названию и описанию..."/></label><select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{categories.map(value=><option key={value} value={value}>{value}</option>)}</select></div>
+      {!account ? <div className="catalog-empty"><LockKeyhole size={20}/><p>Войди в аккаунт, чтобы просматривать личные паки. Каталог публичных паков появится здесь отдельно.</p></div> : filtered.length ? <div className="catalog-pack-grid">{filtered.map((pack,index)=><button className="catalog-pack-card" key={pack.id} disabled={busy} onClick={()=>void create([pack.id])}><div className={index%2?"catalog-pack-art lilac":"catalog-pack-art"}><FileText size={28}/></div><div className="catalog-pack-copy"><strong>{pack.title}</strong><p>{pack.description || "Пользовательский набор контента"}</p><small>{pack.contentTypeId} · v{pack.currentVersion}</small></div><ArrowRight size={18}/></button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{query?"Ничего не найдено.":"Подходящих паков пока нет. Можно запустить режим без пака."}</p></div>}
+      {error && <div className="inline-error"><X size={15}/>{error}</div>}
+    </section>
+  </main>;
+}
 
 function ContentStudio({ account, onBack }: { account: Account | null; onBack: () => void }) {
   const [items, setItems] = useState<ContentItem[]>([]);
