@@ -58,6 +58,7 @@ Important unfinished areas:
 - Participant-specific state projection and private game information.
 - Alias card/deck content, full round progression, host controls, and complete match flow.
 - Full Alias content/deck, round progression, host controls, and complete match-to-results experience.
+- Account and content APIs are scaffolded: Google OAuth requires `Authentication__Google__ClientId` and `Authentication__Google__ClientSecret`; content management is account-only and currently supports private `alias.words` drafts.
 
 See the roadmap for sequencing and acceptance criteria.
 
