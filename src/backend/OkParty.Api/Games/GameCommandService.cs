@@ -6,19 +6,19 @@ using OkParty.Domain.Rooms;
 
 namespace OkParty.Api.Games;
 
-public sealed record SubmitGameCommandRequest(string MemberId, string CommandId, long ExpectedVersion, string CommandType, JsonElement Payload);
+public sealed record SubmitGameCommandRequest(string CommandId, long ExpectedVersion, string CommandType, JsonElement Payload);
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
     IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers)
 {
-    public async Task<GameCommandResponse> SubmitAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
+    public async Task<GameCommandResponse> SubmitAsync(string roomCode, string memberId, SubmitGameCommandRequest request, CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
         var outcome = "exception";
         try
         {
-            var response = await SubmitCoreAsync(roomCode, request, ct);
+            var response = await SubmitCoreAsync(roomCode, memberId, request, ct);
             outcome = response.Accepted ? "accepted" : "rejected";
             return response;
         }
@@ -28,9 +28,9 @@ public sealed class GameCommandService(
         }
     }
 
-    private async Task<GameCommandResponse> SubmitCoreAsync(string roomCode, SubmitGameCommandRequest request, CancellationToken ct)
+    private async Task<GameCommandResponse> SubmitCoreAsync(string roomCode, string memberId, SubmitGameCommandRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.MemberId) || string.IsNullOrWhiteSpace(request.CommandId) ||
+        if (string.IsNullOrWhiteSpace(memberId) || string.IsNullOrWhiteSpace(request.CommandId) ||
             request.CommandId.Length > 128 || string.IsNullOrWhiteSpace(request.CommandType))
             return new(false, "command.invalid_request", null, null);
 
@@ -40,11 +40,11 @@ public sealed class GameCommandService(
         var room = await rooms.GetByIdAsync(initial.Id, ct);
         if (room is null) return new(false, "room.not_found", null, null);
         if (room.Status != RoomStatus.InGame) return new(false, "room.not_in_game", null, null);
-        var member = room.Members.SingleOrDefault(x => x.MemberId == request.MemberId);
+        var member = room.Members.SingleOrDefault(x => x.MemberId == memberId);
         if (member is null || member.Role != RoomRole.Player && !(member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer))
             return new(false, "room.not_a_player", null, null);
 
-        var idempotencyKey = $"{request.MemberId}:{request.CommandId}";
+        var idempotencyKey = $"{memberId}:{request.CommandId}";
         var replay = await sessions.GetCommandResultAsync(room.Id, idempotencyKey, ct);
         if (replay is not null) return Replay(replay);
 
@@ -55,7 +55,7 @@ public sealed class GameCommandService(
 
         var module = games.GetModule(session.GameId);
         if (module is null) return new(false, "game.module_not_registered", null, null);
-        return await ExecuteAsync(room, session, module, request.MemberId, idempotencyKey,
+        return await ExecuteAsync(room, session, module, memberId, idempotencyKey,
             request.ExpectedVersion, request.CommandType, request.Payload, ct);
     }
 
