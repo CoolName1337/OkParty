@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 
 type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean };
-type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean };
+type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; defaultSettings?: { roundDurationSeconds: number; targetScore: number; teamMode: string }; settingsSchema?: Record<string, unknown> };
 type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number }; presets: Preset[] };
 type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; status: string; members: Member[] };
 type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; targetScore: number; currentWord?: string };
@@ -67,10 +67,19 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
   const [ownedPacks, setOwnedPacks] = useState<ContentItem[]>([]);
   const [selectedPackIds, setSelectedPackIds] = useState<string[]>([]);
   const [hostIsBigScreen, setHostIsBigScreen] = useState(false);
+  const [hostParticipatesAsPlayer, setHostParticipatesAsPlayer] = useState(true);
+  const [allowSpectators, setAllowSpectators] = useState(false);
+  const [aliasSettings, setAliasSettings] = useState({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced" });
   const game = games.find(x => x.definition.gameId === selectedGame) ?? games[0];
   const presets = game?.presets ?? [];
   const preset = presets.find(x => x.presetId === presetId) ?? presets[0];
   useEffect(() => { if (preset && !presets.some(x => x.presetId === presetId)) setPresetId(preset.presetId); }, [game, presetId, preset, presets]);
+  useEffect(() => {
+    if (!preset) return;
+    setHostParticipatesAsPlayer(preset.hostParticipatesAsPlayer);
+    setAllowSpectators(preset.allowSpectators);
+    if (preset.defaultSettings) setAliasSettings({ ...preset.defaultSettings });
+  }, [preset?.presetId]);
   useEffect(() => {
     if (!account || selectedGame !== "alias") { setOwnedPacks([]); setSelectedPackIds([]); return; }
     let alive = true;
@@ -84,7 +93,7 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
     if (!game || !preset) return setError("Пока нет доступных игр.");
     setBusy(true);
     try {
-      const result = await api<{ room: Room }>("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameId: game.definition.gameId, hostDisplayName: name.trim(), presetId: preset.presetId, contentPackIds: selectedPackIds, hostIsBigScreen }) });
+      const result = await api<{ room: Room }>("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameId: game.definition.gameId, hostDisplayName: name.trim(), presetId: preset.presetId, contentPackIds: selectedPackIds, hostIsBigScreen, hostParticipatesAsPlayer, allowSpectators, settings: selectedGame === "alias" ? aliasSettings : undefined }) });
       onOpen(`/room/${result.room.code}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
@@ -105,6 +114,16 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
       {mode === "create" && <label className="display-mode-choice"><input type="checkbox" checked={hostIsBigScreen} onChange={e => setHostIsBigScreen(e.target.checked)}/><span><strong>Это устройство — Big Screen</strong><small>Телевизор или общий монитор. Не занимает место игрока.</small></span></label>}
       <div className="form-grid"><label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => saveName(e.target.value)} placeholder="Например, Макс" maxLength={24}/></label>
       {mode === "create" ? <><label className="field"><span>ВО ЧТО ИГРАЕМ</span><div className="select-wrap"><select value={selectedGame} onChange={e => {setSelectedGame(e.target.value);setPresetId("");}}>{games.map(g => <option key={g.definition.gameId} value={g.definition.gameId}>{g.definition.displayName}</option>)}</select><ChevronDown size={16}/></div></label><label className="field"><span>ФОРМАТ</span><div className="select-wrap"><select value={preset?.presetId ?? ""} onChange={e => setPresetId(e.target.value)}>{presets.map(p => <option key={p.presetId} value={p.presetId}>{p.displayName} · {p.minimumPlayers}–{p.maximumPlayers}</option>)}</select><ChevronDown size={16}/></div></label></> : <label className="field"><span>КОД КОМНАТЫ</span><input className="code-input" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" maxLength={6}/></label>}</div>
+      {mode === "create" && <div className="room-options">
+        <label className="display-mode-choice"><input type="checkbox" checked={hostParticipatesAsPlayer} onChange={e => setHostParticipatesAsPlayer(e.target.checked)}/><span><strong>Ведущий тоже играет</strong><small>Если выключить, ведущий управляет комнатой, но не занимает место в команде.</small></span></label>
+        {preset?.allowSpectators && <label className="display-mode-choice"><input type="checkbox" checked={allowSpectators} onChange={e => setAllowSpectators(e.target.checked)}/><span><strong>Разрешить зрителей</strong><small>Гости могут смотреть игру, не участвуя в командах.</small></span></label>}
+      </div>}
+      {mode === "create" && selectedGame === "alias" && <div className="alias-settings">
+        <div className="alias-settings-heading"><strong>Правила Alias</strong><span>Настройки ведущего</span></div>
+        <label className="field"><span>ВРЕМЯ НА ХОД · СЕКУНДЫ</span><select value={aliasSettings.roundDurationSeconds} onChange={e => setAliasSettings(current => ({ ...current, roundDurationSeconds: Number(e.target.value) }))}>{[30,45,60,90,120,180].map(value => <option key={value} value={value}>{value} секунд</option>)}</select></label>
+        <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={aliasSettings.targetScore} onChange={e => setAliasSettings(current => ({ ...current, targetScore: Number(e.target.value) }))}/></label>
+        <p>Команды автоматически распределяются максимально равномерно. Дополнительные режимы и штрафы добавим отдельными настройками.</p>
+      </div>}
       {mode === "create" && selectedGame === "alias" && <div className="pack-picker">
         <div className="pack-picker-heading"><strong>Наборы слов</strong><span>{selectedPackIds.length ? "Выбрано: " + selectedPackIds.length : "Будет стандартная колода"}</span></div>
         {!account ? <p className="muted">Войди через Google, чтобы использовать собственные приватные паки.</p> :
