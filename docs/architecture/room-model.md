@@ -15,7 +15,7 @@ Every game uses the same room foundation:
 - selected game, selected preset, and normalized game setup;
 - join URL / QR payload derived from the room code.
 
-Game-specific fields do not become columns or branches in the shared Room aggregate. A game that needs teams, custom roles, private assignments, or special lobby settings owns those concepts through its module contracts and game state.
+Game-specific rules do not become hard-coded platform behavior. The room may persist opaque pre-launch assignment metadata (currently an optional team ID on a member) so a host's lobby configuration survives reconnects and can be passed to the selected game at launch. The game module remains responsible for interpreting and validating those assignments.
 
 ## Game definitions and presets
 
@@ -27,7 +27,7 @@ Platform roles and game roles are different namespaces. A room host can be a non
 
 ## Game runtime
 
-The platform owns command transport, room membership checks, optimistic concurrency, idempotency, persistence, and realtime delivery. The game module owns command semantics, game state transitions, game-specific authorization, event generation, teams, scoring, turns, and hidden information.
+The platform owns command transport, room membership checks, host-only lobby management (member removal, player/spectator role changes, match setup changes, and opaque team assignment persistence), optimistic concurrency, idempotency, persistence, and realtime delivery. The game module owns command semantics, game state transitions, interpretation of team assignments, scoring, turns, and hidden information.
 
 Every state response must be projected for the requesting viewer. Every private event must be routed only to its intended authenticated recipient. Returning the full internal game state from a projection is safe only while the game has no hidden information; it must not become the default pattern for games with secret words, cards, or roles.
 
@@ -48,7 +48,7 @@ The server resolves the caller from the verified guest/user cookie and ignores c
 
 The runtime acquires a room lease, checks room lifecycle and membership, returns a stored response for a repeated command ID, rejects stale expected versions, invokes the selected module, and commits the next session version, idempotency record, and outbox entries. Clients must deduplicate at-least-once event delivery by room/version/event identity and refresh projected state after a version gap.
 
-Alias v1 validates that only the active player on the active team can submit `alias.correct` or `alias.skip`; the room host can use the explicit `alias.host.correct` / `alias.host.skip` commands from a Big Screen controller, enforces the configured turn deadline, alternates turns between teams, tracks scores, and marks the session complete at the target score. Card content/deck distribution and full round progression are not implemented yet.
+Alias v1 supports balanced or host-configured manual assignment to two teams, custom team names, host participation settings, player/spectator management, and lobby-time match settings. At launch the module validates that both teams are represented and every participant has an assignment in manual mode. Only the active player on the active team can submit player turn commands; the host can use explicit host controls for correct/skip/penalty and pause/resume. The module enforces turn deadlines, rotates turns between teams, tracks scores, and completes at the target score or when the deck is exhausted.
 
 ## Persistence and local development
 
@@ -58,6 +58,6 @@ PostgreSQL is the current durable source of truth for room snapshots and game se
 
 The platform now has trusted guest identity, same-device reconnect, account linking, and identity-authorized SignalR room membership. Continue to harden Origin/CSRF protections, rate limits, and production deployment settings before public launch.
 
-The game-role descriptors are metadata only; a complete universal assignment/persistence/authorization workflow is still required. Alias currently has no private card/word content, but its state projection returns the complete state. Before adding hidden information, implement viewer-specific projections and tests that prove secrets are not exposed.
+The game-role descriptors are metadata only; a complete universal game-role workflow is still required. Alias card words and forbidden-word lists are stored in the session snapshot, but viewer-specific projection removes the deck and exposes only the active card to its explaining player. Teammates and Big Screen receive no secret card data.
 
 The API currently registers PostgreSQL repositories and a PostgreSQL launch committer. Redis is an operational coordination layer, not the default room/session database. Big Screen device mode is stored in the room snapshot and can be changed while the room is waiting; it is excluded from player counts and receives a secret-free projection.
