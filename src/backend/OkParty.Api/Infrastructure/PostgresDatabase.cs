@@ -73,6 +73,66 @@ public static class PostgresDatabase
             await using var recordGuest = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (2)", connection, transaction);
             await recordGuest.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string accountAndContentSql = """
+            CREATE TABLE users (
+                id uuid PRIMARY KEY,
+                email text NOT NULL,
+                display_name text NOT NULL,
+                created_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE TABLE external_logins (
+                provider text NOT NULL,
+                provider_subject text NOT NULL,
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (provider, provider_subject)
+            );
+            ALTER TABLE guest_identities
+                ADD COLUMN user_id uuid NULL REFERENCES users(id) ON DELETE SET NULL;
+            CREATE INDEX ix_guest_identities_user ON guest_identities (user_id) WHERE user_id IS NOT NULL;
+
+            CREATE TABLE content_items (
+                id uuid PRIMARY KEY,
+                owner_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content_type_id varchar(120) NOT NULL,
+                title varchar(100) NOT NULL,
+                description varchar(1000) NULL,
+                visibility varchar(16) NOT NULL DEFAULT 'private'
+                    CHECK (visibility IN ('private', 'unlisted', 'public')),
+                status varchar(16) NOT NULL DEFAULT 'draft'
+                    CHECK (status IN ('draft', 'published', 'archived')),
+                current_version integer NOT NULL CHECK (current_version > 0),
+                created_at timestamptz NOT NULL,
+                updated_at timestamptz NOT NULL
+            );
+            CREATE INDEX ix_content_items_owner_updated ON content_items (owner_user_id, updated_at DESC);
+
+            CREATE TABLE content_versions (
+                content_id uuid NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+                version integer NOT NULL CHECK (version > 0),
+                schema_version integer NOT NULL CHECK (schema_version > 0),
+                payload jsonb NOT NULL,
+                created_by_user_id uuid NOT NULL REFERENCES users(id),
+                created_at timestamptz NOT NULL,
+                PRIMARY KEY (content_id, version)
+            );
+            CREATE TABLE content_access (
+                content_id uuid NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                permission varchar(16) NOT NULL CHECK (permission IN ('read', 'edit')),
+                created_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (content_id, user_id)
+            );
+            """;
+        await using var checkAccounts = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 3)", connection, transaction);
+        var accountsApplied = (bool)(await checkAccounts.ExecuteScalarAsync(cancellationToken))!;
+        if (!accountsApplied)
+        {
+            await using var accountMigration = new NpgsqlCommand(accountAndContentSql, connection, transaction);
+            await accountMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordAccounts = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (3)", connection, transaction);
+            await recordAccounts.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }
