@@ -2,12 +2,13 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using OkParty.Api.Games;
 using OkParty.Domain.Rooms;
+using OkParty.Api.Identity;
 
 namespace OkParty.Api.Rooms;
 
 public sealed class RoomService(IRoomRepository repository, GameCatalog games)
 {
-    public async Task<(Room Room, string HostMemberId)> CreateAsync(CreateRoomRequest request, CancellationToken ct)
+    public async Task<Room> CreateAsync(CreateRoomRequest request, GuestIdentity identity, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.GameId) || string.IsNullOrWhiteSpace(request.HostDisplayName))
             throw new ArgumentException("GameId and host display name are required.");
@@ -41,8 +42,8 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games)
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var room = new Room(roomId, CreateCode(), hostId, request.HostDisplayName.Trim(), setup, DateTimeOffset.UtcNow);
-            try { await repository.AddAsync(room, ct); return (room, hostId); }
+            var room = new Room(roomId, CreateCode(), hostId, request.HostDisplayName.Trim(), setup, DateTimeOffset.UtcNow, identity.Id);
+            try { await repository.AddAsync(room, ct); return room; }
             catch (InvalidOperationException) when (attempt < 4) { }
         }
         throw new InvalidOperationException("Could not allocate a unique room code.");
