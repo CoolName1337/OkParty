@@ -70,6 +70,17 @@ rooms.MapGet("/{code}", async (string code, IRoomRepository repository, HttpCont
     return room is null ? Results.NotFound() :
         Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
 });
+rooms.MapGet("/{code}/me", async (string code, IRoomRepository repository, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var room = await repository.GetByCodeAsync(code, ct);
+    if (room is null) return Results.NotFound();
+    var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (member is null) return Results.NotFound();
+    var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected);
+    return Results.Ok(new { member = response, room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
+});
 rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.GetOrCreateAsync(http, ct);
