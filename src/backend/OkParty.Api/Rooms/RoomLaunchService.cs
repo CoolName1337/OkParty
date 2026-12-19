@@ -23,11 +23,11 @@ public sealed class RoomLaunchService(
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
         var hostParticipatesAsPlayer = room.GameSetup.HostParticipatesAsPlayer && !hostIsBigScreen;
         var participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            .Select(x => new GameParticipant(x.MemberId, x.DisplayName)).ToList();
+            .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
         if (hostParticipatesAsPlayer)
         {
             var host = room.Members.Single(x => x.MemberId == room.HostMemberId);
-            participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName));
+            participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName, host.TeamId));
         }
 
         var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
