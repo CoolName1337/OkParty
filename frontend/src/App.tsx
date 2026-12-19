@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, Gamepad2, Link2, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 
 type Member = { memberId: string; displayName: string; role: string; isConnected: boolean };
 type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean };
