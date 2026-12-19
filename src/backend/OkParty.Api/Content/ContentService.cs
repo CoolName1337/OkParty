@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Npgsql;
 using OkParty.Contracts.Content;
+using OkParty.Contracts.Games;
 
 namespace OkParty.Api.Content;
 
@@ -34,6 +35,26 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
         if (!await reader.ReadAsync(ct)) return null;
         return new ContentDocumentResponse(ReadItem(reader), reader.GetInt32(9),
             reader.GetFieldValue<JsonDocument>(10).RootElement.Clone());
+    }
+
+
+    public async Task<IReadOnlyList<ContentPackSnapshot>> GetOwnedPackSnapshotsAsync(Guid ownerUserId, IReadOnlyList<Guid> contentIds, CancellationToken ct)
+    {
+        if (contentIds.Count == 0) return Array.Empty<ContentPackSnapshot>();
+        if (contentIds.Count > 20 || contentIds.Distinct().Count() != contentIds.Count)
+            throw new ContentValidationException("content.pack_selection_invalid");
+
+        var snapshots = new List<ContentPackSnapshot>(contentIds.Count);
+        foreach (var id in contentIds)
+        {
+            var document = await GetOwnedAsync(ownerUserId, id, ct);
+            if (document is null || document.Item.ContentTypeId != "alias.words" || document.Item.Status != "Draft")
+                throw new ContentValidationException("content.pack_not_available");
+            var words = document.Payload.GetProperty("words").EnumerateArray()
+                .Select(x => x.GetProperty("text").GetString()!.Trim()).ToArray();
+            snapshots.Add(new ContentPackSnapshot(id, document.Item.CurrentVersion, document.Item.Title, words));
+        }
+        return snapshots;
     }
 
     public async Task<ContentItemResponse> CreateAsync(Guid ownerUserId, CreateContentRequest request, CancellationToken ct)
