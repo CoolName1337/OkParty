@@ -1,0 +1,15 @@
+# .NET
+**/bin/
+**/obj/
+.vs/
+
+# Node / Vite
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
