@@ -2,23 +2,38 @@
 
 ## Design rule
 
-A room is a platform aggregate with a stable common core. It is not a universal container for every game's rules. The selected game declares its capabilities, launch presets, game-specific settings, and validation rules through contracts in `OkParty.Contracts`.
+A room is a platform aggregate with a stable common core. It is not a universal container for every game's rules. The selected game declares its capabilities, launch presets, game-specific settings, roles, and validation rules through contracts in `OkParty.Contracts`.
 
 ## Platform room core
 
-Rooms own their common identity, join code, host and members, platform roles (host/player/spectator), lifecycle, selected game/preset, and normalized setup. Game-specific roles and rules remain inside each game module. A host may participate as a player or manage a room without playing.
+Every game uses the same room foundation:
+- stable room ID and short join code;
+- host identity and shared member collection;
+- platform membership roles (`Host`, `Player`, `Spectator`);
+- member display name and connection status;
+- room lifecycle and creation timestamp;
+- selected game, selected preset, and normalized game setup;
+- join URL / QR payload derived from the room code.
+
+Game-specific fields do not become columns or branches in the shared Room aggregate. A game that needs teams, custom roles, private assignments, or special lobby settings owns those concepts through its module contracts and game state.
 
 ## Game definitions and presets
 
-Each game implements `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`. The catalog exposes definitions and presets to clients. Presets declare player bounds, host participation, spectator policy, defaults, and settings schema. The platform validates the actual participant count again at launch.
+Each game can implement `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`. The catalog exposes definitions and presets to clients. Presets declare player bounds, host participation, spectator policy, default settings, and a settings schema. Game definitions may also describe capabilities and game-specific roles.
+
+The platform validates the selected preset and normalized settings when creating a room. It validates the actual participant count again at launch, because the room's membership can change after creation. The host is counted as a participant only when the preset/setup says the host participates as a player.
+
+Platform roles and game roles are different namespaces. A room host can be a non-playing host at the platform level while a game independently assigns in-game roles to eligible participants.
 
 ## Game runtime
 
-The platform owns command transport, room membership checks, optimistic concurrency, idempotency, persistence, and SignalR delivery. The game module owns command semantics, game state transitions, game-specific authorization, event generation, teams, scoring, turns, and hidden information. Room roles must never be confused with game-defined roles.
+The platform owns command transport, room membership checks, optimistic concurrency, idempotency, persistence, and realtime delivery. The game module owns command semantics, game state transitions, game-specific authorization, event generation, teams, scoring, turns, and hidden information.
+
+Every state response must be projected for the requesting viewer. Every private event must be routed only to its intended authenticated recipient. Returning the full internal game state from a projection is safe only while the game has no hidden information; it must not become the default pattern for games with secret words, cards, or roles.
 
 ### Command protocol
 
-`POST /api/v1/rooms/{code}/commands` accepts:
+The current command request shape is:
 
 ```json
 {
@@ -30,20 +45,20 @@ The platform owns command transport, room membership checks, optimistic concurre
 }
 ```
 
-The runtime acquires the same Redis room lease used by join/start/close, checks room lifecycle and player membership, returns the stored response for a repeated command ID scoped to its submitting member, rejects stale expected versions, invokes the selected module, then atomically commits the next session version, idempotency record, and outbox entries. Redis uses a Lua compare-and-swap script so two API instances cannot both advance the same version. Public events are appended to a Redis Stream in the same Lua transaction as the state/version/idempotency commit. A hosted consumer-group worker delivers them to SignalR and acknowledges entries only after successful sends; unacknowledged entries remain pending for retry. The SignalR Redis backplane distributes sends across API instances. This is at-least-once delivery, so clients must deduplicate by room/version/event identity. Recipient-addressed private events are routed to member groups, but authenticated member-group joining is not implemented yet. Clients should apply events only when their version is the next expected version and refresh projected state after a gap.
+This is an implementation-stage protocol, not a trusted identity boundary. Authentication is not implemented yet: member IDs remain request values and must not be treated as proof of identity. Before public release, requests must resolve the caller from a verified guest/user session and ignore any client-supplied identity for authorization.
 
-Alias v1 now validates that only the active player on the active team can submit `alias.correct` or `alias.skip`, enforces the configured turn deadline, alternates turns between teams, tracks scores, and marks the session complete at the target score. A server-side timer worker reads Redis sorted-set deadlines and submits a system-only `alias.timeout` transition; the game module exposes generic scheduled actions (action ID, deadline, command type, payload) through an optional runtime contract, so the platform does not hardcode Alias-specific timer behavior. Timer schedule/cancel instructions are emitted through the durable outbox, so they recover after process restarts. Card content/deck distribution and full round progression are not implemented yet.
+The runtime acquires a room lease, checks room lifecycle and membership, returns a stored response for a repeated command ID, rejects stale expected versions, invokes the selected module, and commits the next session version, idempotency record, and outbox entries. Clients must deduplicate at-least-once event delivery by room/version/event identity and refresh projected state after a version gap.
 
-## Redis and local development
+Alias v1 currently validates that only the active player on the active team can submit `alias.correct` or `alias.skip`, enforces the configured turn deadline, alternates turns between teams, tracks scores, and marks the session complete at the target score. Card content/deck distribution and full round progression are not implemented yet.
 
-Redis is the default adapter for both room snapshots and game sessions. Start it with:
+## Persistence and local development
 
-```bash
-docker compose up -d redis
-```
-
-The Redis volume enables AOF persistence. Configure `ConnectionStrings:Redis` to point at the Redis endpoint. Room join/start/close operations share a Redis lease lock across API instances. In-memory repositories remain available as development/test adapters but are no longer registered by default.
+PostgreSQL is the current durable source of truth for room snapshots and game sessions. Redis is used for distributed room locks, SignalR scale-out, server-side timer scheduling, and Streams-based event transport. See [persistence and runtime infrastructure](persistence.md) for transaction boundaries and local setup.
 
 ## Current production boundaries
 
-Redis persistence and atomic session command commits are implemented, but Redis is not a substitute for a relational system of record for future platform data. Room state and initial game session are still written as two separate operations, so a process/storage failure between them can leave a partially completed launch. Redis room snapshots use distributed leases for current mutation endpoints; new mutation endpoints must use the same lock. Authentication is not implemented: member IDs remain request values, and room SignalR joining is not yet authorized. Member-group joining is deliberately not exposed until identity verification exists. Command-event delivery now has a Redis Streams outbox and SignalR Redis backplane. The worker retries pending entries owned by its stable instance name (`OKPARTY_INSTANCE_ID`, defaulting to machine name); operational recovery/reclaim for entries owned by a permanently lost instance still needs an XAUTOCLAIM-based sweeper. Launch-time events are committed through the same Redis Streams outbox. Authentication and a transactional SQL source of record remain future work.
+Authentication, trusted guest identity, secure reconnect, and authorized SignalR group joining are not implemented. The current API accepts member IDs in request payloads/query strings; this is a known security blocker, not a production-ready authorization mechanism.
+
+The game-role descriptors are metadata only; a complete universal assignment/persistence/authorization workflow is still required. Alias currently has no private card/word content, but its state projection returns the complete state. Before adding hidden information, implement viewer-specific projections and tests that prove secrets are not exposed.
+
+The API currently registers PostgreSQL repositories and a PostgreSQL launch committer. Redis is an operational coordination layer, not the default room/session database.
