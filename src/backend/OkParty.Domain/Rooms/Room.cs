@@ -127,7 +127,13 @@ public sealed class Room
             + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
         if (players > setup.MaximumPlayers)
             throw new InvalidOperationException("The new settings would exceed the player limit.");
+        var activityChanged = !string.Equals(GameSetup.GameId, setup.GameId, StringComparison.OrdinalIgnoreCase);
         GameSetup = setup;
+        if (activityChanged)
+        {
+            for (var i = 0; i < _members.Count; i++)
+                _members[i] = _members[i] with { TeamId = null };
+        }
         if (!setup.HostParticipatesAsPlayer || _members.Single(x => x.MemberId == HostMemberId).IsBigScreen)
         {
             var hostIndex = _members.FindIndex(x => x.MemberId == HostMemberId);
