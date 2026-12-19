@@ -55,8 +55,14 @@ builder.Services.AddSingleton<ContentService>();
 var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
 var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
 var googleEnabled = !string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret);
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
+const externalCookieScheme = "OkParty.External";
+builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    })
+    .AddCookie(CookieAuthenticationDefaults.AuthenticationScheme, options =>
     {
         options.Cookie.Name = builder.Environment.IsDevelopment() ? "okparty_auth_dev" : "__Host-okparty_auth";
         options.Cookie.HttpOnly = true;
@@ -65,19 +71,32 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.Path = "/";
         options.ExpireTimeSpan = TimeSpan.FromDays(30);
         options.SlidingExpiration = true;
+    })
+    .AddCookie(externalCookieScheme, options =>
+    {
+        options.Cookie.Name = builder.Environment.IsDevelopment() ? "okparty_external_dev" : "__Host-okparty_external";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.Path = "/";
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
+        options.SlidingExpiration = false;
     });
+
 if (googleEnabled)
 {
     builder.Services.AddAuthentication().AddGoogle("Google", options =>
     {
         options.ClientId = googleClientId!;
         options.ClientSecret = googleClientSecret!;
-        options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+        options.SignInScheme = externalCookieScheme;
         options.SaveTokens = false;
+        // Google redirects here; the handler stores the external identity in a short-lived cookie.
+        // The application callback below then creates and signs in our own principal.
         options.CallbackPath = "/api/v1/auth/google/callback";
         options.Scope.Add("email");
         options.Scope.Add("profile");
-        options.Events.OnCreatingTicket = async context =>
+        options.Events.OnCreatingTicket = context =>
         {
             Console.WriteLine("[GOOGLE AUTH] OnCreatingTicket ENTERED");
             Console.WriteLine(
@@ -87,25 +106,27 @@ if (googleEnabled)
             var subject = profile.TryGetProperty("id", out var idValue) ? idValue.GetString() : null;
             var email = profile.TryGetProperty("email", out var emailValue) ? emailValue.GetString() : null;
             var displayName = profile.TryGetProperty("name", out var nameValue) ? nameValue.GetString() : email;
-            var verified = profile.TryGetProperty("verified_email", out var verifiedValue) && verifiedValue.ValueKind == System.Text.Json.JsonValueKind.True;
+            var verified = profile.TryGetProperty("verified_email", out var verifiedValue)
+                && verifiedValue.ValueKind == System.Text.Json.JsonValueKind.True;
+
             if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(email) || !verified)
             {
                 context.Fail("identity.google_email_not_verified");
-                return;
+                return Task.CompletedTask;
             }
 
-            var identities = context.HttpContext.RequestServices.GetRequiredService<GuestIdentityService>();
-            var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountService>();
-            var guest = await identities.GetOrCreateAsync(context.HttpContext, context.HttpContext.RequestAborted);
-            var account = await accounts.SignInWithGoogleAsync(subject, email, displayName ?? email, guest.Id, context.HttpContext.RequestAborted);
-            var userIdentity = new ClaimsIdentity("OkParty");
-            userIdentity.AddClaim(
-                new Claim("okparty_user_id", account.UserId.ToString()));
-
-            context.Principal?.AddIdentity(userIdentity);
-
-            Console.WriteLine(
-                $"[GOOGLE AUTH] ClaimAdded={context.Principal?.HasClaim(c => c.Type == "okparty_user_id")}");
+            // These claims belong to the temporary external ticket, not the app session.
+            context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.Subject, subject));
+            context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.Email, email));
+            context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.DisplayName, displayName ?? email));
+            context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.EmailVerified, "true"));
+            return Task.CompletedTask;
+        };
+        options.Events.OnRemoteFailure = context =>
+        {
+            context.Response.Redirect("/?authError=identity.google_auth_failed");
+            context.HandleResponse();
+            return Task.CompletedTask;
         };
     });
 }
@@ -132,13 +153,55 @@ app.MapPost("/api/v1/guest/session", async (HttpContext http, GuestIdentityServi
     await identities.GetOrCreateAsync(http, ct);
     return Results.Ok(new { authenticated = true, recovery = "same-device-cookie" });
 });
-app.MapGet("/api/v1/auth/google", (HttpContext http) =>
+app.MapGet("/api/v1/auth/google", () =>
     googleEnabled
-        ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["Google"])
+        ? Results.Challenge(
+            new AuthenticationProperties { RedirectUri = "/api/v1/auth/google/complete" },
+            ["Google"])
         : Results.Problem(statusCode: 503, title: "identity.google_not_configured"));
+
+app.MapGet("/api/v1/auth/google/complete", async (
+    HttpContext http,
+    GuestIdentityService identities,
+    AccountService accounts,
+    CancellationToken ct) =>
+{
+    // Consume the short-lived external ticket and immediately remove its cookie.
+    var external = await http.AuthenticateAsync(externalCookieScheme);
+    await http.SignOutAsync(externalCookieScheme);
+
+    if (!external.Succeeded || external.Principal is null)
+        return Results.Redirect("/?authError=identity.google_auth_failed");
+
+    var principal = external.Principal;
+    var subject = principal.FindFirst(ExternalGoogleClaims.Subject)?.Value;
+    var email = principal.FindFirst(ExternalGoogleClaims.Email)?.Value;
+    var displayName = principal.FindFirst(ExternalGoogleClaims.DisplayName)?.Value;
+    var verified = principal.FindFirst(ExternalGoogleClaims.EmailVerified)?.Value == "true";
+
+    if (string.IsNullOrWhiteSpace(subject)
+        || string.IsNullOrWhiteSpace(email)
+        || string.IsNullOrWhiteSpace(displayName)
+        || !verified)
+        return Results.Redirect("/?authError=identity.google_profile_incomplete");
+
+    var guest = await identities.GetOrCreateAsync(http, ct);
+    var account = await accounts.SignInWithGoogleAsync(
+        subject, email, displayName, guest.Id, ct);
+
+    var appPrincipal = AccountClaimsFactory.Create(account);
+    await http.SignInAsync(
+        CookieAuthenticationDefaults.AuthenticationScheme,
+        appPrincipal,
+        new AuthenticationProperties { IsPersistent = true, AllowRefresh = true });
+
+    return Results.Redirect("/");
+});
+
 app.MapPost("/api/v1/auth/logout", async (HttpContext http) =>
 {
     await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    await http.SignOutAsync(externalCookieScheme);
     return Results.Ok(new { signedOut = true });
 });
 app.MapGet("/api/v1/account", (HttpContext http) =>
