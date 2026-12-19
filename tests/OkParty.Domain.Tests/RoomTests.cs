@@ -151,6 +151,30 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void HostCanSwitchActivityBeforeLaunch_WithoutReplacingRoomMembers()
+    {
+        var room = CreateRoom(minimumPlayers: 2, hostParticipates: true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.SetTeam("host-id", "host-id", "red");
+        room.SetTeam("host-id", "player-1", "blue");
+
+        var nextSetup = room.GameSetup with
+        {
+            GameId = "quiz",
+            PresetId = "team-quiz",
+            Settings = JsonDocument.Parse("""{"questionCount":10}""").RootElement.Clone()
+        };
+        room.UpdateGameSetup("host-id", nextSetup);
+
+        Assert.Equal("quiz", room.GameSetup.GameId);
+        Assert.Equal("team-quiz", room.GameSetup.PresetId);
+        Assert.Equal(3, room.Members.Count);
+        Assert.All(room.Members, member => Assert.Null(member.TeamId));
+        Assert.Equal(RoomStatus.Waiting, room.Status);
+    }
+
+    [Fact]
     public void NonHostCannotManageTeamsRolesOrRemovePlayers()
     {
         var room = CreateRoom();
