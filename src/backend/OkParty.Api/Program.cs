@@ -389,7 +389,7 @@ rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeReque
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memberId, SetMemberTeamRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memberId, SetMemberTeamRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, GameCatalog games, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -400,7 +400,8 @@ rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memb
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
-    if (!string.Equals(room.GameSetup.GameId, "alias", StringComparison.OrdinalIgnoreCase))
+    var selectedGame = games.Find(room.GameSetup.GameId);
+    if (selectedGame is null || !selectedGame.Definition.Capabilities.HasFlag(GameCapability.Teams))
         return Results.BadRequest(new { error = "room.teams_not_supported" });
     try
     {
