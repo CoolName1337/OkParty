@@ -21,6 +21,15 @@ var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "loc
 var postgresConnection = builder.Configuration.GetConnectionString("Postgres")
     ?? "Host=localhost;Port=5432;Database=okparty;Username=okparty;Password=okparty";
 
+var postgresBuilder = new Npgsql.NpgsqlConnectionStringBuilder(postgresConnection)
+{
+    MaxPoolSize = 60,
+    MinPoolSize = 2,
+    Timeout = 15
+};
+
+postgresConnection = postgresBuilder.ConnectionString;
+
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(postgresConnection));
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnection));
 builder.Services.AddHealthChecks()

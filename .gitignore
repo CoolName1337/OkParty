@@ -2,6 +2,7 @@
 **/bin/
 **/obj/
 .vs/
+**/.vs/
 
 # Node / Vite
 node_modules/
@@ -13,3 +14,6 @@ frontend/.vite/
 .env
 .env.*
 !.env.example
+
+# Local load-test results
+tests/load/results-*.json
