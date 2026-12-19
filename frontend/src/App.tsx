@@ -156,7 +156,7 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
       <section className="popular-section" id="popular-modes">
         <div className="section-heading"><div><div className="eyebrow">ВЫБИРАЙ ИГРУ</div><h2>Популярные режимы</h2></div><span>{games.length} доступно</span></div>
         <div className="popular-grid">
-          {games.map((game, index) => <button className="popular-card" key={game.definition.gameId} onClick={() => { setSelectedGame(game.definition.gameId); setSelectedPackIds([]); void create(game, []); }}>
+          {games.map((game, index) => <button className="popular-card" key={game.definition.gameId} onClick={() => onOpen(`/catalog/${game.definition.gameId}`)}>
             <span className={index % 2 === 0 ? "popular-card-art art-lime" : "popular-card-art art-lilac"}><Gamepad2 size={28}/><small>{String(index + 1).padStart(2, "0")}</small></span>
             <span className="popular-card-copy"><strong>{game.definition.displayName}</strong><small>{game.definition.description || "Играй вместе с друзьями"}</small><em>{game.presets[0]?.minimumPlayers ?? game.definition.minimumPlayers}–{game.presets[0]?.maximumPlayers ?? game.definition.maximumPlayers} игроков</em></span>
             <span className="popular-card-arrow"><ArrowRight size={18}/></span>
