@@ -60,7 +60,7 @@ public sealed class AccountService(NpgsqlDataSource dataSource)
 
     public static Guid? GetUserId(ClaimsPrincipal principal)
     {
-        var value = principal.FindFirstValue("okparty_user_id");
+        var value = principal.FindFirst("okparty_user_id")?.Value;
         return Guid.TryParse(value, out var userId) ? userId : null;
     }
 }
