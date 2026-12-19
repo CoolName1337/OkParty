@@ -35,7 +35,7 @@ public static class PostgresDatabase
             );
             CREATE INDEX ix_outbox_events_pending ON outbox_events (id) WHERE dispatched_at IS NULL;
             """;
-        const guestIdentitySql = """
+        const string guestIdentitySql = """
             CREATE TABLE guest_identities (
                 id text PRIMARY KEY,
                 created_at timestamptz NOT NULL DEFAULT now()
