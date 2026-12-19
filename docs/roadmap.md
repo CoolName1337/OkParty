@@ -70,20 +70,25 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 
 **Acceptance:** a group can complete the whole journey in a browser without API tooling or manual database setup.
 
-### Stage 6 — More games and product capabilities
+### Stage 6 — Accounts and reusable content platform
 
-- Add the next game as a separate module to validate the extension model.
-- Add content packs, localization, accessibility, profiles, campaigns, and entitlements as product needs become concrete.
-- Add operational dashboards, load testing, retention policies, backups, and deployment automation.
+- [x] Add platform account identity and provider-neutral external login persistence; Google OAuth is configurable and requires deployment credentials.
+- [x] Preserve guest identity and link it to an account without changing existing room membership IDs.
+- [x] Add shared content contracts, owner-scoped private drafts, immutable versions, and schema validation.
+- [x] Add the first content type: alias.words.
+- Build the Alias content editor and connect selected content versions to room launch snapshots.
+- Add explicit sharing grants, public publishing, catalog discovery, moderation, and import/export.
+- Add Quiz and Dubbing content types with their own validators and specialized editors.
+- Add localization, accessibility, campaigns, entitlements, observability, load testing, backups, and deployment automation.
 
 **Acceptance:** a second/third game reuses the platform and runtime contracts rather than introducing game-specific logic into room infrastructure.
 
 ## Immediate engineering priorities
 
-1. Close identity/authorization and private-state exposure before public multiplayer release.
-2. Complete and test the game-role and viewer-projection contracts.
-3. Finish Alias as the first end-to-end reference game.
-4. Deliver the frontend journey.
-5. Validate extensibility by adding another game.
+1. Configure and verify Google OAuth in a real environment; add Origin/CSRF protections and account-management UX.
+2. Add automated tests for account linking and content ownership/version concurrency.
+3. Build the Alias content editor and pin selected content versions into game sessions.
+4. Complete Alias deck delivery, private viewer projections, round progression and results.
+5. Validate extensibility by adding a Quiz content type without changing platform storage.
 
 Do not treat all stages as one migration. Each stage should land in small, buildable changes with tests and documentation updates.
