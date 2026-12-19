@@ -45,6 +45,20 @@ public sealed class AliasWordsContentType : IContentTypeDefinition
             if (word.TryGetProperty("category", out var category) &&
                 (category.ValueKind != JsonValueKind.String || (category.GetString()?.Length ?? 0) > 60))
                 return ContentValidationResult.Reject("content.alias.category_invalid");
+            if (word.TryGetProperty("forbiddenWords", out var forbidden))
+            {
+                if (forbidden.ValueKind != JsonValueKind.Array || forbidden.GetArrayLength() > 8)
+                    return ContentValidationResult.Reject("content.alias.forbidden_words_invalid");
+                var forbiddenUnique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var forbiddenWord in forbidden.EnumerateArray())
+                {
+                    if (forbiddenWord.ValueKind != JsonValueKind.String)
+                        return ContentValidationResult.Reject("content.alias.forbidden_words_invalid");
+                    var forbiddenValue = forbiddenWord.GetString()?.Trim();
+                    if (string.IsNullOrWhiteSpace(forbiddenValue) || forbiddenValue.Length > 80 || !forbiddenUnique.Add(forbiddenValue))
+                        return ContentValidationResult.Reject("content.alias.forbidden_words_invalid");
+                }
+            }
         }
         return ContentValidationResult.Accept();
     }

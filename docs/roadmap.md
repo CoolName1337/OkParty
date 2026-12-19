@@ -53,6 +53,7 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 - Implement complete turn/round progression, timeout, scoring, target-score completion, and results.
 - Add host controls and clear behavior for player disconnects.
 - Project only the active player's secret word/card; other participants and spectators receive safe views.
+- Support the platform's Big Screen device mode without counting display devices as players; keep host authority independent from player participation.
 - Add unit tests for normal flow, invalid commands, timeouts, scoring, completion, and information leaks.
 
 **Acceptance:** a full Alias match can be played from setup through results by multiple clients, with private information visible only to its intended player.
@@ -64,7 +65,8 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 - Build room creation and game/preset configuration from catalog metadata.
 - Show short code and a real QR code that resolves to the join route.
 - Build join, lobby, member list, host controls, and connection status.
-- Build the complete game UI from safe per-viewer projections and realtime events; the current prototype uses polling and Alias still exposes its initial state model.
+- Build separate Big Screen and Player Controller experiences from safe per-viewer projections and realtime events; the current prototype uses polling.
+- Make Big Screen usable on TVs with large typography, fullscreen, visible focus, D-pad navigation, and host controls.
 - Handle reconnect, version gaps, errors, results, and rematch.
 - Add browser-level tests for create → join → configure → launch → play → results.
 
@@ -88,7 +90,8 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 1. Configure and verify Google OAuth in a real environment; add Origin/CSRF protections and account-management UX.
 2. Add automated tests for account linking and content ownership/version concurrency.
 3. Build the Alias content editor and pin selected content versions into game sessions.
-4. Complete Alias deck delivery, private viewer projections, round progression and results.
-5. Validate extensibility by adding a Quiz content type without changing platform storage.
+4. Complete Alias extended rules (forbidden words, penalties, team balancing, host pause/resume), deck delivery, round progression and results.
+5. Finish Big Screen + Controllers as the default room experience, including TV remote navigation and browser/device tests.
+6. Validate extensibility by adding a Quiz content type without changing platform storage.
 
 Do not treat all stages as one migration. Each stage should land in small, buildable changes with tests and documentation updates.

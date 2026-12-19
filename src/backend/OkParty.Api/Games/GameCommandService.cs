@@ -41,7 +41,10 @@ public sealed class GameCommandService(
         if (room is null) return new(false, "room.not_found", null, null);
         if (room.Status != RoomStatus.InGame) return new(false, "room.not_in_game", null, null);
         var member = room.Members.SingleOrDefault(x => x.MemberId == memberId);
-        if (member is null || member.Role != RoomRole.Player && !(member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer))
+        var isHostControl = request.CommandType.StartsWith("alias.host.", StringComparison.Ordinal);
+        var isPlayingMember = member is not null && !member.IsBigScreen &&
+            (member.Role == RoomRole.Player || member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer);
+        if (member is null || isHostControl && member.Role != RoomRole.Host || !isHostControl && !isPlayingMember)
             return new(false, "room.not_a_player", null, null);
 
         var idempotencyKey = $"{memberId}:{request.CommandId}";
@@ -122,8 +125,9 @@ public sealed class GameCommandService(
         string actorMemberId, string commandId, long expectedVersion,
         string commandType, JsonElement payload, CancellationToken ct, bool isSystem = false)
     {
+        var actorRole = isSystem ? "system" : room.Members.Single(x => x.MemberId == actorMemberId).Role.ToString();
         var context = new GameCommandContext(room.Id, room.Id, actorMemberId, commandId,
-            expectedVersion, DateTimeOffset.UtcNow);
+            expectedVersion, DateTimeOffset.UtcNow, actorRole);
         var result = module.HandleCommand(session.State, context, commandType, payload);
         if (!result.Accepted)
             return new(false, result.ErrorCode ?? "game.command_rejected", session.Version, null);

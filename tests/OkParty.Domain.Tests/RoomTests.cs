@@ -83,6 +83,97 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void BigScreenMember_DoesNotCountTowardPlayerMinimumOrMaximum()
+    {
+        var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2);
+        room.AddMember("screen", "Living room TV", RoomRole.Player, DateTimeOffset.UtcNow, isBigScreen: true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.Start("host-id");
+        Assert.Equal(RoomStatus.InGame, room.Status);
+    }
+
+    [Fact]
+    public void HostCanBeBigScreenWithoutConsumingPlayerSlot()
+    {
+        var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2, hostParticipates: true);
+        room.SetBigScreen("host-id", true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.Start("host-id");
+        Assert.Equal(RoomStatus.InGame, room.Status);
+        Assert.True(Room.FromSnapshot(room.ToSnapshot()).Members.Single(x => x.MemberId == "host-id").IsBigScreen);
+    }
+
+    [Fact]
+    public void BigScreenMode_CanOnlyChangeBeforeGameStarts()
+    {
+        var room = CreateRoom(minimumPlayers: 1, hostParticipates: true);
+        room.SetBigScreen("host-id", true);
+        room.SetBigScreen("host-id", false);
+        room.Start("host-id");
+        Assert.Throws<InvalidOperationException>(() => room.SetBigScreen("host-id", true));
+    }
+
+    [Fact]
+    public void HostCanAssignTeamsAndAssignmentsSurviveSnapshotRoundTrip()
+    {
+        var room = CreateRoom(minimumPlayers: 2, hostParticipates: true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.SetTeam("host-id", "host-id", "0");
+        room.SetTeam("host-id", "player-1", "1");
+        room.SetTeam("host-id", "player-2", "0");
+
+        var restored = Room.FromSnapshot(room.ToSnapshot());
+        Assert.Equal("0", restored.Members.Single(x => x.MemberId == "host-id").TeamId);
+        Assert.Equal("1", restored.Members.Single(x => x.MemberId == "player-1").TeamId);
+        Assert.Equal("0", restored.Members.Single(x => x.MemberId == "player-2").TeamId);
+    }
+
+    [Fact]
+    public void NonHostCannotManageTeamsRolesOrRemovePlayers()
+    {
+        var room = CreateRoom();
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(() => room.SetTeam("player-1", "player-1", "0"));
+        Assert.Throws<InvalidOperationException>(() => room.SetMemberRole("player-1", "player-1", RoomRole.Spectator));
+        Assert.Throws<InvalidOperationException>(() => room.RemoveMember("player-1", "player-1"));
+    }
+
+    [Fact]
+    public void HostCanPromoteDemoteAndRemoveMembersBeforeLaunch()
+    {
+        var room = CreateRoom();
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.SetMemberRole("host-id", "player-1", RoomRole.Spectator);
+        Assert.Equal(RoomRole.Spectator, room.Members.Single(x => x.MemberId == "player-1").Role);
+        room.SetMemberRole("host-id", "player-1", RoomRole.Player);
+        Assert.Equal(RoomRole.Player, room.Members.Single(x => x.MemberId == "player-1").Role);
+        room.RemoveMember("host-id", "player-1");
+        Assert.DoesNotContain(room.Members, x => x.MemberId == "player-1");
+    }
+
+    [Fact]
+    public void HostCanUpdateMatchSettingsOnlyBeforeLaunchAndCannotDisableSpectatorsWithSpectatorsPresent()
+    {
+        var room = CreateRoom(minimumPlayers: 1, hostParticipates: false, allowSpectators: true);
+        room.AddMember("spectator", "Spectator", RoomRole.Spectator, DateTimeOffset.UtcNow);
+        var nextSetup = room.GameSetup with
+        {
+            HostParticipatesAsPlayer = true,
+            Settings = JsonDocument.Parse("""{"roundDurationSeconds":90,"targetScore":50,"teamMode":"manual"}""").RootElement.Clone()
+        };
+        Assert.Throws<InvalidOperationException>(() => room.UpdateGameSetup("host-id", nextSetup with { AllowSpectators = false }));
+        room.UpdateGameSetup("host-id", nextSetup);
+        Assert.True(room.GameSetup.HostParticipatesAsPlayer);
+        Assert.Equal(90, room.GameSetup.Settings.GetProperty("roundDurationSeconds").GetInt32());
+        room.Start("host-id");
+        Assert.Throws<InvalidOperationException>(() => room.UpdateGameSetup("host-id", nextSetup));
+    }
+
+    [Fact]
     public void OnlyHostCanStartAndCloseRoom()
     {
         var room = CreateRoom(minimumPlayers: 1);
