@@ -70,6 +70,19 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void GuestIdentityCanJoinOnlyOnceAndSurvivesRoomSnapshotRoundTrip()
+    {
+        var room = CreateRoom();
+        var first = room.AddMember("member-1", "Player", RoomRole.Player, DateTimeOffset.UtcNow, "guest-identity-1");
+        var repeated = room.AddMember("member-2", "Renamed", RoomRole.Spectator, DateTimeOffset.UtcNow, "guest-identity-1");
+
+        Assert.Equal(first.MemberId, repeated.MemberId);
+        Assert.Equal(RoomRole.Player, repeated.Role);
+        var restored = Room.FromSnapshot(room.ToSnapshot());
+        Assert.Contains(restored.Members, member => member.IdentityId == "guest-identity-1");
+    }
+
+    [Fact]
     public void OnlyHostCanStartAndCloseRoom()
     {
         var room = CreateRoom(minimumPlayers: 1);
