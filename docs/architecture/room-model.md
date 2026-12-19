@@ -37,7 +37,6 @@ The current command request shape is:
 
 ```json
 {
-  "memberId": "member-id",
   "commandId": "client-generated-stable-id",
   "expectedVersion": 4,
   "commandType": "alias.correct",
