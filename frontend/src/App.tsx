@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
+import { QRCodeSVG } from "qrcode.react";
 
 type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean; teamId?: string | null };
 type AliasSettings = { roundDurationSeconds: number; targetScore: number; teamMode: string; teamOneName: string; teamTwoName: string };
@@ -51,13 +53,13 @@ export default function App() {
   if (bootError) return <main className="center-screen"><div className="error-card"><ShieldCheck size={30}/><h2>Не удалось подключиться</h2><p>{bootError}</p><span>Проверь, что API и PostgreSQL с Redis запущены.</span><button className="button primary" onClick={() => location.reload()}>Повторить</button></div></main>;
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
-    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate("/studio")}><FileText size={14}/> Мои паки</button><span className="secure-label"><LockKeyhole size={13}/> {account ? account.displayName : "Гостевой режим"}</span><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span></div></header>
-    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} account={account} onOpen={navigate}/>}
+    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate(route === "/tv" ? "/" : "/tv")}><MonitorPlay size={14}/> {route === "/tv" ? "Обычный режим" : "Режим ТВ"}</button><button className="studio-nav" onClick={() => navigate("/studio")}><FileText size={14}/> Мои паки</button><span className="secure-label"><LockKeyhole size={13}/> {account ? account.displayName : "Гостевой режим"}</span><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span></div></header>
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} account={account} onOpen={navigate} tvMode={route === "/tv"}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
 
-function HomePage({ games, account, onOpen }: { games: Game[]; account: Account | null; onOpen: (path: string) => void }) {
+function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: Account | null; onOpen: (path: string) => void; tvMode: boolean }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [joinCode, setJoinCode] = useState("");
   const [selectedGame, setSelectedGame] = useState("alias");
@@ -67,7 +69,8 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
   const [mode, setMode] = useState<"create" | "join">("create");
   const [ownedPacks, setOwnedPacks] = useState<ContentItem[]>([]);
   const [selectedPackIds, setSelectedPackIds] = useState<string[]>([]);
-  const [hostIsBigScreen, setHostIsBigScreen] = useState(false);
+  const [hostIsBigScreen, setHostIsBigScreen] = useState(tvMode);
+  useEffect(() => { setHostIsBigScreen(tvMode); }, [tvMode]);
   const [hostParticipatesAsPlayer, setHostParticipatesAsPlayer] = useState(true);
   const [allowSpectators, setAllowSpectators] = useState(false);
   const [aliasSettings, setAliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
@@ -125,7 +128,7 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
       onOpen(`/room/${joinCode.trim().toUpperCase()}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  return <main className="home">
+  return <main className={tvMode ? "home tv-home" : "home"}>
     <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> ТВОЯ КОМПАНИЯ. ТВОИ ПРАВИЛА.</div><h1>Вечер, который<br/><em>запомнится.</em></h1><p>Собирай друзей, создавай комнату и запускай игры. Всё начинается с одного кода.</p><div className="hero-stats"><div><strong>{games.length.toString().padStart(2, "0")}</strong><span>игр в каталоге</span></div><i/><div><strong>∞</strong><span>поводов собраться</span></div></div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-card card-yellow"><span>01</span><strong>СОБЕРИ<br/>КОМАНДУ</strong><Users size={26}/></div><div className="art-card card-lilac"><span>02</span><strong>ВЫБЕРИ<br/>ИГРУ</strong><Gamepad2 size={26}/></div><div className="art-sticker">LET'S<br/>PLAY!</div><div className="art-spark">✳</div></div></section>
     <section className="action-panel"><div className="panel-heading"><div><div className="eyebrow">ПОГНАЛИ?</div><h2>Начнём с комнаты</h2></div><div className="mode-switch"><button className={mode === "create" ? "active" : ""} onClick={() => {setMode("create");setError("");}}>Создать</button><button className={mode === "join" ? "active" : ""} onClick={() => {setMode("join");setError("");}}>Присоединиться</button></div></div>
       {mode === "create" && <label className="display-mode-choice"><input type="checkbox" checked={hostIsBigScreen} onChange={e => setHostIsBigScreen(e.target.checked)}/><span><strong>Это устройство — Big Screen</strong><small>Телевизор или общий монитор. Не занимает место игрока.</small></span></label>}
