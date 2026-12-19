@@ -179,14 +179,17 @@ app.MapGet("/api/v1/auth/google/complete", async (
 
     var principal = external.Principal;
     var ticketItems = external.Properties?.Items;
-    var subject = ticketItems?.GetValueOrDefault(ExternalGoogleClaims.Subject)
+    string? ReadTicketValue(string key) =>
+        ticketItems is not null && ticketItems.TryGetValue(key, out var value) ? value : null;
+
+    var subject = ReadTicketValue(ExternalGoogleClaims.Subject)
         ?? principal.FindFirst(ExternalGoogleClaims.Subject)?.Value;
-    var email = ticketItems?.GetValueOrDefault(ExternalGoogleClaims.Email)
+    var email = ReadTicketValue(ExternalGoogleClaims.Email)
         ?? principal.FindFirst(ExternalGoogleClaims.Email)?.Value;
-    var displayName = ticketItems?.GetValueOrDefault(ExternalGoogleClaims.DisplayName)
+    var displayName = ReadTicketValue(ExternalGoogleClaims.DisplayName)
         ?? principal.FindFirst(ExternalGoogleClaims.DisplayName)?.Value;
     var verified = string.Equals(
-        ticketItems?.GetValueOrDefault(ExternalGoogleClaims.EmailVerified)
+        ReadTicketValue(ExternalGoogleClaims.EmailVerified)
             ?? principal.FindFirst(ExternalGoogleClaims.EmailVerified)?.Value,
         "true",
         StringComparison.OrdinalIgnoreCase);
@@ -203,7 +206,7 @@ app.MapGet("/api/v1/auth/google/complete", async (
             !string.IsNullOrWhiteSpace(displayName),
             verified,
             string.Join(",", principal.Claims.Select(x => x.Type)),
-            string.Join(",", ticketItems?.Keys ?? Enumerable.Empty<string>()));
+            ticketItems is null ? string.Empty : string.Join(",", ticketItems.Keys));
         return Results.Redirect("/?authError=identity.google_profile_incomplete");
     }
 
