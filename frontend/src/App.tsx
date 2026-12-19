@@ -48,12 +48,12 @@ export default function App() {
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
     <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><div className={profileMenuOpen ? "profile-menu open" : "profile-menu"} onMouseEnter={() => setProfileMenuOpen(true)} onMouseLeave={() => setProfileMenuOpen(false)}><button className="profile-trigger" onClick={() => setProfileMenuOpen(value => !value)}><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span><span className="profile-trigger-copy"><strong>{account ? account.displayName : "Гость"}</strong><small>{account ? "Аккаунт OkParty" : "Гостевой режим"}</small></span><ChevronDown size={14}/></button><div className="profile-dropdown"><button onClick={() => { navigate("/settings"); setProfileMenuOpen(false); }} disabled><ShieldCheck size={15}/> Настройки <small>Скоро</small></button><button onClick={() => { navigate("/studio"); setProfileMenuOpen(false); }}><FileText size={15}/> Studio</button><button disabled><Sparkles size={15}/> Billing <small>Скоро</small></button>{!account && <a href="/api/v1/auth/google"><LogIn size={15}/> Войти через Google</a>}</div></div></div></header>
-    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : catalogGameId ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} account={account} onOpen={navigate} tvMode={route === "/tv"}/>}
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : catalogGameId ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} onOpen={navigate} tvMode={route === "/tv"}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
 
-function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: Account | null; onOpen: (path: string) => void; tvMode: boolean }) {
+function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: string) => void; tvMode: boolean }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [joinCode, setJoinCode] = useState("");
   const [selectedGame, setSelectedGame] = useState(games[0]?.definition.gameId ?? "alias");
@@ -350,7 +350,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   useEffect(() => { void api<ContentItem[]>("/api/v1/content").then(setAvailablePacks).catch(() => setAvailablePacks([])); }, []);
   useEffect(() => {
     if (!room) return;
-    setDraftSettings({ ...room.settings, teamOneName: room.settings?.teamOneName ?? "Команда 1", teamTwoName: room.settings?.teamTwoName ?? "Команда 2" });
+    setDraftSettings({ roundDurationSeconds: Number(room.settings?.roundDurationSeconds ?? 60), targetScore: Number(room.settings?.targetScore ?? 30), teamMode: String(room.settings?.teamMode ?? "balanced"), teamOneName: String(room.settings?.teamOneName ?? "Команда 1"), teamTwoName: String(room.settings?.teamTwoName ?? "Команда 2") });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftAllowSpectators(room.allowSpectators);
     setDraftGameId(room.gameId);
@@ -453,7 +453,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const myTurn = active?.currentTurnMemberId === me.memberId;
   const playerCount = room.members.filter(x => x.role === "Player" && !x.isBigScreen).length + (room.hostParticipatesAsPlayer && !room.members.some(x => x.role === "Host" && x.isBigScreen) ? 1 : 0);
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
-  const aliasTeamNames = active?.teamNames ?? [room.settings?.teamOneName ?? "Команда 1", room.settings?.teamTwoName ?? "Команда 2"];
+  const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
   const copyRoomCode = async () => {
     await navigator.clipboard.writeText(code);
     setCopied(true); window.setTimeout(() => setCopied(false), 1800);
