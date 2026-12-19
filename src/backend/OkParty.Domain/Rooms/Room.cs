@@ -4,7 +4,11 @@ namespace OkParty.Domain.Rooms;
 
 public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null);
 public sealed record RoomContentCardSnapshot(string Text, IReadOnlyList<string> ForbiddenWords);
-public sealed record RoomContentPackSnapshot(Guid ContentId, int Version, string Title, IReadOnlyList<string> Words, IReadOnlyList<RoomContentCardSnapshot>? Cards = null);
+// Payload is opaque to the platform. Words/Cards remain optional for snapshots written by older Alias builds.
+public sealed record RoomContentPackSnapshot(
+    Guid ContentId, int Version, string Title,
+    string? ContentTypeId = null, int SchemaVersion = 1, JsonElement Payload = default,
+    IReadOnlyList<string>? Words = null, IReadOnlyList<RoomContentCardSnapshot>? Cards = null);
 public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
 public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
 
