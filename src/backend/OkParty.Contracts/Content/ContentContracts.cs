@@ -23,3 +23,7 @@ public sealed record CreateContentRequest(string ContentTypeId, string Title, st
 public sealed record UpdateContentRequest(string Title, string? Description, JsonElement Payload, int ExpectedVersion);
 public sealed record ContentItemResponse(Guid Id, string ContentTypeId, string Title, string? Description, string Visibility, string Status, int CurrentVersion, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 public sealed record ContentDocumentResponse(ContentItemResponse Item, int SchemaVersion, JsonElement Payload);
+
+/// <summary>Immutable, ownership-checked content snapshot pinned into a room/game launch.</summary>
+public sealed record ContentPackSnapshot(
+    Guid ContentId, string ContentTypeId, int Version, int SchemaVersion, string Title, JsonElement Payload);
