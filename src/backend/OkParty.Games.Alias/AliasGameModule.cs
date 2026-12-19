@@ -77,19 +77,25 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var targetScore = settings.TryGetProperty("targetScore", out var target) && target.TryGetInt32(out var parsed) ? parsed : 30;
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
         var packs = context.ContentPacks?.ToArray() ?? Array.Empty<ContentPackSnapshot>();
-        var words = packs.Length == 0 ? BuiltInWords.ToArray() : packs.SelectMany(x => x.Words).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (words.Length == 0) return RejectStart("alias.deck_empty");
-        Shuffle(words);
+        var cards = packs.Length == 0
+            ? BuiltInWords.Select(word => new AliasCard(word, Array.Empty<string>())).ToArray()
+            : packs.SelectMany(pack => pack.Cards ?? pack.Words
+                    .Select(word => new AliasCardSnapshot(word, Array.Empty<string>())).ToArray())
+                .Select(card => new AliasCard(card.Text, card.ForbiddenWords.ToArray()))
+                .GroupBy(card => card.Text, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First()).ToArray();
+        if (cards.Length == 0) return RejectStart("alias.deck_empty");
+        Shuffle(cards);
         var state = JsonSerializer.SerializeToElement(new AliasState(
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 },
             new Dictionary<string, int> { ["0"] = 0, ["1"] = 0 }, members,
-            0, words, packs, context.StartedAt.AddSeconds(duration), targetScore, duration), StateJsonOptions);
+            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
         {
             new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new
             {
-                participantCount = members.Length, targetScore, cardCount = words.Length,
+                participantCount = members.Length, targetScore, cardCount = cards.Length,
                 selectedPacks = packs.Select(x => new { x.ContentId, x.Version, x.Title })
             }))
         });
@@ -204,9 +210,16 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         projected.Remove("contentPacks");
         if (viewer.MemberId == current.CurrentTurnMemberId &&
             current.CurrentCardIndex >= 0 && current.CurrentCardIndex < current.Cards.Length)
-            projected["currentWord"] = current.Cards[current.CurrentCardIndex];
+        {
+            var card = current.Cards[current.CurrentCardIndex];
+            projected["currentWord"] = card.Text;
+            projected["forbiddenWords"] = JsonSerializer.SerializeToNode(card.ForbiddenWords, StateJsonOptions);
+        }
         else
+        {
             projected.Remove("currentWord");
+            projected.Remove("forbiddenWords");
+        }
         return JsonSerializer.SerializeToElement(projected, StateJsonOptions);
     }
 
@@ -221,7 +234,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             JsonSerializer.SerializeToElement(new { }));
     }
 
-    private static void Shuffle(string[] cards)
+    private static void Shuffle(AliasCard[] cards)
     {
         for (var i = cards.Length - 1; i > 0; i--)
         {
@@ -241,7 +254,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     private sealed record AliasState(
         string Phase, int Round, int CurrentTeam, string CurrentTurnMemberId,
         Dictionary<string, int> Scores, Dictionary<string, int> TeamTurnCounts, AliasMember[] Members,
-        int CurrentCardIndex, string[] Cards, ContentPackSnapshot[] ContentPacks,
+        int CurrentCardIndex, AliasCard[] Cards, ContentPackSnapshot[] ContentPacks,
         DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, int? PausedRemainingSeconds = null);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
+    private sealed record AliasCard(string Text, string[] ForbiddenWords);
 }
