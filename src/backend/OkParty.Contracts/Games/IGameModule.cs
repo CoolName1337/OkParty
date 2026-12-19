@@ -16,7 +16,7 @@ public interface IGameModule
 public sealed record AliasCardSnapshot(string Text, IReadOnlyList<string> ForbiddenWords);
 /// <summary>Version-pinned content supplied to a game. Payload meaning belongs to its content type.</summary>
 public sealed record GameContentPackSnapshot(
-    Guid ContentId, string? ContentTypeId, int Version, int SchemaVersion, string Title, JsonElement Payload,
+    Guid ContentId, string? ContentTypeId, int Version, int SchemaVersion, string Title, JsonElement? Payload,
     IReadOnlyList<string>? Words = null, IReadOnlyList<AliasCardSnapshot>? Cards = null);
 public sealed record GameStartContext(string RoomId, IReadOnlyList<GameParticipant> Participants, DateTimeOffset StartedAt, IReadOnlyList<GameContentPackSnapshot>? ContentPacks = null);
 public sealed record GameParticipant(string MemberId, string DisplayName, string? TeamId = null);
