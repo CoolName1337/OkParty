@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, Plus, RefreshCw, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import AliasGameRenderer from "./AliasGameRenderer";
-import type { Account, ContentDocument, ContentItem, Game, GameState, Member, Preset, Room, Session, AliasSettings } from "./ui-models";
+import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
 
 const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
@@ -60,22 +60,10 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"create" | "join">("create");
-  const [ownedPacks, setOwnedPacks] = useState<ContentItem[]>([]);
-  const [packSearch, setPackSearch] = useState("");
-  const [selectedPackIds, setSelectedPackIds] = useState<string[]>([]);
-  const [packFilter, setPackFilter] = useState<"all" | "alias">("all");
   const [hostIsBigScreen, setHostIsBigScreen] = useState(tvMode);
   const [aliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
 
   useEffect(() => { setHostIsBigScreen(tvMode); }, [tvMode]);
-  useEffect(() => {
-    if (!account) { setOwnedPacks([]); return; }
-    let alive = true;
-    api<ContentItem[]>("/api/v1/content").then(items => { if (alive) setOwnedPacks(items); })
-      .catch(() => { if (alive) setOwnedPacks([]); });
-    return () => { alive = false; };
-  }, [account]);
-
   useEffect(() => {
     if (!tvMode) return;
     const onRemoteKey = (event: KeyboardEvent) => {
@@ -94,7 +82,7 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
   }, [tvMode]);
 
   const saveName = (value: string) => { setName(value); localStorage.setItem("okparty-name", value); };
-  const create = async (targetGame?: Game, contentPackIds: string[] = selectedPackIds) => {
+  const create = async (targetGame?: Game, contentPackIds: string[] = []) => {
     const game = targetGame ?? games.find(item => item.definition.gameId === selectedGame) ?? games[0];
     const preset = game?.presets[0];
     setError("");
@@ -129,14 +117,6 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
       onOpen(`/room/${joinCode.trim().toUpperCase()}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-
-  const filteredPacks = ownedPacks.filter(pack => {
-    const matchesSearch = pack.title.toLowerCase().includes(packSearch.toLowerCase())
-      || (pack.description ?? "").toLowerCase().includes(packSearch.toLowerCase());
-    const matchesType = packFilter === "all" || pack.contentTypeId === "alias.words";
-    return matchesSearch && matchesType;
-  });
-  const aliasGame = games.find(item => item.definition.gameId === "alias");
 
   return <main className={tvMode ? "home-layout tv-home-layout tv-home" : "home-layout"}>
     <aside className="catalog-sidebar">
