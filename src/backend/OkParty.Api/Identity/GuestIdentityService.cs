@@ -10,20 +10,19 @@ public sealed record GuestIdentity(string Id);
 /// Device-bound guest identity. The browser receives only a random opaque token;
 /// PostgreSQL stores its SHA-256 hash, never the bearer token itself.
 /// </summary>
-public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IConfiguration configuration)
+public sealed class GuestIdentityService(NpgsqlDataSource dataSource)
 {
     public const string CookieName = "__Host-okparty_guest";
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
 
     public async Task<GuestIdentity> GetOrCreateAsync(HttpContext http, CancellationToken ct)
     {
-        var token = http.Request.Cookies[CookieName];
+        var token = ReadToken(http);
         if (!string.IsNullOrWhiteSpace(token))
         {
             var existing = await FindAsync(token, ct);
             if (existing is not null)
             {
-                RefreshCookie(http, token);
                 return existing;
             }
         }
@@ -64,7 +63,6 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IConfigura
         if (string.IsNullOrWhiteSpace(token)) return null;
 
         var identity = await FindAsync(token, ct);
-        if (identity is not null) RefreshCookie(http, token);
         return identity;
     }
 
@@ -83,8 +81,9 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IConfigura
         return id is null ? null : new GuestIdentity(id);
     }
 
-    private void RefreshCookie(HttpContext http, string token) =>
-        SetCookie(http, token, DateTimeOffset.UtcNow.Add(SessionLifetime));
+
+    private static string? ReadToken(HttpContext http) =>
+        http.Request.Cookies[http.Request.IsHttps ? CookieName : "okparty_guest_dev"];
 
     private static void SetCookie(HttpContext http, string token, DateTimeOffset expiresAt)
     {
