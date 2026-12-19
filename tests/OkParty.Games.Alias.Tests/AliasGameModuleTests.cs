@@ -250,9 +250,7 @@ public sealed class AliasGameModuleTests
         Assert.True(resumed.Accepted);
         Assert.Equal("playing", resumed.State.GetProperty("phase").GetString());
         Assert.Equal(resumedAt.AddSeconds(50), resumed.State.GetProperty("turnEndsAt").GetDateTimeOffset());
-        Assert.Null(resumed.State.GetProperty("pausedRemainingSeconds").ValueKind == JsonValueKind.Null
-            ? null
-            : resumed.State.GetProperty("pausedRemainingSeconds").GetInt32() as int?);
+        Assert.Equal(JsonValueKind.Null, resumed.State.GetProperty("pausedRemainingSeconds").ValueKind);
     }
 
     [Fact]
