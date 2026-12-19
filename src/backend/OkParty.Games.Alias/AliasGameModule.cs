@@ -17,7 +17,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
           "properties": {
             "roundDurationSeconds": { "type": "integer", "minimum": 30, "maximum": 180 },
             "targetScore": { "type": "integer", "minimum": 5, "maximum": 200 },
-            "teamMode": { "type": "string", "enum": ["balanced", "manual"] }
+            "teamMode": { "type": "string", "enum": ["balanced"] }
           }
         }
         """).RootElement.Clone();
@@ -65,7 +65,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (!IsIntegerInRange(settings, "roundDurationSeconds", 30, 180) ||
             !IsIntegerInRange(settings, "targetScore", 5, 200) ||
             !settings.TryGetProperty("teamMode", out var mode) || mode.ValueKind != JsonValueKind.String ||
-            mode.GetString() is not ("balanced" or "manual"))
+            mode.GetString() != "balanced")
             return GameSetupValidation.Reject("game.settings_out_of_range");
         return GameSetupValidation.Accept(preset, settings);
     }
