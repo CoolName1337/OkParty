@@ -87,6 +87,22 @@ function HomePage({ games, account, onOpen }: { games: Game[]; account: Account 
     api<ContentItem[]>("/api/v1/content").then(items => { if (alive) setOwnedPacks(items.filter(x => x.contentTypeId === "alias.words")); }).catch(() => { if (alive) setOwnedPacks([]); });
     return () => { alive = false; };
   }, [account, selectedGame]);
+  useEffect(() => {
+    if (!tvMode) return;
+    const onRemoteKey = (event: KeyboardEvent) => {
+      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) return;
+      const controls = Array.from(document.querySelectorAll<HTMLElement>(".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home select:not(:disabled), .tv-home a[href]"));
+      if (!controls.length) return;
+      const index = controls.indexOf(active as HTMLElement);
+      const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+      controls[(index + (forward ? 1 : -1) + controls.length) % controls.length].focus();
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onRemoteKey);
+    return () => window.removeEventListener("keydown", onRemoteKey);
+  }, [tvMode]);
   const saveName = (value: string) => { setName(value); localStorage.setItem("okparty-name", value); };
   const create = async () => {
     setError("");
@@ -268,11 +284,11 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
     connection.on("GameEvent", sync);
     connection.onreconnected(async () => {
       try { await connection.invoke("JoinRoom", code); sync(); }
-      catch (e) { if (!disposed) setError(prettyError(e)); }
+      catch (e) { if (!disposed) console.warn("SignalR room rejoin failed.", e); }
     });
     connection.onclose(() => { if (!disposed) sync(); });
     void connection.start().then(() => connection.invoke("JoinRoom", code)).then(sync)
-      .catch(e => { if (!disposed) setError(prettyError(e)); });
+      .catch(e => { if (!disposed) console.warn("SignalR connection unavailable; REST fallback remains active.", e); });
     return () => {
       disposed = true;
       connection.off("RoomChanged", sync);
