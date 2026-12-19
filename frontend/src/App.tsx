@@ -153,7 +153,7 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
       <button className="catalog-link catalog-soon" disabled><Users size={16}/> WhoAmI <small>скоро</small></button>
       <button className="catalog-link catalog-soon" disabled><FileText size={16}/> Квизы <small>скоро</small></button>
       <div className="catalog-divider"/>
-      <button className="catalog-link" onClick={() => onOpen("/studio")}><Plus size={16}/> Своя игра</button>
+      <button className="catalog-link catalog-soon" disabled><Plus size={16}/> Своя игра <small>скоро</small></button>
       <button className="catalog-link" onClick={() => onOpen("/studio")}><FileText size={16}/> Мои паки</button>
     </aside>
 
@@ -191,7 +191,7 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
       </section>
 
       <section className="pack-catalog">
-        <div className="section-heading"><div><div className="eyebrow">КОНТЕНТ СООБЩЕСТВА</div><h2>Паки для игр</h2></div><button className="text-link" onClick={() => onOpen("/studio")}>Создать свой пак <ArrowRight size={14}/></button></div>
+        <div className="section-heading"><div><div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h2>Паки для игр</h2></div><button className="text-link" onClick={() => onOpen("/studio")}>Создать свой пак <ArrowRight size={14}/></button></div>
         <div className="pack-search-row"><label className="pack-search"><LockKeyhole size={16}/><input value={packSearch} onChange={e => setPackSearch(e.target.value)} placeholder="Поиск по твоим пакам..."/></label><div className="pack-filter"><button className={packFilter === "all" ? "active" : ""} onClick={() => setPackFilter("all")}>Все</button><button className={packFilter === "alias" ? "active" : ""} onClick={() => setPackFilter("alias")}>Alias</button></div></div>
         {!account ? <div className="catalog-empty"><LockKeyhole size={20}/><p>Войди в аккаунт, чтобы видеть личные паки и запускать игры со своим контентом.</p></div> : filteredPacks.length ? <div className="content-pack-grid">{filteredPacks.map(pack => <button className="content-pack-card" key={pack.id} onClick={() => { if (pack.contentTypeId === "alias.words" && aliasGame) { setSelectedGame(aliasGame.definition.gameId); void create(aliasGame, [pack.id]); } }}>
           <span className="pack-icon"><FileText size={18}/></span><span><strong>{pack.title}</strong><small>{pack.contentTypeId} · v{pack.currentVersion}</small></span><ArrowRight size={16}/>
