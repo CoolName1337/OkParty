@@ -10,7 +10,7 @@ public sealed record GuestIdentity(string Id);
 /// Device-bound guest identity. The browser receives only a random opaque token;
 /// PostgreSQL stores its SHA-256 hash, never the bearer token itself.
 /// </summary>
-public sealed class GuestIdentityService(NpgsqlDataSource dataSource)
+public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IHostEnvironment environment)
 {
     public const string CookieName = "__Host-okparty_guest";
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
@@ -83,13 +83,13 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource)
 
 
     private static string? ReadToken(HttpContext http) =>
-        http.Request.Cookies[http.Request.IsHttps ? CookieName : "okparty_guest_dev"];
+        http.Request.Cookies[environment.IsDevelopment() ? "okparty_guest_dev" : CookieName];
 
     private static void SetCookie(HttpContext http, string token, DateTimeOffset expiresAt)
     {
         // __Host- cookies require Secure, Path=/ and no Domain attribute.
-        // On local HTTP development use a non-prefixed cookie; production always uses Secure.
-        var secure = http.Request.IsHttps;
+        // Development uses a separate cookie name; production always uses Secure, including behind TLS-terminating proxies.
+        var secure = !environment.IsDevelopment();
         var name = secure ? CookieName : "okparty_guest_dev";
         http.Response.Cookies.Append(name, token, new CookieOptions
         {
