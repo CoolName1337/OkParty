@@ -4,7 +4,11 @@ namespace OkParty.Domain.Rooms;
 
 public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null);
 public sealed record RoomContentCardSnapshot(string Text, IReadOnlyList<string> ForbiddenWords);
-public sealed record RoomContentPackSnapshot(Guid ContentId, int Version, string Title, IReadOnlyList<string> Words, IReadOnlyList<RoomContentCardSnapshot>? Cards = null);
+// Payload is opaque to the platform. Words/Cards remain optional for snapshots written by older Alias builds.
+public sealed record RoomContentPackSnapshot(
+    Guid ContentId, int Version, string Title,
+    string? ContentTypeId = null, int SchemaVersion = 1, JsonElement? Payload = null,
+    IReadOnlyList<string>? Words = null, IReadOnlyList<RoomContentCardSnapshot>? Cards = null);
 public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
 public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
 
@@ -102,8 +106,8 @@ public sealed class Room
     {
         EnsureWaiting();
         EnsureHost(requesterMemberId);
-        if (teamId is not (null or "0" or "1"))
-            throw new InvalidOperationException("Alias team must be 0, 1, or unassigned.");
+        if (teamId is not null && (string.IsNullOrWhiteSpace(teamId) || teamId.Length > 64 || teamId.Any(char.IsControl)))
+            throw new InvalidOperationException("Team identifier must be a non-empty value of at most 64 characters.");
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
@@ -123,7 +127,13 @@ public sealed class Room
             + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
         if (players > setup.MaximumPlayers)
             throw new InvalidOperationException("The new settings would exceed the player limit.");
+        var activityChanged = !string.Equals(GameSetup.GameId, setup.GameId, StringComparison.OrdinalIgnoreCase);
         GameSetup = setup;
+        if (activityChanged)
+        {
+            for (var i = 0; i < _members.Count; i++)
+                _members[i] = _members[i] with { TeamId = null };
+        }
         if (!setup.HostParticipatesAsPlayer || _members.Single(x => x.MemberId == HostMemberId).IsBigScreen)
         {
             var hostIndex = _members.FindIndex(x => x.MemberId == HostMemberId);

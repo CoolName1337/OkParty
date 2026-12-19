@@ -6,8 +6,8 @@ import { QRCodeSVG } from "qrcode.react";
 type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean; teamId?: string | null };
 type AliasSettings = { roundDurationSeconds: number; targetScore: number; teamMode: string; teamOneName: string; teamTwoName: string };
 type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; defaultSettings?: { roundDurationSeconds: number; targetScore: number; teamMode: string }; settingsSchema?: Record<string, unknown> };
-type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number }; presets: Preset[] };
-type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; settings: AliasSettings; status: string; members: Member[] };
+type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; capabilities?: number; supportedContentTypeIds?: string[] }; presets: Preset[] };
+type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; settings: AliasSettings; status: string; members: Member[]; contentPacks?: { contentId: string; contentTypeId: string; version: number; title: string }[] };
 type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; pausedRemainingSeconds?: number | null; targetScore: number; teamNames?: string[]; currentWord?: string; forbiddenWords?: string[] };
 type Session = { gameId: string; version: number; state: GameState };
 type Account = { userId: string; email: string; displayName: string; authenticated: boolean };
@@ -32,6 +32,7 @@ export default function App() {
   const [guestReady, setGuestReady] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
   const [bootError, setBootError] = useState("");
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const bootstrapStarted = useRef(false);
   useEffect(() => {
     const onPop = () => setRoute(window.location.pathname);
@@ -53,8 +54,8 @@ export default function App() {
   if (bootError) return <main className="center-screen"><div className="error-card"><ShieldCheck size={30}/><h2>Не удалось подключиться</h2><p>{bootError}</p><span>Проверь, что API и PostgreSQL с Redis запущены.</span><button className="button primary" onClick={() => location.reload()}>Повторить</button></div></main>;
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
-    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate(route === "/tv" ? "/" : "/tv")}><MonitorPlay size={14}/> {route === "/tv" ? "Обычный режим" : "Режим ТВ"}</button><button className="studio-nav" onClick={() => navigate("/studio")}><FileText size={14}/> Мои паки</button><span className="secure-label"><LockKeyhole size={13}/> {account ? account.displayName : "Гостевой режим"}</span><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span></div></header>
-    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} account={account} onOpen={navigate} tvMode={route === "/tv"}/>}
+    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate(route === "/tv" ? "/" : "/tv")}><MonitorPlay size={14}/> {route === "/tv" ? "Обычный режим" : "Режим ТВ"}</button><div className={profileMenuOpen ? "profile-menu open" : "profile-menu"} onMouseEnter={() => setProfileMenuOpen(true)} onMouseLeave={() => setProfileMenuOpen(false)}><button className="profile-trigger" onClick={() => setProfileMenuOpen(value => !value)}><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span><span className="profile-trigger-copy"><strong>{account ? account.displayName : "Гость"}</strong><small>{account ? "Аккаунт OkParty" : "Гостевой режим"}</small></span><ChevronDown size={14}/></button><div className="profile-dropdown"><button onClick={() => { navigate("/settings"); setProfileMenuOpen(false); }} disabled><ShieldCheck size={15}/> Настройки <small>Скоро</small></button><button onClick={() => { navigate("/studio"); setProfileMenuOpen(false); }}><FileText size={15}/> Studio</button><button disabled><Sparkles size={15}/> Billing <small>Скоро</small></button>{!account && <a href="/api/v1/auth/google"><LogIn size={15}/> Войти через Google</a>}</div></div></div></header>
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} account={account} onOpen={navigate} tvMode={route === "/tv"}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
@@ -62,41 +63,33 @@ export default function App() {
 function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: Account | null; onOpen: (path: string) => void; tvMode: boolean }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [joinCode, setJoinCode] = useState("");
-  const [selectedGame, setSelectedGame] = useState("alias");
-  const [presetId, setPresetId] = useState("quick");
+  const [selectedGame, setSelectedGame] = useState(games[0]?.definition.gameId ?? "alias");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"create" | "join">("create");
   const [ownedPacks, setOwnedPacks] = useState<ContentItem[]>([]);
+  const [packSearch, setPackSearch] = useState("");
   const [selectedPackIds, setSelectedPackIds] = useState<string[]>([]);
+  const [packFilter, setPackFilter] = useState<"all" | "alias">("all");
   const [hostIsBigScreen, setHostIsBigScreen] = useState(tvMode);
+  const [aliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
+
   useEffect(() => { setHostIsBigScreen(tvMode); }, [tvMode]);
-  const [hostParticipatesAsPlayer, setHostParticipatesAsPlayer] = useState(true);
-  const [allowSpectators, setAllowSpectators] = useState(false);
-  const [aliasSettings, setAliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
-  const game = games.find(x => x.definition.gameId === selectedGame) ?? games[0];
-  const presets = game?.presets ?? [];
-  const preset = presets.find(x => x.presetId === presetId) ?? presets[0];
-  useEffect(() => { if (preset && !presets.some(x => x.presetId === presetId)) setPresetId(preset.presetId); }, [game, presetId, preset, presets]);
   useEffect(() => {
-    if (!preset) return;
-    setHostParticipatesAsPlayer(preset.hostParticipatesAsPlayer);
-    setAllowSpectators(preset.allowSpectators);
-    if (preset.defaultSettings) setAliasSettings({ ...preset.defaultSettings, teamOneName: "Команда 1", teamTwoName: "Команда 2" });
-  }, [preset?.presetId]);
-  useEffect(() => {
-    if (!account || selectedGame !== "alias") { setOwnedPacks([]); setSelectedPackIds([]); return; }
+    if (!account) { setOwnedPacks([]); return; }
     let alive = true;
-    api<ContentItem[]>("/api/v1/content").then(items => { if (alive) setOwnedPacks(items.filter(x => x.contentTypeId === "alias.words")); }).catch(() => { if (alive) setOwnedPacks([]); });
+    api<ContentItem[]>("/api/v1/content").then(items => { if (alive) setOwnedPacks(items); })
+      .catch(() => { if (alive) setOwnedPacks([]); });
     return () => { alive = false; };
-  }, [account, selectedGame]);
+  }, [account]);
+
   useEffect(() => {
     if (!tvMode) return;
     const onRemoteKey = (event: KeyboardEvent) => {
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
       const active = document.activeElement as HTMLElement | null;
       if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) return;
-      const controls = Array.from(document.querySelectorAll<HTMLElement>(".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home select:not(:disabled), .tv-home a[href]"));
+      const controls = Array.from(document.querySelectorAll<HTMLElement>(".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home a[href]"));
       if (!controls.length) return;
       const index = controls.indexOf(active as HTMLElement);
       const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
@@ -106,14 +99,29 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
     window.addEventListener("keydown", onRemoteKey);
     return () => window.removeEventListener("keydown", onRemoteKey);
   }, [tvMode]);
+
   const saveName = (value: string) => { setName(value); localStorage.setItem("okparty-name", value); };
-  const create = async () => {
+  const create = async (targetGame?: Game, contentPackIds: string[] = selectedPackIds) => {
+    const game = targetGame ?? games.find(item => item.definition.gameId === selectedGame) ?? games[0];
+    const preset = game?.presets[0];
     setError("");
-    if (!name.trim()) return setError("Напиши, как тебя будут видеть игроки.");
-    if (!game || !preset) return setError("Пока нет доступных игр.");
+    if (!name.trim()) { setMode("create"); setSelectedGame(game?.definition.gameId ?? selectedGame); setError("Сначала укажи имя — оно появится в комнате."); return; }
+    if (!game || !preset) { setError("Для этого режима пока нет доступной конфигурации запуска."); return; }
     setBusy(true);
     try {
-      const result = await api<{ room: Room }>("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameId: game.definition.gameId, hostDisplayName: name.trim(), presetId: preset.presetId, contentPackIds: selectedPackIds, hostIsBigScreen, hostParticipatesAsPlayer, allowSpectators, settings: selectedGame === "alias" ? aliasSettings : undefined }) });
+      const result = await api<{ room: Room }>("/api/v1/rooms", {
+        method: "POST",
+        body: JSON.stringify({
+          gameId: game.definition.gameId,
+          hostDisplayName: name.trim(),
+          presetId: preset.presetId,
+          contentPackIds,
+          hostIsBigScreen,
+          hostParticipatesAsPlayer: preset.hostParticipatesAsPlayer,
+          allowSpectators: preset.allowSpectators,
+          settings: game.definition.gameId === "alias" ? aliasSettings : preset.defaultSettings
+        })
+      });
       onOpen(`/room/${result.room.code}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
@@ -128,37 +136,69 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
       onOpen(`/room/${joinCode.trim().toUpperCase()}`);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  return <main className={tvMode ? "home tv-home" : "home"}>
-    <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> ТВОЯ КОМПАНИЯ. ТВОИ ПРАВИЛА.</div><h1>Вечер, который<br/><em>запомнится.</em></h1><p>Собирай друзей, создавай комнату и запускай игры. Всё начинается с одного кода.</p><div className="hero-stats"><div><strong>{games.length.toString().padStart(2, "0")}</strong><span>игр в каталоге</span></div><i/><div><strong>∞</strong><span>поводов собраться</span></div></div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-card card-yellow"><span>01</span><strong>СОБЕРИ<br/>КОМАНДУ</strong><Users size={26}/></div><div className="art-card card-lilac"><span>02</span><strong>ВЫБЕРИ<br/>ИГРУ</strong><Gamepad2 size={26}/></div><div className="art-sticker">LET'S<br/>PLAY!</div><div className="art-spark">✳</div></div></section>
-    <section className="action-panel"><div className="panel-heading"><div><div className="eyebrow">ПОГНАЛИ?</div><h2>Начнём с комнаты</h2></div><div className="mode-switch"><button className={mode === "create" ? "active" : ""} onClick={() => {setMode("create");setError("");}}>Создать</button><button className={mode === "join" ? "active" : ""} onClick={() => {setMode("join");setError("");}}>Присоединиться</button></div></div>
-      {mode === "create" && <label className="display-mode-choice"><input type="checkbox" checked={hostIsBigScreen} onChange={e => setHostIsBigScreen(e.target.checked)}/><span><strong>Это устройство — Big Screen</strong><small>Телевизор или общий монитор. Не занимает место игрока.</small></span></label>}
-      <div className="form-grid"><label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => saveName(e.target.value)} placeholder="Например, Макс" maxLength={24}/></label>
-      {mode === "create" ? <><label className="field"><span>ВО ЧТО ИГРАЕМ</span><div className="select-wrap"><select value={selectedGame} onChange={e => {setSelectedGame(e.target.value);setPresetId("");}}>{games.map(g => <option key={g.definition.gameId} value={g.definition.gameId}>{g.definition.displayName}</option>)}</select><ChevronDown size={16}/></div></label><label className="field"><span>ФОРМАТ</span><div className="select-wrap"><select value={preset?.presetId ?? ""} onChange={e => setPresetId(e.target.value)}>{presets.map(p => <option key={p.presetId} value={p.presetId}>{p.displayName} · {p.minimumPlayers}–{p.maximumPlayers}</option>)}</select><ChevronDown size={16}/></div></label></> : <label className="field"><span>КОД КОМНАТЫ</span><input className="code-input" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" maxLength={6}/></label>}</div>
-      {mode === "create" && <div className="room-options">
-        <label className="display-mode-choice"><input type="checkbox" checked={hostParticipatesAsPlayer} onChange={e => setHostParticipatesAsPlayer(e.target.checked)}/><span><strong>Ведущий тоже играет</strong><small>Если выключить, ведущий управляет комнатой, но не занимает место в команде.</small></span></label>
-        {preset?.allowSpectators && <label className="display-mode-choice"><input type="checkbox" checked={allowSpectators} onChange={e => setAllowSpectators(e.target.checked)}/><span><strong>Разрешить зрителей</strong><small>Гости могут смотреть игру, не участвуя в командах.</small></span></label>}
-      </div>}
-      {mode === "create" && selectedGame === "alias" && <div className="alias-settings">
-        <div className="alias-settings-heading"><strong>Правила Alias</strong><span>Настройки ведущего</span></div>
-        <label className="field"><span>ВРЕМЯ НА ХОД · СЕКУНДЫ</span><select value={aliasSettings.roundDurationSeconds} onChange={e => setAliasSettings(current => ({ ...current, roundDurationSeconds: Number(e.target.value) }))}>{[30,45,60,90,120,180].map(value => <option key={value} value={value}>{value} секунд</option>)}</select></label>
-        <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={aliasSettings.targetScore} onChange={e => setAliasSettings(current => ({ ...current, targetScore: Number(e.target.value) }))}/></label>
-        <label className="field"><span>РАСПРЕДЕЛЕНИЕ КОМАНД</span><select value={aliasSettings.teamMode} onChange={e => setAliasSettings(current => ({ ...current, teamMode: e.target.value }))}><option value="balanced">Автоматически и поровну</option><option value="manual">Распределить вручную в комнате</option></select></label>
-        <div className="team-name-fields"><label className="field"><span>КОМАНДА 1</span><input maxLength={24} value={aliasSettings.teamOneName} onChange={e => setAliasSettings(current => ({ ...current, teamOneName: e.target.value }))}/></label><label className="field"><span>КОМАНДА 2</span><input maxLength={24} value={aliasSettings.teamTwoName} onChange={e => setAliasSettings(current => ({ ...current, teamTwoName: e.target.value }))}/></label></div>
-        <p>При ручном режиме игроков можно будет распределить по командам в лобби перед запуском.</p>
-      </div>}
-      {mode === "create" && selectedGame === "alias" && <div className="pack-picker">
-        <div className="pack-picker-heading"><strong>Наборы слов</strong><span>{selectedPackIds.length ? "Выбрано: " + selectedPackIds.length : "Будет стандартная колода"}</span></div>
-        {!account ? <p className="muted">Войди через Google, чтобы использовать собственные приватные паки.</p> :
-          ownedPacks.length ? <div className="pack-picker-list">{ownedPacks.map(pack => <label className="pack-choice" key={pack.id}>
-            <input type="checkbox" checked={selectedPackIds.includes(pack.id)} onChange={e => setSelectedPackIds(current => e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>
-            <span><strong>{pack.title}</strong><small>v{pack.currentVersion} · Приватный</small></span>
-          </label>)}</div> : <p className="muted">Пока нет своих паков. Создай их в разделе «Мои паки».</p>}
-        <button type="button" className="text-link" onClick={() => go("/studio")}>Открыть конструктор паков <ArrowRight size={14}/></button>
-      </div>}
-      {error && <div className="inline-error"><X size={15}/>{error}</div>}
-      <div className="panel-bottom"><span className="hint"><ShieldCheck size={15}/> Гость — без регистрации и пароля</span><button className="button primary" disabled={busy} onClick={mode === "create" ? create : join}>{busy ? <LoaderCircle className="spin" size={17}/> : mode === "create" ? <><Plus size={17}/> Создать комнату</> : <>Войти в комнату <ArrowRight size={17}/></>}</button></div>
-    </section>
-    <section className="game-preview"><div><div className="eyebrow">НА СТАРТЕ</div><h3>Первая игра — Alias</h3><p>Объясняй слова своей команде, не называя их. Просто, шумно, весело.</p></div><div className="preview-icon"><span>A</span><Sparkles size={22}/></div></section>
+
+  const filteredPacks = ownedPacks.filter(pack => {
+    const matchesSearch = pack.title.toLowerCase().includes(packSearch.toLowerCase())
+      || (pack.description ?? "").toLowerCase().includes(packSearch.toLowerCase());
+    const matchesType = packFilter === "all" || pack.contentTypeId === "alias.words";
+    return matchesSearch && matchesType;
+  });
+  const aliasGame = games.find(item => item.definition.gameId === "alias");
+
+  return <main className={tvMode ? "home-layout tv-home-layout tv-home" : "home-layout"}>
+    <aside className="catalog-sidebar">
+      <div className="catalog-sidebar-heading">КАТАЛОГ</div>
+      <button className="catalog-link active" onClick={() => document.getElementById("popular-modes")?.scrollIntoView({ behavior: "smooth" })}><Gamepad2 size={17}/> Все режимы</button>
+      <div className="catalog-group-label">ИГРЫ</div>
+      {games.map(game => <button key={game.definition.gameId} className={selectedGame === game.definition.gameId ? "catalog-link selected" : "catalog-link"} onClick={() => { setSelectedGame(game.definition.gameId); setSelectedPackIds([]); void create(game, []); }}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
+      <button className="catalog-link catalog-soon" disabled><Users size={16}/> WhoAmI <small>скоро</small></button>
+      <button className="catalog-link catalog-soon" disabled><FileText size={16}/> Квизы <small>скоро</small></button>
+      <div className="catalog-divider"/>
+      <button className="catalog-link catalog-soon" disabled><Plus size={16}/> Своя игра <small>скоро</small></button>
+      <button className="catalog-link" onClick={() => onOpen("/studio")}><FileText size={16}/> Мои паки</button>
+    </aside>
+
+    <div className="home-main">
+      <section className="hero home-hero">
+        <div className="hero-copy">
+          <div className="eyebrow"><span className="eyebrow-dot"/> ТВОЯ КОМПАНИЯ. ТВОИ ПРАВИЛА.</div>
+          <h1>Вечер, который<br/><em>запомнится.</em></h1>
+          <p>Создай комнату, позови друзей и выбери, во что играть. Одна комната — сколько угодно вечеров.</p>
+          <div className="hero-stats"><div><strong>{games.length.toString().padStart(2, "0")}</strong><span>режимов доступно</span></div><i/><div><strong>∞</strong><span>поводов собраться</span></div></div>
+        </div>
+        <div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-card card-yellow"><span>01</span><strong>СОБЕРИ<br/>КОМАНДУ</strong><Users size={26}/></div><div className="art-card card-lilac"><span>02</span><strong>ВЫБЕРИ<br/>ИГРУ</strong><Gamepad2 size={26}/></div><div className="art-sticker">LET'S<br/>PLAY!</div><div className="art-spark">✳</div></div>
+      </section>
+
+      <section className="action-panel home-room-panel">
+        <div className="panel-heading"><div><div className="eyebrow">ТВОЯ КОМНАТА</div><h2>{mode === "create" ? "Создать или подключиться" : "Войти по коду"}</h2></div><div className="mode-switch"><button className={mode === "create" ? "active" : ""} onClick={() => { setMode("create"); setError(""); }}>Создать</button><button className={mode === "join" ? "active" : ""} onClick={() => { setMode("join"); setError(""); }}>Подключиться</button></div></div>
+        <div className="home-room-fields">
+          <label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => saveName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>
+          {mode === "join" && <label className="field"><span>КОД КОМНАТЫ</span><input className="code-input" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" maxLength={6}/></label>}
+        </div>
+        {mode === "create" && <label className="display-mode-choice home-display-choice"><input type="checkbox" checked={hostIsBigScreen} onChange={e => setHostIsBigScreen(e.target.checked)}/><span><strong>Это устройство — Big Screen</strong><small>Телевизор или общий монитор. Не занимает место игрока.</small></span></label>}
+        {error && <div className="inline-error"><X size={15}/>{error}</div>}
+        <div className="panel-bottom"><span className="hint"><ShieldCheck size={15}/> Гостевой вход — без регистрации</span><button className="button primary" disabled={busy} onClick={() => mode === "create" ? void create() : void join()}>{busy ? <LoaderCircle className="spin" size={17}/> : mode === "create" ? <><Plus size={17}/> Создать комнату</> : <>Войти в комнату <ArrowRight size={17}/></>}</button></div>
+      </section>
+
+      <section className="popular-section" id="popular-modes">
+        <div className="section-heading"><div><div className="eyebrow">ВЫБИРАЙ ИГРУ</div><h2>Популярные режимы</h2></div><span>{games.length} доступно</span></div>
+        <div className="popular-grid">
+          {games.map((game, index) => <button className="popular-card" key={game.definition.gameId} onClick={() => { setSelectedGame(game.definition.gameId); setSelectedPackIds([]); void create(game, []); }}>
+            <span className={index % 2 === 0 ? "popular-card-art art-lime" : "popular-card-art art-lilac"}><Gamepad2 size={28}/><small>{String(index + 1).padStart(2, "0")}</small></span>
+            <span className="popular-card-copy"><strong>{game.definition.displayName}</strong><small>{game.definition.description || "Играй вместе с друзьями"}</small><em>{game.presets[0]?.minimumPlayers ?? game.definition.minimumPlayers}–{game.presets[0]?.maximumPlayers ?? game.definition.maximumPlayers} игроков</em></span>
+            <span className="popular-card-arrow"><ArrowRight size={18}/></span>
+          </button>)}
+        </div>
+      </section>
+
+      <section className="pack-catalog">
+        <div className="section-heading"><div><div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h2>Паки для игр</h2></div><button className="text-link" onClick={() => onOpen("/studio")}>Создать свой пак <ArrowRight size={14}/></button></div>
+        <div className="pack-search-row"><label className="pack-search"><LockKeyhole size={16}/><input value={packSearch} onChange={e => setPackSearch(e.target.value)} placeholder="Поиск по твоим пакам..."/></label><div className="pack-filter"><button className={packFilter === "all" ? "active" : ""} onClick={() => setPackFilter("all")}>Все</button><button className={packFilter === "alias" ? "active" : ""} onClick={() => setPackFilter("alias")}>Alias</button></div></div>
+        {!account ? <div className="catalog-empty"><LockKeyhole size={20}/><p>Войди в аккаунт, чтобы видеть личные паки и запускать игры со своим контентом.</p></div> : filteredPacks.length ? <div className="content-pack-grid">{filteredPacks.map(pack => <button className="content-pack-card" key={pack.id} disabled={pack.contentTypeId !== "alias.words" || !aliasGame} onClick={() => { if (aliasGame) { setSelectedGame(aliasGame.definition.gameId); setSelectedPackIds([pack.id]); void create(aliasGame, [pack.id]); } }}>
+          <span className="pack-icon"><FileText size={18}/></span><span><strong>{pack.title}</strong><small>{pack.contentTypeId} · v{pack.currentVersion}</small></span><ArrowRight size={16}/>
+        </button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{packSearch ? "По этому запросу ничего не найдено." : "Пока нет паков. Создай свой первый набор в Studio."}</p></div>}
+      </section>
+    </div>
   </main>;
 }
 
@@ -250,7 +290,7 @@ function JoinPage({ code, onJoined, onBack }: { code: string; onJoined: () => vo
   </main>;
 }
 
-function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
+function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack: () => void }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [me, setMe] = useState<Member | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -261,6 +301,10 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
   const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
   const [draftAllowSpectators, setDraftAllowSpectators] = useState(false);
+  const [draftGameId, setDraftGameId] = useState("");
+  const [draftPresetId, setDraftPresetId] = useState("");
+  const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
+  const [availablePacks, setAvailablePacks] = useState<ContentItem[]>([]);
   const refresh = useCallback(async () => {
     const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me`);
     setRoom(result.room); setMe(result.member);
@@ -302,12 +346,16 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
     };
   }, [code, refresh]);
   useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 250); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { void api<ContentItem[]>("/api/v1/content").then(setAvailablePacks).catch(() => setAvailablePacks([])); }, []);
   useEffect(() => {
     if (!room) return;
     setDraftSettings({ ...room.settings, teamOneName: room.settings?.teamOneName ?? "Команда 1", teamTwoName: room.settings?.teamTwoName ?? "Команда 2" });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftAllowSpectators(room.allowSpectators);
-  }, [room?.code]);
+    setDraftGameId(room.gameId);
+    setDraftPresetId(room.presetId ?? "");
+    setDraftContentPackIds(room.contentPacks?.map(pack => pack.contentId) ?? []);
+  }, [room?.code, room?.gameId, room?.presetId]);
   useEffect(() => {
     if (!me?.isBigScreen) return;
     const onRemoteKey = (event: KeyboardEvent) => {
@@ -325,6 +373,9 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
     window.addEventListener("keydown", onRemoteKey);
     return () => window.removeEventListener("keydown", onRemoteKey);
   }, [me?.isBigScreen]);
+  const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
+  const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
+  const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
   const copy = async () => {
     await navigator.clipboard.writeText(`${location.origin}/join/${code}`);
     setCopied(true); window.setTimeout(() => setCopied(false), 1800);
@@ -335,6 +386,27 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
     try {
       const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me/display-mode`, { method: "POST", body: JSON.stringify({ isBigScreen: !me.isBigScreen }) });
       setRoom(result.room); setMe(result.member);
+    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
+  const saveActivity = async () => {
+    if (!selectedActivity || !selectedActivityPreset) { setError("Выбери доступный режим и формат."); return; }
+    setBusy(true); setError("");
+    try {
+      const settings = draftGameId === "alias" && room?.gameId === "alias"
+        ? draftSettings
+        : selectedActivityPreset.defaultSettings ?? {};
+      const updated = await api<Room>(`/api/v1/rooms/${code}/activity`, {
+        method: "PUT",
+        body: JSON.stringify({
+          gameId: draftGameId,
+          presetId: selectedActivityPreset.presetId,
+          contentPackIds: draftContentPackIds,
+          hostParticipatesAsPlayer: draftHostParticipates,
+          allowSpectators: draftAllowSpectators,
+          settings
+        })
+      });
+      setRoom(updated);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const saveLobbySettings = async () => {
@@ -387,14 +459,25 @@ function RoomPage({ code, onBack }: { code: string; onBack: () => void }) {
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
     <div className="room-head"><div><div className="eyebrow"><span className="eyebrow-dot"/> {room.status === "InGame" ? "ИГРА ИДЁТ" : "КОМНАТА ОЖИДАЕТ"}</div><h1>Комната <em>{code}</em></h1><p>{room.gameId.toUpperCase()} · {room.presetId} · {room.minimumPlayers}–{room.maximumPlayers} игроков</p></div><div className="room-head-actions"><button className="button secondary" disabled={room.status !== "Waiting" || busy} onClick={toggleDisplayMode}>{me.isBigScreen ? "Player view" : "Big Screen"}</button>{me.isBigScreen && <button className="button secondary" onClick={() => document.documentElement.requestFullscreen?.()}>На весь экран</button>}<button className="button secondary" onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? "Скопировано" : "Пригласить"}</button></div></div>
     <div className="room-grid"><section className="room-main">
-      {active ? <div className={me.isBigScreen ? "game-board big-screen-game-board" : "game-board"}><div className="game-board-top"><span className="eyebrow">ALIAS · РАУНД {active.round}</span><span className="live-pill"><i/> LIVE</span></div><h2>{active.phase === "completed" ? (active.scores["0"] === active.scores["1"] ? "Ничья!" : `Победила ${aliasTeamNames[active.scores["0"] > active.scores["1"] ? 0 : 1]}!`) : active.phase === "paused" ? "ПАУЗА" : myTurn ? "ТВОЙ ВЫХОД!" : `Ход команды «${aliasTeamNames[active.currentTeam] ?? "?"}»`}</h2><p>{active.phase === "completed" ? `Матч завершён. Итоговый счёт: ${active.scores["0"] ?? 0} : ${active.scores["1"] ?? 0}. Сыграем ещё раз в новой комнате!` : active.phase === "paused" ? "Игра на паузе. Время остановлено, прогресс сохранён." : myTurn ? "Объясняй слово своей команде. Не называй его!" : `Сейчас ходит ${active.members.find(x => x.memberId === active.currentTurnMemberId)?.displayName ?? "игрок"}`}</p>{active.phase !== "completed" && myTurn && !me.isBigScreen && <div className="alias-current-word"><strong>{active.currentWord ?? "Подготавливаем слово…"}</strong>{!!active.forbiddenWords?.length && <small>НЕ ГОВОРИТЬ: {active.forbiddenWords.join(" · ")}</small>}</div>}<div className="score-row"><div><span>{aliasTeamNames[0]?.toUpperCase()}</span><strong>{active.scores["0"] ?? 0}</strong></div><div className="score-divider">:</div><div><span>{aliasTeamNames[1]?.toUpperCase()}</span><strong>{active.scores["1"] ?? 0}</strong></div></div><div className="team-rosters">{[0,1].map(team => <section key={team}><strong>{aliasTeamNames[team]}</strong>{active.members.filter(member => member.team === team).map(member => <span className={member.memberId === active.currentTurnMemberId ? "team-player active" : "team-player"} key={member.memberId}>{member.displayName}{member.memberId === active.currentTurnMemberId ? " · ход" : ""}</span>)}</section>)}</div>{active.phase === "playing" && (myTurn || isHost && me.isBigScreen) && <div className="game-actions"><button className="button correct" disabled={busy} onClick={() => send(myTurn ? "alias.correct" : "alias.host.correct")}><Check size={18}/> Угадали</button><button className="button skip" disabled={busy} onClick={() => send(myTurn ? "alias.skip" : "alias.host.skip")}><ArrowRight size={18}/> Пропустить</button><button className="button penalty" disabled={busy} onClick={() => send(myTurn ? "alias.penalty" : "alias.host.penalty")}><X size={18}/> Запретное слово (−1)</button></div>}{isHost && active.phase !== "completed" && <div className="alias-host-actions"><button className="button secondary" disabled={busy} onClick={() => send(active.phase === "paused" ? "alias.host.resume" : "alias.host.pause")}>{active.phase === "paused" ? "Продолжить игру" : "Пауза"}</button></div>}{me.isBigScreen && active.phase !== "completed" && <div className="big-screen-timer">{active.phase === "paused" ? active.pausedRemainingSeconds ?? "--" : secondsRemaining ?? "--"}<small>{active.phase === "paused" ? "ОСТАЛОСЬ · ПАУЗА" : "СЕКУНД"}</small></div>}<div className="turn-note">{active.phase === "paused" ? "Ход и таймер заморожены. Организатор может продолжить игру." : myTurn ? "Ты можешь отметить правильный ответ, пропуск или нарушение правила." : "Кнопки результата доступны активному игроку и организатору на общем экране."}</div></div> :
-      <div className="waiting-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">КОМНАТА СОЗДАНА</div><h2>Ждём остальных</h2><p>Отправь друзьям код комнаты. Как только все соберутся, можно начинать.</p><div className="room-code-big">{code}</div><div className="room-invite-qr"><QRCodeSVG value={window.location.origin + "/join/" + code} size={184} level="M" bgColor="#ffffff" fgColor="#11110f" includeMargin/><span>СКАНИРУЙ КАМЕРОЙ ТЕЛЕФОНА</span></div><button className="button secondary wide" onClick={copy}><Link2 size={16}/> Скопировать ссылку-приглашение</button>{isHost && <button className="button primary wide" disabled={busy || (playerCount) < room.minimumPlayers || !manualTeamsReady} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{room.settings?.teamMode === "manual" && !manualTeamsReady ? " · распредели игроков по обеим командам" : ""}</span></div>}
+      {active && room.gameId === "alias" ? <div className={me.isBigScreen ? "game-board big-screen-game-board" : "game-board"}><div className="game-board-top"><span className="eyebrow">ALIAS · РАУНД {active.round}</span><span className="live-pill"><i/> LIVE</span></div><h2>{active.phase === "completed" ? (active.scores["0"] === active.scores["1"] ? "Ничья!" : `Победила ${aliasTeamNames[active.scores["0"] > active.scores["1"] ? 0 : 1]}!`) : active.phase === "paused" ? "ПАУЗА" : myTurn ? "ТВОЙ ВЫХОД!" : `Ход команды «${aliasTeamNames[active.currentTeam] ?? "?"}»`}</h2><p>{active.phase === "completed" ? `Матч завершён. Итоговый счёт: ${active.scores["0"] ?? 0} : ${active.scores["1"] ?? 0}. Сыграем ещё раз в новой комнате!` : active.phase === "paused" ? "Игра на паузе. Время остановлено, прогресс сохранён." : myTurn ? "Объясняй слово своей команде. Не называй его!" : `Сейчас ходит ${active.members.find(x => x.memberId === active.currentTurnMemberId)?.displayName ?? "игрок"}`}</p>{active.phase !== "completed" && myTurn && !me.isBigScreen && <div className="alias-current-word"><strong>{active.currentWord ?? "Подготавливаем слово…"}</strong>{!!active.forbiddenWords?.length && <small>НЕ ГОВОРИТЬ: {active.forbiddenWords.join(" · ")}</small>}</div>}<div className="score-row"><div><span>{aliasTeamNames[0]?.toUpperCase()}</span><strong>{active.scores["0"] ?? 0}</strong></div><div className="score-divider">:</div><div><span>{aliasTeamNames[1]?.toUpperCase()}</span><strong>{active.scores["1"] ?? 0}</strong></div></div><div className="team-rosters">{[0,1].map(team => <section key={team}><strong>{aliasTeamNames[team]}</strong>{active.members.filter(member => member.team === team).map(member => <span className={member.memberId === active.currentTurnMemberId ? "team-player active" : "team-player"} key={member.memberId}>{member.displayName}{member.memberId === active.currentTurnMemberId ? " · ход" : ""}</span>)}</section>)}</div>{active.phase === "playing" && (myTurn || isHost && me.isBigScreen) && <div className="game-actions"><button className="button correct" disabled={busy} onClick={() => send(myTurn ? "alias.correct" : "alias.host.correct")}><Check size={18}/> Угадали</button><button className="button skip" disabled={busy} onClick={() => send(myTurn ? "alias.skip" : "alias.host.skip")}><ArrowRight size={18}/> Пропустить</button><button className="button penalty" disabled={busy} onClick={() => send(myTurn ? "alias.penalty" : "alias.host.penalty")}><X size={18}/> Запретное слово (−1)</button></div>}{isHost && active.phase !== "completed" && <div className="alias-host-actions"><button className="button secondary" disabled={busy} onClick={() => send(active.phase === "paused" ? "alias.host.resume" : "alias.host.pause")}>{active.phase === "paused" ? "Продолжить игру" : "Пауза"}</button></div>}{me.isBigScreen && active.phase !== "completed" && <div className="big-screen-timer">{active.phase === "paused" ? active.pausedRemainingSeconds ?? "--" : secondsRemaining ?? "--"}<small>{active.phase === "paused" ? "ОСТАЛОСЬ · ПАУЗА" : "СЕКУНД"}</small></div>}<div className="turn-note">{active.phase === "paused" ? "Ход и таймер заморожены. Организатор может продолжить игру." : myTurn ? "Ты можешь отметить правильный ответ, пропуск или нарушение правила." : "Кнопки результата доступны активному игроку и организатору на общем экране."}</div></div> : active ? <div className="waiting-card"><div className="waiting-icon"><Gamepad2 size={25}/></div><div className="eyebrow">АКТИВНОСТЬ ЗАПУЩЕНА</div><h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2><p>Для этой активности ещё не подключён экранный интерфейс в клиенте. Игровая сессия и комната остаются доступны.</p></div> : <div className="waiting-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">КОМНАТА СОЗДАНА</div><h2>Ждём остальных</h2><p>Отправь друзьям код комнаты. Как только все соберутся, можно начинать.</p><div className="room-code-big">{code}</div><div className="room-invite-qr"><QRCodeSVG value={window.location.origin + "/join/" + code} size={184} level="M" bgColor="#ffffff" fgColor="#11110f" includeMargin/><span>СКАНИРУЙ КАМЕРОЙ ТЕЛЕФОНА</span></div><button className="button secondary wide" onClick={copy}><Link2 size={16}/> Скопировать ссылку-приглашение</button>{isHost && <button className="button primary wide" disabled={busy || (playerCount) < room.minimumPlayers || !manualTeamsReady} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{room.settings?.teamMode === "manual" && !manualTeamsReady ? " · распредели игроков по обеим командам" : ""}</span></div>}
       {error && <div className="inline-error"><X size={15}/>{error}</div>}
     </section><aside className="players-card"><div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ</div><h3>Свои люди <span>{room.members.length}</span></h3></div><button className="icon-button" onClick={() => void refresh()}><RefreshCw size={16}/></button></div>
-      {isHost && room.status === "Waiting" && <section className="lobby-settings"><div className="eyebrow">УПРАВЛЕНИЕ ЛОББИ</div><h3>Настройки матча</h3><div className="lobby-settings-grid"><label className="field"><span>ВРЕМЯ ХОДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e => setDraftSettings(s => ({ ...s, roundDurationSeconds: Number(e.target.value) }))}/></label><label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e => setDraftSettings(s => ({ ...s, targetScore: Number(e.target.value) }))}/></label><label className="field"><span>РЕЖИМ КОМАНД</span><select value={draftSettings.teamMode} onChange={e => setDraftSettings(s => ({ ...s, teamMode: e.target.value }))}><option value="balanced">Автоматически</option><option value="manual">Вручную</option></select></label></div><div className="team-name-fields"><label className="field"><span>КОМАНДА 1</span><input maxLength={24} value={draftSettings.teamOneName} onChange={e => setDraftSettings(s => ({ ...s, teamOneName: e.target.value }))}/></label><label className="field"><span>КОМАНДА 2</span><input maxLength={24} value={draftSettings.teamTwoName} onChange={e => setDraftSettings(s => ({ ...s, teamTwoName: e.target.value }))}/></label></div><label className="display-mode-choice"><input type="checkbox" checked={draftHostParticipates} onChange={e => setDraftHostParticipates(e.target.checked)}/><span><strong>Ведущий играет</strong><small>Включить ведущего в одну из команд.</small></span></label>{room.presetId === "party" && <label className="display-mode-choice"><input type="checkbox" checked={draftAllowSpectators} onChange={e => setDraftAllowSpectators(e.target.checked)}/><span><strong>Разрешить зрителей</strong><small>Можно будет переводить участников в зрители.</small></span></label>}<button className="button secondary wide" disabled={busy} onClick={saveLobbySettings}>{busy ? <LoaderCircle className="spin" size={15}/> : <Check size={15}/>} Сохранить настройки</button><small className="lobby-help">Настройки можно менять до запуска матча. Игроков: {playerCount} / {room.maximumPlayers}.</small></section>}
+      {isHost && room.status === "Waiting" && <section className="lobby-settings"><div className="eyebrow">УПРАВЛЕНИЕ ЛОББИ</div><h3>Настройки комнаты</h3>
+        <div className="activity-editor">
+          <label className="field"><span>АКТИВНОСТЬ</span><select value={draftGameId} disabled={busy} onChange={e => { const next = games.find(game => game.definition.gameId === e.target.value); setDraftGameId(e.target.value); setDraftPresetId(next?.presets[0]?.presetId ?? ""); setDraftContentPackIds([]); if (next?.presets[0]) { setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer); setDraftAllowSpectators(next.presets[0].allowSpectators); } }}>{
+            games.map(game => <option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)
+          }</select></label>
+          <label className="field"><span>ФОРМАТ</span><select value={selectedActivityPreset?.presetId ?? ""} disabled={busy || !selectedActivity} onChange={e => { const next = selectedActivity?.presets.find(preset => preset.presetId === e.target.value); setDraftPresetId(e.target.value); if (next) { setDraftHostParticipates(next.hostParticipatesAsPlayer); setDraftAllowSpectators(next.allowSpectators); } }}>{
+            selectedActivity?.presets.map(preset => <option key={preset.presetId} value={preset.presetId}>{preset.displayName} · {preset.minimumPlayers}–{preset.maximumPlayers}</option>)
+          }</select></label>
+          {compatiblePacks.length > 0 && <div className="activity-pack-options"><span>ПАКИ КОНТЕНТА</span>{compatiblePacks.map(pack => <label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e => setDraftContentPackIds(current => e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>{pack.title}</label>)}</div>}
+          {selectedActivity?.definition.supportedContentTypeIds?.length && !compatiblePacks.length && <small className="lobby-help">Нет доступных паков этого типа в аккаунте владельца.</small>}
+          <button className="button secondary wide" disabled={busy || !selectedActivityPreset} onClick={() => void saveActivity()}>{busy ? <LoaderCircle className="spin" size={15}/> : <Check size={15}/>} Применить активность</button>
+        </div>
+        {room.gameId === "alias" && <><h3>Правила Alias</h3><div className="lobby-settings-grid"><label className="field"><span>ВРЕМЯ ХОДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e => setDraftSettings(s => ({ ...s, roundDurationSeconds: Number(e.target.value) }))}/></label><label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e => setDraftSettings(s => ({ ...s, targetScore: Number(e.target.value) }))}/></label><label className="field"><span>РЕЖИМ КОМАНД</span><select value={draftSettings.teamMode} onChange={e => setDraftSettings(s => ({ ...s, teamMode: e.target.value }))}><option value="balanced">Автоматически</option><option value="manual">Вручную</option></select></label></div><div className="team-name-fields"><label className="field"><span>КОМАНДА 1</span><input maxLength={24} value={draftSettings.teamOneName} onChange={e => setDraftSettings(s => ({ ...s, teamOneName: e.target.value }))}/></label><label className="field"><span>КОМАНДА 2</span><input maxLength={24} value={draftSettings.teamTwoName} onChange={e => setDraftSettings(s => ({ ...s, teamTwoName: e.target.value }))}/></label></div><label className="display-mode-choice"><input type="checkbox" checked={draftHostParticipates} onChange={e => setDraftHostParticipates(e.target.checked)}/><span><strong>Ведущий играет</strong><small>Включить ведущего в одну из команд.</small></span></label>{room.presetId === "party" && <label className="display-mode-choice"><input type="checkbox" checked={draftAllowSpectators} onChange={e => setDraftAllowSpectators(e.target.checked)}/><span><strong>Разрешить зрителей</strong><small>Можно будет переводить участников в зрители.</small></span></label>}<button className="button secondary wide" disabled={busy} onClick={saveLobbySettings}>{busy ? <LoaderCircle className="spin" size={15}/> : <Check size={15}/>} Сохранить настройки</button><small className="lobby-help">Настройки можно менять до запуска матча. Игроков: {playerCount} / {room.maximumPlayers}.</small></>}</section>}
       <div className="players-list">{room.members.map((member, index) => <div className="player player-managed" key={member.memberId}><div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div><div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : member.role === "Spectator" ? "Зритель" : "Игрок"}{member.teamId != null ? ` · ${member.teamId === "0" ? (room.settings.teamOneName ?? "Команда 1") : (room.settings.teamTwoName ?? "Команда 2")}` : ""}</span></div>{member.role === "Host" && <Crown size={16} className="crown"/>}<span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>
         {isHost && room.status === "Waiting" && member.role !== "Host" && <div className="member-admin"><select aria-label={`Роль игрока ${member.displayName}`} value={member.role} disabled={busy} onChange={e => void changeMemberRole(member.memberId, e.target.value)}><option value="Player">Игрок</option>{room.allowSpectators && <option value="Spectator">Зритель</option>}</select><button className="member-kick" title="Удалить из комнаты" disabled={busy} onClick={() => void kickMember(member.memberId)}><X size={14}/></button></div>}
-        {isHost && room.status === "Waiting" && draftSettings.teamMode === "manual" && !member.isBigScreen && (member.role === "Player" || member.role === "Host" && room.hostParticipatesAsPlayer) && <select className="member-team-select" aria-label={`Команда игрока ${member.displayName}`} value={member.teamId ?? ""} disabled={busy} onChange={e => void assignTeam(member.memberId, e.target.value)}><option value="">Не назначена</option><option value="0">{draftSettings.teamOneName}</option><option value="1">{draftSettings.teamTwoName}</option></select>}
+        {isHost && room.status === "Waiting" && room.gameId === "alias" && draftSettings.teamMode === "manual" && !member.isBigScreen && (member.role === "Player" || member.role === "Host" && room.hostParticipatesAsPlayer) && <select className="member-team-select" aria-label={`Команда игрока ${member.displayName}`} value={member.teamId ?? ""} disabled={busy} onChange={e => void assignTeam(member.memberId, e.target.value)}><option value="">Не назначена</option><option value="0">{draftSettings.teamOneName}</option><option value="1">{draftSettings.teamTwoName}</option></select>}
       </div>)}</div><div className="room-info"><div><span>Игра</span><strong>{room.gameId.toUpperCase()}</strong></div><div><span>Формат</span><strong>{room.presetId}</strong></div><div><span>Твоя роль</span><strong>{me.isBigScreen ? "Big Screen" : me.role === "Host" ? "Организатор" : me.role === "Player" ? "Игрок" : "Зритель"}</strong></div></div><div className="identity-note"><LockKeyhole size={15}/><span>Ты вернёшься в эту комнату, пока сохраняется cookie на этом устройстве.</span></div></aside></div>
   </main>;
 }
