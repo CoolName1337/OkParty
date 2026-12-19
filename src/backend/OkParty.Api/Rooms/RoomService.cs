@@ -106,12 +106,16 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         {
             if (ownerUserId is null)
                 throw new ArgumentException("Sign in to use your private content packs.");
-            var snapshots = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct);
-            var supportedTypes = game.Definition.SupportedContentTypeIds ?? Array.Empty<string>();
-            if (snapshots.Any(x => !supportedTypes.Contains(x.ContentTypeId, StringComparer.OrdinalIgnoreCase)))
-                throw new ArgumentException("game.content_type_not_supported");
-            contentPacks = snapshots.Select(x => new RoomContentPackSnapshot(
-                x.ContentId, x.Version, x.Title, x.ContentTypeId, x.SchemaVersion, x.Payload.Clone())).ToArray();
+            try
+            {
+                var snapshots = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct);
+                var supportedTypes = game.Definition.SupportedContentTypeIds ?? Array.Empty<string>();
+                if (snapshots.Any(x => !supportedTypes.Contains(x.ContentTypeId, StringComparer.OrdinalIgnoreCase)))
+                    throw new ArgumentException("game.content_type_not_supported");
+                contentPacks = snapshots.Select(x => new RoomContentPackSnapshot(
+                    x.ContentId, x.Version, x.Title, x.ContentTypeId, x.SchemaVersion, x.Payload.Clone())).ToArray();
+            }
+            catch (ContentValidationException ex) { throw new ArgumentException(ex.ErrorCode); }
         }
 
         room.UpdateGameSetup(requesterMemberId, new RoomGameSetup(
