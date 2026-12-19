@@ -37,7 +37,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
 
         var roomId = Guid.NewGuid().ToString("N");
         var hostId = Guid.NewGuid().ToString("N");
-        IReadOnlyList<OkParty.Contracts.Games.ContentPackSnapshot> contentPacks = Array.Empty<OkParty.Contracts.Games.ContentPackSnapshot>();
+        IReadOnlyList<RoomContentPackSnapshot> contentPacks = Array.Empty<RoomContentPackSnapshot>();
         if (request.ContentPackIds is { Length: > 0 })
         {
             if (!string.Equals(game.Definition.GameId, "alias", StringComparison.OrdinalIgnoreCase))
