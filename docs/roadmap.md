@@ -29,7 +29,7 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 - Introduce a trusted guest identity/session mechanism suitable for frictionless party-game joining.
 - Stop treating a client-supplied MemberId as proof of identity.
 - Bind room membership and host privileges to the trusted identity.
-- Add secure reconnect/resume with a rotatable credential and clear expiry/revocation behavior.
+- Recover the guest only on the same device through an HttpOnly, Secure cookie; use a random opaque token, store only its hash, and enforce expiry/revocation. Cross-device guest transfer is intentionally out of scope.
 - Authorize every room mutation and game command server-side.
 - Authorize SignalR group membership; never allow a client to join a member/private group by arbitrary ID.
 - Add rate limits and abuse controls for room creation, joining, and commands.
@@ -59,10 +59,12 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 
 ### Stage 5 — Frontend and end-to-end journey
 
+- [x] Add a separate React + TypeScript + Vite frontend with room creation, invite joining, lobby, member list, and an initial Alias interaction screen.
+- [x] Add a same-origin Vite proxy for API and SignalR paths and a frontend production build in CI.
 - Build room creation and game/preset configuration from catalog metadata.
 - Show short code and a real QR code that resolves to the join route.
 - Build join, lobby, member list, host controls, and connection status.
-- Build the game UI from projected state and realtime events.
+- Build the complete game UI from safe per-viewer projections and realtime events; the current prototype uses polling and Alias still exposes its initial state model.
 - Handle reconnect, version gaps, errors, results, and rematch.
 - Add browser-level tests for create → join → configure → launch → play → results.
 
