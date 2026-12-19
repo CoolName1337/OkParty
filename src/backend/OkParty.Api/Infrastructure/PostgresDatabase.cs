@@ -35,6 +35,20 @@ public static class PostgresDatabase
             );
             CREATE INDEX ix_outbox_events_pending ON outbox_events (id) WHERE dispatched_at IS NULL;
             """;
+        const guestIdentitySql = """
+            CREATE TABLE guest_identities (
+                id text PRIMARY KEY,
+                created_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE TABLE guest_sessions (
+                token_hash char(64) PRIMARY KEY,
+                identity_id text NOT NULL REFERENCES guest_identities(id) ON DELETE CASCADE,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                expires_at timestamptz NOT NULL,
+                revoked_at timestamptz NULL
+            );
+            CREATE INDEX ix_guest_sessions_identity ON guest_sessions (identity_id);
+            """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using (var createHistory = new NpgsqlCommand("CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())", connection, transaction))
@@ -49,6 +63,15 @@ public static class PostgresDatabase
             await migration.ExecuteNonQueryAsync(cancellationToken);
             await using var record = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (1)", connection, transaction);
             await record.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await using var checkGuest = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 2)", connection, transaction);
+        var guestApplied = (bool)(await checkGuest.ExecuteScalarAsync(cancellationToken))!;
+        if (!guestApplied)
+        {
+            await using var guestMigration = new NpgsqlCommand(guestIdentitySql, connection, transaction);
+            await guestMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordGuest = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (2)", connection, transaction);
+            await recordGuest.ExecuteNonQueryAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
     }
