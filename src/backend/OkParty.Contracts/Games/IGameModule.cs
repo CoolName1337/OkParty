@@ -16,7 +16,7 @@ public interface IGameModule
 public sealed record AliasCardSnapshot(string Text, IReadOnlyList<string> ForbiddenWords);
 public sealed record ContentPackSnapshot(Guid ContentId, int Version, string Title, IReadOnlyList<string> Words, IReadOnlyList<AliasCardSnapshot>? Cards = null);
 public sealed record GameStartContext(string RoomId, IReadOnlyList<GameParticipant> Participants, DateTimeOffset StartedAt, IReadOnlyList<ContentPackSnapshot>? ContentPacks = null);
-public sealed record GameParticipant(string MemberId, string DisplayName);
+public sealed record GameParticipant(string MemberId, string DisplayName, string? TeamId = null);
 public sealed record GameCommandContext(string RoomId, string SessionId, string MemberId, string CommandId, long ExpectedVersion, DateTimeOffset ReceivedAt, string Role = "Player");
 public sealed record GameScheduledAction(string ActionId, DateTimeOffset DueAt, string CommandType, JsonElement Payload);
 public sealed record GameViewer(string MemberId, string Role);
