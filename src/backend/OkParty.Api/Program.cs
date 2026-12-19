@@ -15,6 +15,7 @@ using OkParty.Games.Alias;
 using Prometheus;
 using StackExchange.Redis;
 
+DotEnvLoader.Load();
 var builder = WebApplication.CreateBuilder(args);
 var redisConnection = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379,abortConnect=false";
 var postgresConnection = builder.Configuration.GetConnectionString("Postgres")
