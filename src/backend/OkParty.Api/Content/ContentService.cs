@@ -50,9 +50,15 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
             var document = await GetOwnedAsync(ownerUserId, id, ct);
             if (document is null || document.Item.ContentTypeId != "alias.words" || !string.Equals(document.Item.Status, "draft", StringComparison.OrdinalIgnoreCase))
                 throw new ContentValidationException("content.pack_not_available");
-            var words = document.Payload.GetProperty("words").EnumerateArray()
-                .Select(x => x.GetProperty("text").GetString()!.Trim()).ToArray();
-            snapshots.Add(new ContentPackSnapshot(id, document.Item.CurrentVersion, document.Item.Title, words));
+            var cards = document.Payload.GetProperty("words").EnumerateArray()
+                .Select(x => new AliasCardSnapshot(
+                    x.GetProperty("text").GetString()!.Trim(),
+                    x.TryGetProperty("forbiddenWords", out var forbidden) && forbidden.ValueKind == JsonValueKind.Array
+                        ? forbidden.EnumerateArray().Select(value => value.GetString()!.Trim()).ToArray()
+                        : Array.Empty<string>()))
+                .ToArray();
+            var words = cards.Select(x => x.Text).ToArray();
+            snapshots.Add(new ContentPackSnapshot(id, document.Item.CurrentVersion, document.Item.Title, words, cards));
             if (snapshots.Sum(x => x.Words.Count) > 10000)
                 throw new ContentValidationException("content.pack_selection_too_large");
         }
