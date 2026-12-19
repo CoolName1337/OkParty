@@ -26,7 +26,8 @@ const prettyError = (error: unknown) => error instanceof Error ? error.message :
 export default function App() {
   const [route, setRoute] = useState(window.location.pathname);
   const [games, setGames] = useState<Game[]>([]);
-  const [guestReady, setGuestReady] = useState(false);\n  const [account, setAccount] = useState<Account | null>(null);
+  const [guestReady, setGuestReady] = useState(false);
+  const [account, setAccount] = useState<Account | null>(null);
   const [bootError, setBootError] = useState("");
   const bootstrapStarted = useRef(false);
   useEffect(() => {
