@@ -42,7 +42,7 @@ export default function App() {
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
     <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><span className="secure-label"><LockKeyhole size={13}/> Гостевой режим</span><span className="avatar">G</span></div></header>
-    {roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : <HomePage games={games} onOpen={navigate}/>}
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : <HomePage games={games} onOpen={navigate}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
