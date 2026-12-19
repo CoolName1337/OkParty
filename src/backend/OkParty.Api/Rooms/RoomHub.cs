@@ -19,6 +19,8 @@ public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identiti
             throw new HubException("room.membership_required");
 
         // The server derives the group key from the room record; clients cannot choose arbitrary groups.
+        var member = room.Members.Single(x => x.IdentityId == identity.Id);
         await Groups.AddToGroupAsync(Context.ConnectionId, $"room:{room.Id}", Context.ConnectionAborted);
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"member:{member.MemberId}", Context.ConnectionAborted);
     }
 }
