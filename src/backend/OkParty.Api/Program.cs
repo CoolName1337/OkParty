@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.SignalR;
 using Npgsql;
 using OkParty.Api.Content;
 using OkParty.Api.Games;
@@ -167,6 +168,34 @@ builder.Services.AddHostedService<GameTimerWorker>();
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Publish lightweight lobby invalidations after successful room mutations.
+// Clients then fetch the viewer-specific projection over the authenticated REST API.
+app.Use(async (context, next) =>
+{
+    await next();
+
+    if (context.Response.StatusCode is < 200 or >= 300
+        || context.Request.Method is "GET" or "HEAD" or "OPTIONS")
+        return;
+
+    var segments = context.Request.Path.Value?
+        .Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+    if (segments.Length < 4
+        || !string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(segments[1], "v1", StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(segments[2], "rooms", StringComparison.OrdinalIgnoreCase))
+        return;
+
+    var roomCode = segments[3];
+    var repository = context.RequestServices.GetRequiredService<IRoomRepository>();
+    var room = await repository.GetByCodeAsync(roomCode, context.RequestAborted);
+    if (room is null) return;
+
+    var hub = context.RequestServices.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<RoomHub>>();
+    await hub.Clients.Group($"room:{room.Id}").SendAsync(
+        "RoomChanged", new { roomCode = room.Code }, context.RequestAborted);
+});
 app.UseHttpMetrics(options => options.ReduceStatusCodeCardinality());
 await PostgresDatabase.InitializeAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
@@ -332,7 +361,7 @@ rooms.MapGet("/{code}/me", async (string code, IRoomRepository repository, Guest
     if (room is null) return Results.NotFound();
     var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
     if (member is null) return Results.NotFound();
-    var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected);
+    var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen, member.TeamId);
     return Results.Ok(new { member = response, room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
 });
 rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
@@ -346,9 +375,124 @@ rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IR
     try
     {
         var member = room.AddMember(Guid.NewGuid().ToString("N"), request.DisplayName,
-            request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, DateTimeOffset.UtcNow, identity.Id);
+            request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, DateTimeOffset.UtcNow, identity.Id, request.IsBigScreen);
         await repository.SaveAsync(room, ct);
-        return Results.Ok(new { member = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected), room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
+        return Results.Ok(new { member = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen, member.TeamId), room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var member = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (member is null) return Results.Forbid();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    try
+    {
+        room.SetBigScreen(member.MemberId, request.IsBigScreen);
+        await repository.SaveAsync(room, ct);
+        var updatedMember = room.Members.Single(x => x.MemberId == member.MemberId);
+        return Results.Ok(new
+        {
+            member = new RoomMemberResponse(updatedMember.MemberId, updatedMember.DisplayName,
+                updatedMember.Role.ToString(), updatedMember.IsConnected, updatedMember.IsBigScreen, updatedMember.TeamId),
+            room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}")
+        });
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memberId, SetMemberTeamRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var host = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (host?.Role != RoomRole.Host) return Results.Forbid();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    if (!string.Equals(room.GameSetup.GameId, "alias", StringComparison.OrdinalIgnoreCase))
+        return Results.BadRequest(new { error = "room.teams_not_supported" });
+    try
+    {
+        room.SetTeam(host.MemberId, memberId, request.TeamId);
+        await repository.SaveAsync(room, ct);
+        return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+rooms.MapPost("/{code}/members/{memberId}/role", async (string code, string memberId, SetMemberRoleRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var host = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (host?.Role != RoomRole.Host) return Results.Forbid();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    try
+    {
+        room.SetMemberRole(host.MemberId, memberId, request.AsSpectator ? RoomRole.Spectator : RoomRole.Player);
+        await repository.SaveAsync(room, ct);
+        return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+rooms.MapDelete("/{code}/members/{memberId}", async (string code, string memberId, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var host = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (host?.Role != RoomRole.Host) return Results.Forbid();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    try
+    {
+        room.RemoveMember(host.MemberId, memberId);
+        await repository.SaveAsync(room, ct);
+        return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, GameCatalog games, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var host = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (host?.Role != RoomRole.Host) return Results.Forbid();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    var hostParticipates = request.HostParticipatesAsPlayer ?? room.GameSetup.HostParticipatesAsPlayer;
+    var allowSpectators = request.AllowSpectators ?? room.GameSetup.AllowSpectators;
+    var playerCount = room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+        + (hostParticipates && !room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen ? 1 : 0);
+    var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
+        playerCount, hostParticipates, allowSpectators, request.Settings);
+    if (!validation.IsValid) return Results.BadRequest(new { error = validation.ErrorCode });
+    try
+    {
+        room.UpdateGameSetup(host.MemberId, room.GameSetup with
+        {
+            HostParticipatesAsPlayer = hostParticipates,
+            AllowSpectators = allowSpectators,
+            Settings = validation.NormalizedSettings
+        });
+        await repository.SaveAsync(room, ct);
+        return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });

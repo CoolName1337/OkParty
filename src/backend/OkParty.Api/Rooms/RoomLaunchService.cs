@@ -20,20 +20,23 @@ public sealed class RoomLaunchService(
 
         var module = games.GetModule(room.GameSetup.GameId);
         if (module is null) return LaunchRoomResult.Conflict("game.module_not_registered");
-        var participants = room.Members.Where(x => x.Role == RoomRole.Player)
-            .Select(x => new GameParticipant(x.MemberId, x.DisplayName)).ToList();
-        if (room.GameSetup.HostParticipatesAsPlayer)
+        var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
+        var hostParticipatesAsPlayer = room.GameSetup.HostParticipatesAsPlayer && !hostIsBigScreen;
+        var participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+            .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
+        if (hostParticipatesAsPlayer)
         {
             var host = room.Members.Single(x => x.MemberId == room.HostMemberId);
-            participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName));
+            participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName, host.TeamId));
         }
 
         var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
-            participants.Count, room.GameSetup.HostParticipatesAsPlayer, room.GameSetup.AllowSpectators, room.GameSetup.Settings);
+            participants.Count, hostParticipatesAsPlayer, room.GameSetup.AllowSpectators, room.GameSetup.Settings);
         if (!validation.IsValid) return LaunchRoomResult.Conflict(validation.ErrorCode ?? "game.setup_invalid");
 
         var startedAt = DateTimeOffset.UtcNow;
-        var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt, room.GameSetup.ContentPacks?.Select(x => new OkParty.Contracts.Games.ContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words)).ToArray()), validation.NormalizedSettings);
+        var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt, room.GameSetup.ContentPacks?.Select(x => new OkParty.Contracts.Games.ContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words,
+            x.Cards?.Select(card => new OkParty.Contracts.Games.AliasCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray()), validation.NormalizedSettings);
         if (!gameResult.Accepted) return LaunchRoomResult.Conflict(gameResult.ErrorCode ?? "game.start_rejected");
         try { room.Start(requesterMemberId); }
         catch (InvalidOperationException ex) { return LaunchRoomResult.Conflict(ex.Message); }
@@ -54,7 +57,7 @@ public sealed class RoomLaunchService(
         var module = games.GetModule(session.GameId);
         if (module is null) return null;
         var member = room.Members.Single(x => x.MemberId == memberId);
-        var projected = module.ProjectState(session.State, new GameViewer(memberId, member.Role.ToString()));
+        var projected = module.ProjectState(session.State, new GameViewer(member.IsBigScreen ? "__big_screen__" : memberId, member.IsBigScreen ? "BigScreen" : member.Role.ToString()));
         return new GameSessionResponse(session.RoomId, session.GameId, session.ContractVersion, session.Version, session.StartedAt, projected);
     }
 }

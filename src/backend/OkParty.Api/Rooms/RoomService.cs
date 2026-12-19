@@ -45,7 +45,8 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
             if (ownerUserId is null)
                 throw new ArgumentException("Sign in to use your private content packs.");
             try { contentPacks = (await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct))
-                .Select(x => new RoomContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words)).ToArray(); }
+                .Select(x => new RoomContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words,
+                    x.Cards?.Select(card => new RoomContentCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray(); }
             catch (ContentValidationException ex) { throw new ArgumentException(ex.ErrorCode); }
         }
 
@@ -55,7 +56,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var room = new Room(roomId, CreateCode(), hostId, request.HostDisplayName.Trim(), setup, DateTimeOffset.UtcNow, identity.Id);
+            var room = new Room(roomId, CreateCode(), hostId, request.HostDisplayName.Trim(), setup, DateTimeOffset.UtcNow, identity.Id, request.HostIsBigScreen);
             try { await repository.AddAsync(room, ct); return room; }
             catch (InvalidOperationException) when (attempt < 4) { }
         }
@@ -68,7 +69,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         return new RoomResponse(room.Id, room.Code, joinUrl, joinUrl, room.GameSetup.GameId, room.GameSetup.PresetId,
             room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.HostParticipatesAsPlayer,
             room.GameSetup.AllowSpectators, room.GameSetup.Settings, room.Status.ToString(),
-            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected)).ToArray(),
+            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId)).ToArray(),
             room.CreatedAt);
     }
 
