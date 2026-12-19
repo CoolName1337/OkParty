@@ -18,7 +18,8 @@ Capabilities: teams, host participation, custom settings, and spectator support 
 
 - `roundDurationSeconds`: 30–180, default 60.
 - `targetScore`: 5–200, default 30.
-- `teamMode`: `balanced` only. Players are alternated between two teams; manual team assignment is a planned follow-up.
+- `teamMode`: `balanced` or `manual`. Balanced mode alternates players between teams; manual mode uses the team assignment saved in the room lobby.
+- `teamOneName` and `teamTwoName`: optional team labels, 2–24 characters each.
 
 ## Game loop
 
@@ -35,7 +36,7 @@ Alias is a team-based word explanation game. The active player explains the targ
 
 The Alias module owns game-specific state, command validation, score changes, game events, and safe state projection.
 
-The platform owns room membership and authorization, turn timers and authoritative time, command idempotency and expected-version checks, persistence, reconnects, and realtime fan-out.
+The platform owns room membership and authorization, lobby team assignments, host-controlled player/spectator promotion and removal, match settings, turn timers and authoritative time, command idempotency and expected-version checks, persistence, reconnects, and realtime fan-out.
 
 ## Commands
 
@@ -72,7 +73,7 @@ A device can join or switch to Big Screen mode before launch. Big Screen devices
 
 ## Remaining work
 
-- Manual team assignment and richer team configuration.
+- Richer team configuration (team sizes beyond two teams, team colours and avatars).
 - Realtime push instead of the current polling refresh.
 - Dedicated TV pairing and QR display.
 - More detailed match history, round statistics, and rematch flow.
