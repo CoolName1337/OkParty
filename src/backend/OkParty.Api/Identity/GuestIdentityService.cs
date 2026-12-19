@@ -59,7 +59,7 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource)
 
     public async Task<GuestIdentity?> ResolveAsync(HttpContext http, CancellationToken ct)
     {
-        var token = http.Request.Cookies[CookieName];
+        var token = ReadToken(http);
         if (string.IsNullOrWhiteSpace(token)) return null;
 
         var identity = await FindAsync(token, ct);
