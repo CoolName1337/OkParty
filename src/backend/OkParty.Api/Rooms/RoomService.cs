@@ -45,7 +45,8 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
             if (ownerUserId is null)
                 throw new ArgumentException("Sign in to use your private content packs.");
             try { contentPacks = (await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct))
-                .Select(x => new RoomContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words)).ToArray(); }
+                .Select(x => new RoomContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words,
+                    x.Cards?.Select(card => new RoomContentCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray(); }
             catch (ContentValidationException ex) { throw new ArgumentException(ex.ErrorCode); }
         }
 
