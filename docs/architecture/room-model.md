@@ -45,7 +45,7 @@ The current command request shape is:
 }
 ```
 
-This is an implementation-stage protocol, not a trusted identity boundary. Authentication is not implemented yet: member IDs remain request values and must not be treated as proof of identity. Before public release, requests must resolve the caller from a verified guest/user session and ignore any client-supplied identity for authorization.
+The server resolves the caller from the verified guest/user cookie and ignores client-supplied member IDs for authorization. Game command execution re-resolves the member from that identity before applying role and game-specific checks.
 
 The runtime acquires a room lease, checks room lifecycle and membership, returns a stored response for a repeated command ID, rejects stale expected versions, invokes the selected module, and commits the next session version, idempotency record, and outbox entries. Clients must deduplicate at-least-once event delivery by room/version/event identity and refresh projected state after a version gap.
 
@@ -57,8 +57,8 @@ PostgreSQL is the current durable source of truth for room snapshots and game se
 
 ## Current production boundaries
 
-Authentication, trusted guest identity, secure reconnect, and authorized SignalR group joining are not implemented. The current API accepts member IDs in request payloads/query strings; this is a known security blocker, not a production-ready authorization mechanism.
+The platform now has trusted guest identity, same-device reconnect, account linking, and identity-authorized SignalR room membership. Continue to harden Origin/CSRF protections, rate limits, and production deployment settings before public launch.
 
 The game-role descriptors are metadata only; a complete universal assignment/persistence/authorization workflow is still required. Alias currently has no private card/word content, but its state projection returns the complete state. Before adding hidden information, implement viewer-specific projections and tests that prove secrets are not exposed.
 
-The API currently registers PostgreSQL repositories and a PostgreSQL launch committer. Redis is an operational coordination layer, not the default room/session database.
+The API currently registers PostgreSQL repositories and a PostgreSQL launch committer. Redis is an operational coordination layer, not the default room/session database. Big Screen device mode is stored in the room snapshot and can be changed while the room is waiting; it is excluded from player counts and receives a secret-free projection.
