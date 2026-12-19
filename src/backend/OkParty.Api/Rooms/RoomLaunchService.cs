@@ -33,7 +33,7 @@ public sealed class RoomLaunchService(
         if (!validation.IsValid) return LaunchRoomResult.Conflict(validation.ErrorCode ?? "game.setup_invalid");
 
         var startedAt = DateTimeOffset.UtcNow;
-        var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt, room.GameSetup.ContentPacks), validation.NormalizedSettings);
+        var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt, room.GameSetup.ContentPacks?.Select(x => new OkParty.Contracts.Games.ContentPackSnapshot(x.ContentId, x.Version, x.Title, x.Words)).ToArray()), validation.NormalizedSettings);
         if (!gameResult.Accepted) return LaunchRoomResult.Conflict(gameResult.ErrorCode ?? "game.start_rejected");
         try { room.Start(requesterMemberId); }
         catch (InvalidOperationException ex) { return LaunchRoomResult.Conflict(ex.Message); }
