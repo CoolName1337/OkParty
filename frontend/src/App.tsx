@@ -145,7 +145,7 @@ function HomePage({ games, account, onOpen, tvMode }: { games: Game[]; account: 
   });
   const aliasGame = games.find(item => item.definition.gameId === "alias");
 
-  return <main className={tvMode ? "home-layout tv-home-layout" : "home-layout"}>
+  return <main className={tvMode ? "home-layout tv-home-layout tv-home" : "home-layout"}>
     <aside className="catalog-sidebar">
       <div className="catalog-sidebar-heading">КАТАЛОГ</div>
       <button className="catalog-link active" onClick={() => document.getElementById("popular-modes")?.scrollIntoView({ behavior: "smooth" })}><Gamepad2 size={17}/> Все режимы</button>
