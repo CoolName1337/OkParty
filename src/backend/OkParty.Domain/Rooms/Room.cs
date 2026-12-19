@@ -7,7 +7,7 @@ public sealed record RoomContentCardSnapshot(string Text, IReadOnlyList<string> 
 // Payload is opaque to the platform. Words/Cards remain optional for snapshots written by older Alias builds.
 public sealed record RoomContentPackSnapshot(
     Guid ContentId, int Version, string Title,
-    string? ContentTypeId = null, int SchemaVersion = 1, JsonElement Payload = default,
+    string? ContentTypeId = null, int SchemaVersion = 1, JsonElement? Payload = null,
     IReadOnlyList<string>? Words = null, IReadOnlyList<RoomContentCardSnapshot>? Cards = null);
 public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
 public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
