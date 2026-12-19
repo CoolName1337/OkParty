@@ -155,7 +155,8 @@ public sealed class AliasGameModuleTests
         Assert.True(result.Accepted);
         var cards = result.InitialState.GetProperty("cards").EnumerateArray().Select(x => x.GetString()).ToArray();
         Assert.Equal(3, cards.Length);
-        Assert.Equal(new[] { "one", "two", "three" }, cards.OrderBy(x => x).ToArray());
+        Assert.Equal(3, cards.Distinct().Count());
+        Assert.All(new[] { "one", "two", "three" }, word => Assert.Contains(word, cards));
         Assert.Equal(7, result.InitialState.GetProperty("contentPacks")[0].GetProperty("version").GetInt32());
     }
 
