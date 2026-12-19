@@ -116,9 +116,17 @@ if (googleEnabled)
             }
 
             // These claims belong to the temporary external ticket, not the app session.
+            var safeDisplayName = string.IsNullOrWhiteSpace(displayName) ? email : displayName;
+            // Persist the normalized profile in the external ticket properties as well as claims.
+            // This avoids depending on provider claim mapping when the short-lived cookie is read.
+            context.Properties.Items[ExternalGoogleClaims.Subject] = subject;
+            context.Properties.Items[ExternalGoogleClaims.Email] = email;
+            context.Properties.Items[ExternalGoogleClaims.DisplayName] = safeDisplayName!;
+            context.Properties.Items[ExternalGoogleClaims.EmailVerified] = "true";
+
             context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.Subject, subject));
             context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.Email, email));
-            context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.DisplayName, displayName ?? email));
+            context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.DisplayName, safeDisplayName!));
             context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.EmailVerified, "true"));
             return Task.CompletedTask;
         };
@@ -174,16 +182,37 @@ app.MapGet("/api/v1/auth/google/complete", async (
         return Results.Redirect("/?authError=identity.google_auth_failed");
 
     var principal = external.Principal;
-    var subject = principal.FindFirst(ExternalGoogleClaims.Subject)?.Value;
-    var email = principal.FindFirst(ExternalGoogleClaims.Email)?.Value;
-    var displayName = principal.FindFirst(ExternalGoogleClaims.DisplayName)?.Value;
-    var verified = principal.FindFirst(ExternalGoogleClaims.EmailVerified)?.Value == "true";
+    var ticketItems = external.Properties?.Items;
+    string? ReadTicketValue(string key) =>
+        ticketItems is not null && ticketItems.TryGetValue(key, out var value) ? value : null;
+
+    var subject = ReadTicketValue(ExternalGoogleClaims.Subject)
+        ?? principal.FindFirst(ExternalGoogleClaims.Subject)?.Value;
+    var email = ReadTicketValue(ExternalGoogleClaims.Email)
+        ?? principal.FindFirst(ExternalGoogleClaims.Email)?.Value;
+    var displayName = ReadTicketValue(ExternalGoogleClaims.DisplayName)
+        ?? principal.FindFirst(ExternalGoogleClaims.DisplayName)?.Value;
+    var verified = string.Equals(
+        ReadTicketValue(ExternalGoogleClaims.EmailVerified)
+            ?? principal.FindFirst(ExternalGoogleClaims.EmailVerified)?.Value,
+        "true",
+        StringComparison.OrdinalIgnoreCase);
 
     if (string.IsNullOrWhiteSpace(subject)
         || string.IsNullOrWhiteSpace(email)
         || string.IsNullOrWhiteSpace(displayName)
         || !verified)
+    {
+        app.Logger.LogWarning(
+            "Google external profile incomplete. SubjectPresent={SubjectPresent}, EmailPresent={EmailPresent}, DisplayNamePresent={DisplayNamePresent}, EmailVerified={EmailVerified}, ClaimTypes={ClaimTypes}, PropertyKeys={PropertyKeys}",
+            !string.IsNullOrWhiteSpace(subject),
+            !string.IsNullOrWhiteSpace(email),
+            !string.IsNullOrWhiteSpace(displayName),
+            verified,
+            string.Join(",", principal.Claims.Select(x => x.Type)),
+            ticketItems is null ? string.Empty : string.Join(",", ticketItems.Keys));
         return Results.Redirect("/?authError=identity.google_profile_incomplete");
+    }
 
     var guest = await identities.GetOrCreateAsync(http, ct);
     var account = await accounts.SignInWithGoogleAsync(
