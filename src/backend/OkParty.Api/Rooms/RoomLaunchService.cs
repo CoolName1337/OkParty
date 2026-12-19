@@ -38,9 +38,9 @@ public sealed class RoomLaunchService(
         var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt,
             room.GameSetup.ContentPacks?.Select(x => new GameContentPackSnapshot(
                 x.ContentId, x.ContentTypeId ?? "alias.words", x.Version, x.SchemaVersion, x.Title,
-                x.Payload.ValueKind == System.Text.Json.JsonValueKind.Undefined
-                    ? System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone()
-                    : x.Payload.Clone(),
+                x.Payload.HasValue && x.Payload.Value.ValueKind != System.Text.Json.JsonValueKind.Undefined
+                    ? x.Payload.Value.Clone()
+                    : System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone(),
                 x.Words,
                 x.Cards?.Select(card => new AliasCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray()),
             validation.NormalizedSettings);
