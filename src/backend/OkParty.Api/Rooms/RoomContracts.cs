@@ -10,7 +10,9 @@ public sealed record CreateRoomRequest(
     bool? HostParticipatesAsPlayer = null,
     bool? AllowSpectators = null,
     JsonElement Settings = default,
-    Guid[]? ContentPackIds = null);
-public sealed record JoinRoomRequest(string DisplayName, bool AsSpectator = false);
+    Guid[]? ContentPackIds = null,
+    bool HostIsBigScreen = false);
+public sealed record JoinRoomRequest(string DisplayName, bool AsSpectator = false, bool IsBigScreen = false);
+public sealed record SetDisplayModeRequest(bool IsBigScreen);
 public sealed record RoomResponse(string Id, string Code, string JoinUrl, string QrPayload, string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, string Status, IReadOnlyList<RoomMemberResponse> Members, DateTimeOffset CreatedAt);
-public sealed record RoomMemberResponse(string MemberId, string DisplayName, string Role, bool IsConnected);
+public sealed record RoomMemberResponse(string MemberId, string DisplayName, string Role, bool IsConnected, bool IsBigScreen = false);
