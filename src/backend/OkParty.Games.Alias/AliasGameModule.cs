@@ -265,7 +265,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 
     private static bool IsTeamNameValid(JsonElement settings, string name) =>
         !settings.TryGetProperty(name, out var value) ||
-        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: >= 2 and <= 24 };
+        value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: >= 2 and <= 24 };
 
     private static string ReadTeamName(JsonElement settings, string name, string fallback) =>
         settings.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
