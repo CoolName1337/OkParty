@@ -128,6 +128,15 @@ if (googleEnabled)
             context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.Email, email));
             context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.DisplayName, safeDisplayName!));
             context.Identity?.AddClaim(new Claim(ExternalGoogleClaims.EmailVerified, "true"));
+
+            Console.WriteLine(
+                $"[GOOGLE AUTH AFTER MAP] " +
+                $"Claims={string.Join(",", context.Principal?.Claims.Select(c => c.Type) ?? [])}; " +
+                $"PropertyKeys={string.Join(",", context.Properties.Items.Keys)}; " +
+                $"SubjectPresent={!string.IsNullOrWhiteSpace(subject)}; " +
+                $"EmailPresent={!string.IsNullOrWhiteSpace(email)}; " +
+                $"Verified={verified}");
+
             return Task.CompletedTask;
         };
         options.Events.OnRemoteFailure = context =>
