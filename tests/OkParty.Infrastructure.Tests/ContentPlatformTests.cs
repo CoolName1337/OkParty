@@ -60,6 +60,12 @@ public sealed class ContentPlatformTests
         Assert.Equal(2, document.Item.CurrentVersion);
         Assert.Equal(3, document.Payload.GetProperty("words").GetArrayLength());
 
+        var pinned = await service.GetOwnedPackSnapshotsAsync(ownerId, [created.Id], CancellationToken.None);
+        var pinnedPack = Assert.Single(pinned);
+        Assert.Equal("alias.words", pinnedPack.ContentTypeId);
+        Assert.Equal(1, pinnedPack.SchemaVersion);
+        Assert.Equal(3, pinnedPack.Payload.GetProperty("words").GetArrayLength());
+
         var anotherUser = await service.GetOwnedAsync(Guid.NewGuid(), created.Id, CancellationToken.None);
         Assert.Null(anotherUser);
     }
