@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace OkParty.Domain.Rooms;
 
-public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected);
+public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null);
 public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings);
 public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
 
@@ -18,12 +18,12 @@ public sealed class Room
     public DateTimeOffset CreatedAt { get; }
     public IReadOnlyList<RoomMember> Members => _members.AsReadOnly();
 
-    public Room(string id, string code, string hostMemberId, string hostDisplayName, RoomGameSetup gameSetup, DateTimeOffset createdAt)
+    public Room(string id, string code, string hostMemberId, string hostDisplayName, RoomGameSetup gameSetup, DateTimeOffset createdAt, string? hostIdentityId = null)
     {
         if (gameSetup.MinimumPlayers < 1 || gameSetup.MaximumPlayers < gameSetup.MinimumPlayers)
             throw new ArgumentOutOfRangeException(nameof(gameSetup));
         Id = id; Code = code; HostMemberId = hostMemberId; GameSetup = gameSetup; CreatedAt = createdAt;
-        _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true));
+        _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true, hostIdentityId));
     }
 
     public RoomSnapshot ToSnapshot() => new(Id, Code, HostMemberId, GameSetup, Status, CreatedAt, _members.ToArray());
@@ -38,16 +38,17 @@ public sealed class Room
         return room;
     }
 
-    public RoomMember AddMember(string memberId, string displayName, RoomRole requestedRole, DateTimeOffset now)
+    public RoomMember AddMember(string memberId, string displayName, RoomRole requestedRole, DateTimeOffset now, string? identityId = null)
     {
         EnsureWaiting();
+        if (_members.Any(x => x.IdentityId == identityId && identityId is not null)) return _members.Single(x => x.IdentityId == identityId);
         if (_members.Any(x => x.MemberId == memberId)) return _members.Single(x => x.MemberId == memberId);
         if (requestedRole == RoomRole.Host) throw new InvalidOperationException("A room can have only one host.");
         if (requestedRole == RoomRole.Spectator && !GameSetup.AllowSpectators)
             throw new InvalidOperationException("Spectators are not allowed in this room.");
         if (requestedRole == RoomRole.Player && PlayerCount >= GameSetup.MaximumPlayers)
             throw new InvalidOperationException("The room has reached its player limit.");
-        var member = new RoomMember(memberId, displayName, requestedRole, now, true);
+        var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId);
         _members.Add(member);
         return member;
     }
