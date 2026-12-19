@@ -53,6 +53,8 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
             var words = document.Payload.GetProperty("words").EnumerateArray()
                 .Select(x => x.GetProperty("text").GetString()!.Trim()).ToArray();
             snapshots.Add(new ContentPackSnapshot(id, document.Item.CurrentVersion, document.Item.Title, words));
+            if (snapshots.Sum(x => x.Words.Count) > 10000)
+                throw new ContentValidationException("content.pack_selection_too_large");
         }
         return snapshots;
     }
