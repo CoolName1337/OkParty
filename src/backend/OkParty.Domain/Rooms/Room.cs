@@ -102,8 +102,8 @@ public sealed class Room
     {
         EnsureWaiting();
         EnsureHost(requesterMemberId);
-        if (teamId is not (null or "0" or "1"))
-            throw new InvalidOperationException("Alias team must be 0, 1, or unassigned.");
+        if (teamId is not null && (string.IsNullOrWhiteSpace(teamId) || teamId.Length > 64 || teamId.Any(char.IsControl)))
+            throw new InvalidOperationException("Team identifier must be a non-empty value of at most 64 characters.");
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
