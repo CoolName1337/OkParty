@@ -172,7 +172,12 @@ public sealed class AliasGameModuleTests
     public void SelectedPack_IsSnapshottedAndDeckContainsEachWordOnce()
     {
         var startedAt = DateTimeOffset.UtcNow;
-        var pack = new ContentPackSnapshot(Guid.NewGuid(), 7, "My private pack", ["one", "two", "three"]);
+        var pack = new ContentPackSnapshot(Guid.NewGuid(), 7, "My private pack", ["one", "two", "three"],
+            [
+                new AliasCardSnapshot("one", ["first", "single"]),
+                new AliasCardSnapshot("two", ["second"]),
+                new AliasCardSnapshot("three", [])
+            ]);
         var result = _module.Start(new GameStartContext("room-1",
         [
             new GameParticipant("p1", "Player One"),
@@ -180,7 +185,7 @@ public sealed class AliasGameModuleTests
         ], startedAt, [pack]), Settings());
 
         Assert.True(result.Accepted);
-        var cards = result.InitialState.GetProperty("cards").EnumerateArray().Select(x => x.GetString()).ToArray();
+        var cards = result.InitialState.GetProperty("cards").EnumerateArray().Select(x => x.GetProperty("text").GetString()).ToArray();
         Assert.Equal(3, cards.Length);
         Assert.Equal(3, cards.Distinct().Count());
         Assert.All(new[] { "one", "two", "three" }, word => Assert.Contains(word, cards));
@@ -190,14 +195,24 @@ public sealed class AliasGameModuleTests
     [Fact]
     public void ProjectState_OnlyShowsCurrentWordToExplainingPlayer()
     {
-        var (start, _) = StartGame();
+        var startedAt = DateTimeOffset.UtcNow;
+        var pack = new ContentPackSnapshot(Guid.NewGuid(), 1, "Private cards", ["secret"],
+            [new AliasCardSnapshot("secret", ["hidden", "forbidden"])]);
+        var start = _module.Start(new GameStartContext("room-1",
+        [
+            new GameParticipant("p1", "Player One"),
+            new GameParticipant("p2", "Player Two")
+        ], startedAt, [pack]), Settings());
         var explainer = _module.ProjectState(start.InitialState, new GameViewer("p1", "Player"));
         var teammate = _module.ProjectState(start.InitialState, new GameViewer("p2", "Player"));
         var bigScreen = _module.ProjectState(start.InitialState, new GameViewer("__big_screen__", "BigScreen"));
 
         Assert.True(explainer.TryGetProperty("currentWord", out _));
+        Assert.Equal(2, explainer.GetProperty("forbiddenWords").GetArrayLength());
         Assert.False(teammate.TryGetProperty("currentWord", out _));
+        Assert.False(teammate.TryGetProperty("forbiddenWords", out _));
         Assert.False(bigScreen.TryGetProperty("currentWord", out _));
+        Assert.False(bigScreen.TryGetProperty("forbiddenWords", out _));
         Assert.False(explainer.TryGetProperty("cards", out _));
         Assert.False(teammate.TryGetProperty("cards", out _));
         Assert.False(teammate.TryGetProperty("contentPacks", out _));
