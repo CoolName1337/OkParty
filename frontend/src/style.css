@@ -93,3 +93,20 @@
 .editor-hint{display:block;color:#929287;font-size:11px;line-height:1.6;margin-top:6px}
 .game-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:760px){.game-actions{grid-template-columns:1fr}}
+
+
+/* Host lobby management */
+.lobby-settings{border:1px solid var(--line,#e8e5dd);border-radius:16px;padding:16px;margin:16px 0;background:rgba(255,255,255,.42);display:grid;gap:12px}
+.lobby-settings h3{margin:-5px 0 0;font-size:19px}
+.lobby-settings-grid,.team-name-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lobby-settings-grid .field,.team-name-fields .field{margin:0;min-width:0}
+.lobby-settings .field input,.lobby-settings .field select{width:100%;min-width:0}
+.lobby-settings .display-mode-choice{margin:0;padding:9px 0}
+.lobby-help{color:var(--muted,#85847b);font-size:11px;line-height:1.5}
+.player-managed{flex-wrap:wrap;row-gap:8px}
+.member-admin{display:flex;gap:6px;margin-left:auto}
+.member-admin select,.member-team-select{max-width:116px;min-width:0;border:1px solid var(--line,#e8e5dd);border-radius:9px;background:#fff;padding:7px 8px;font:inherit;font-size:11px}
+.member-kick{width:30px;height:30px;border:1px solid #ead8d4;border-radius:8px;background:#fff7f5;color:#a34739;display:grid;place-items:center;cursor:pointer}
+.member-team-select{flex-basis:100%;max-width:100%;margin-left:48px}
+.team-name-fields{grid-template-columns:1fr 1fr}
+@media(max-width:560px){.lobby-settings-grid,.team-name-fields{grid-template-columns:1fr}.member-admin{margin-left:48px}.member-team-select{margin-left:48px}}
