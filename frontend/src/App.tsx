@@ -86,7 +86,7 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
     const game = targetGame ?? games.find(item => item.definition.gameId === selectedGame) ?? games[0];
     const preset = game?.presets[0];
     setError("");
-    if (!name.trim()) { setMode("create"); setSelectedGame(game?.definition.gameId ?? selectedGame); setError("Сначала укажи имя — оно появится в комнате."); return; }
+    if (!name.trim()) { setMode("create"); setError("Сначала укажи имя — оно появится в комнате."); return; }
     if (!game || !preset) { setError("Для этого режима пока нет доступной конфигурации запуска."); return; }
     setBusy(true);
     try {
