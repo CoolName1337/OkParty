@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.SignalR;
 using Npgsql;
 using OkParty.Api.Content;
 using OkParty.Api.Games;
@@ -154,6 +155,34 @@ builder.Services.AddHostedService<GameTimerWorker>();
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Publish lightweight lobby invalidations after successful room mutations.
+// Clients then fetch the viewer-specific projection over the authenticated REST API.
+app.Use(async (context, next) =>
+{
+    await next();
+
+    if (context.Response.StatusCode is < 200 or >= 300
+        || context.Request.Method is "GET" or "HEAD" or "OPTIONS")
+        return;
+
+    var segments = context.Request.Path.Value?
+        .Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+    if (segments.Length < 4
+        || !string.Equals(segments[0], "api", StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(segments[1], "v1", StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(segments[2], "rooms", StringComparison.OrdinalIgnoreCase))
+        return;
+
+    var roomCode = segments[3];
+    var repository = context.RequestServices.GetRequiredService<IRoomRepository>();
+    var room = await repository.GetByCodeAsync(roomCode, context.RequestAborted);
+    if (room is null) return;
+
+    var hub = context.RequestServices.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<RoomHub>>();
+    await hub.Clients.Group($"room:{room.Id}").SendAsync(
+        "RoomChanged", new { roomCode = room.Code }, context.RequestAborted);
+});
 app.UseHttpMetrics(options => options.ReduceStatusCodeCardinality());
 await PostgresDatabase.InitializeAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 app.MapGet("/", () => Results.Ok(new { name = "OkParty API", status = "running", apiVersion = "v1" }));
