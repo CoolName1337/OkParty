@@ -24,3 +24,46 @@
 .text-link{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;border:0;background:none;padding:2px 0;color:var(--ink,#25231f);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .alias-current-word{margin:22px auto;padding:24px 30px;max-width:520px;border:2px dashed rgba(37,35,31,.2);border-radius:18px;background:#fff7dc;text-align:center;font-size:clamp(28px,5vw,46px);font-weight:800;letter-spacing:-.04em;color:#25231f}
 @media(max-width:640px){.pack-picker{padding:14px}.pack-picker-heading{align-items:flex-start;flex-direction:column;gap:4px}.alias-current-word{padding:20px 14px}}
+
+
+/* Big Screen + Controllers */
+.display-mode-choice{display:flex;align-items:center;gap:12px;padding:13px 16px;margin:0 0 16px;border:1px solid var(--line);border-radius:12px;background:#20201b;cursor:pointer}
+.display-mode-choice input{width:18px;height:18px;accent-color:var(--lime);flex:0 0 auto}
+.display-mode-choice span{display:grid;gap:4px}
+.display-mode-choice strong{font-size:13px;color:#f5f2e9}
+.display-mode-choice small{font-size:11px;color:#99998d}
+.join-display-choice{margin:16px 0;text-align:left}
+.room-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.big-screen-mode{width:min(1600px,calc(100% - 64px));padding-top:28px}
+.big-screen-mode .room-head h1{font-size:clamp(42px,5vw,72px)}
+.big-screen-mode .room-head p{font-size:15px}
+.big-screen-mode .room-grid{grid-template-columns:minmax(0,1fr) 360px;gap:22px}
+.big-screen-mode .game-board{min-height:calc(100vh - 270px);padding:clamp(28px,4vw,64px);display:flex;flex-direction:column;justify-content:center}
+.big-screen-mode .game-board h2{font-size:clamp(38px,5vw,72px);letter-spacing:-.045em}
+.big-screen-mode .game-board>p{font-size:clamp(15px,1.5vw,21px)}
+.big-screen-mode .score-row{margin:clamp(28px,5vh,64px) auto;max-width:900px;width:100%}
+.big-screen-mode .score-row strong{font-size:clamp(54px,8vw,112px)}
+.big-screen-mode .score-row span{font-size:13px;letter-spacing:.12em}
+.big-screen-mode .game-actions{max-width:760px;width:100%;margin:0 auto;gap:16px}
+.big-screen-mode .game-actions .button{min-height:76px;font-size:20px}
+.big-screen-mode .players-card{position:sticky;top:20px}
+.big-screen-timer{font:800 clamp(34px,5vw,66px)/1 'DM Mono',monospace;color:var(--lime);text-align:center;margin:20px auto 0;display:flex;flex-direction:column;gap:7px}
+.big-screen-timer small{font:500 10px 'DM Mono',monospace;letter-spacing:.2em;color:var(--muted)}
+.big-screen-mode .waiting-card{min-height:calc(100vh - 280px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(28px,5vw,70px)}
+.big-screen-mode .room-code-big{font-size:clamp(56px,8vw,108px)}
+.big-screen-mode .waiting-card h2{font-size:clamp(34px,4vw,58px)}
+.big-screen-mode .waiting-card>p{font-size:clamp(14px,1.4vw,19px)}
+.big-screen-mode button:focus-visible{outline:4px solid var(--lime);outline-offset:5px;box-shadow:0 0 0 8px rgba(216,243,106,.16)}
+.big-screen-mode .button{min-height:52px}
+@media(max-width:900px){
+ .big-screen-mode{width:min(100% - 28px,1600px)}
+ .big-screen-mode .room-grid{grid-template-columns:1fr}
+ .big-screen-mode .players-card{position:static}
+ .big-screen-mode .game-board{min-height:65vh}
+}
+@media(max-width:640px){
+ .room-head-actions{width:100%}
+ .room-head-actions .button{flex:1}
+ .big-screen-mode .game-board{padding:22px 16px}
+ .big-screen-mode .game-actions{grid-template-columns:1fr}
+}
