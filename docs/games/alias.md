@@ -18,7 +18,7 @@ Capabilities: teams, host participation, custom settings, and spectator support 
 
 - `roundDurationSeconds`: 30–180, default 60.
 - `targetScore`: 5–200, default 30.
-- `teamMode`: `balanced` or `manual`, default `balanced`. Manual team assignment is not yet exposed; current assignment alternates players between two teams.
+- `teamMode`: `balanced` only. Players are alternated between two teams; manual team assignment is a planned follow-up.
 
 ## Game loop
 
