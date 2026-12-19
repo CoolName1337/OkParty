@@ -86,3 +86,10 @@
 .alias-host-actions{display:flex;justify-content:center;gap:10px;margin:12px auto 0}
 .game-actions .button.penalty{background:#6b332b;color:#fff}
 .big-screen-mode .alias-host-actions .button{min-height:58px;font-size:16px}
+
+
+.alias-current-word strong{display:block}
+.alias-current-word small{display:block;margin-top:13px;color:#9b3f32;font:700 11px/1.5 'DM Mono',monospace;letter-spacing:.08em}
+.editor-hint{display:block;color:#929287;font-size:11px;line-height:1.6;margin-top:6px}
+.game-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.game-actions{grid-template-columns:1fr}}
