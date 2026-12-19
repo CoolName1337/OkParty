@@ -51,10 +51,12 @@ public static class PostgresDatabase
             """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await using (var createHistory = new NpgsqlCommand("CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())", connection, transaction))
-            await createHistory.ExecuteNonQueryAsync(cancellationToken);
+        // Acquire the transaction-scoped lock before even bootstrapping the migration table.
+        // Otherwise parallel first-start requests can race while PostgreSQL creates its table type.
         await using (var migrationLock = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@lock_id)", connection, transaction))
         { migrationLock.Parameters.AddWithValue("lock_id", MigrationLockId); await migrationLock.ExecuteNonQueryAsync(cancellationToken); }
+        await using (var createHistory = new NpgsqlCommand("CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())", connection, transaction))
+            await createHistory.ExecuteNonQueryAsync(cancellationToken);
         await using var check = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 1)", connection, transaction);
         var applied = (bool)(await check.ExecuteScalarAsync(cancellationToken))!;
         if (!applied)
