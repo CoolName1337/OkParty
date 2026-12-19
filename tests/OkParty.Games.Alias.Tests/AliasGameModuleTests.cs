@@ -26,6 +26,52 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
+    public void ManualTeamMode_UsesLobbyAssignmentsAndCustomTeamNames()
+    {
+        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":75,"targetScore":40,"teamMode":"manual","teamOneName":"Cats","teamTwoName":"Dogs"}""");
+        var startedAt = DateTimeOffset.UtcNow;
+        var result = _module.Start(new GameStartContext("room-1",
+        [
+            new GameParticipant("p1", "Player One", "1"),
+            new GameParticipant("p2", "Player Two", "0"),
+            new GameParticipant("p3", "Player Three", "1"),
+            new GameParticipant("p4", "Player Four", "0")
+        ], startedAt), settings.RootElement);
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Cats", result.InitialState.GetProperty("teamNames")[0].GetString());
+        Assert.Equal("Dogs", result.InitialState.GetProperty("teamNames")[1].GetString());
+        var teams = result.InitialState.GetProperty("members").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("memberId").GetString()!, x => x.GetProperty("team").GetInt32());
+        Assert.Equal(1, teams["p1"]);
+        Assert.Equal(0, teams["p2"]);
+        Assert.Equal(1, teams["p3"]);
+        Assert.Equal(0, teams["p4"]);
+    }
+
+    [Fact]
+    public void ManualTeamMode_RejectsMissingAssignmentsOrEmptyTeam()
+    {
+        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":60,"targetScore":30,"teamMode":"manual"}""");
+        var startedAt = DateTimeOffset.UtcNow;
+        var missing = _module.Start(new GameStartContext("room-1",
+        [
+            new GameParticipant("p1", "Player One", "0"),
+            new GameParticipant("p2", "Player Two")
+        ], startedAt), settings.RootElement);
+        var oneSided = _module.Start(new GameStartContext("room-1",
+        [
+            new GameParticipant("p1", "Player One", "0"),
+            new GameParticipant("p2", "Player Two", "0")
+        ], startedAt), settings.RootElement);
+
+        Assert.False(missing.Accepted);
+        Assert.Equal("alias.team_assignment_required", missing.ErrorCode);
+        Assert.False(oneSided.Accepted);
+        Assert.Equal("alias.both_teams_required", oneSided.ErrorCode);
+    }
+
+    [Fact]
     public void Start_CreatesInitialPlayingStateAndTwoTeams()
     {
         var (start, _) = StartGame();
