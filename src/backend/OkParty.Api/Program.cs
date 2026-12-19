@@ -315,7 +315,7 @@ rooms.MapGet("/{code}/me", async (string code, IRoomRepository repository, Guest
     if (room is null) return Results.NotFound();
     var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
     if (member is null) return Results.NotFound();
-    var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected);
+    var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen);
     return Results.Ok(new { member = response, room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
 });
 rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
@@ -329,9 +329,34 @@ rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IR
     try
     {
         var member = room.AddMember(Guid.NewGuid().ToString("N"), request.DisplayName,
-            request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, DateTimeOffset.UtcNow, identity.Id);
+            request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, DateTimeOffset.UtcNow, identity.Id, request.IsBigScreen);
         await repository.SaveAsync(room, ct);
-        return Results.Ok(new { member = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected), room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
+        return Results.Ok(new { member = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen), room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var member = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (member is null) return Results.Forbid();
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    try
+    {
+        room.SetBigScreen(member.MemberId, request.IsBigScreen);
+        await repository.SaveAsync(room, ct);
+        var updatedMember = room.Members.Single(x => x.MemberId == member.MemberId);
+        return Results.Ok(new
+        {
+            member = new RoomMemberResponse(updatedMember.MemberId, updatedMember.DisplayName,
+                updatedMember.Role.ToString(), updatedMember.IsConnected, updatedMember.IsBigScreen),
+            room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}")
+        });
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
