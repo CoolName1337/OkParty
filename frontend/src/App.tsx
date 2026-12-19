@@ -7,6 +7,9 @@ type Game = { definition: { gameId: string; displayName: string; description: st
 type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; allowSpectators: boolean; status: string; members: Member[] };
 type GameState = { phase: string; round: number; currentTeam: number; currentTurnMemberId: string; scores: Record<string, number>; members: { memberId: string; displayName: string; team: number }[]; turnEndsAt: string | null; targetScore: number };
 type Session = { gameId: string; version: number; state: GameState };
+type Account = { userId: string; email: string; displayName: string; authenticated: boolean };
+type ContentItem = { id: string; contentTypeId: string; title: string; description: string | null; visibility: string; status: string; currentVersion: number; createdAt: string; updatedAt: string };
+type ContentDocument = { item: ContentItem; schemaVersion: number; payload: { words: { text: string; difficulty?: string; category?: string }[] } };
 const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(path, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers } });
   if (!response.ok) {
@@ -23,7 +26,7 @@ const prettyError = (error: unknown) => error instanceof Error ? error.message :
 export default function App() {
   const [route, setRoute] = useState(window.location.pathname);
   const [games, setGames] = useState<Game[]>([]);
-  const [guestReady, setGuestReady] = useState(false);
+  const [guestReady, setGuestReady] = useState(false);\n  const [account, setAccount] = useState<Account | null>(null);
   const [bootError, setBootError] = useState("");
   const bootstrapStarted = useRef(false);
   useEffect(() => {
@@ -38,7 +41,7 @@ export default function App() {
     bootstrapStarted.current = true;
     api("/api/v1/guest/session", { method: "POST" })
       .then(() => api<Game[]>("/api/v1/games"))
-      .then(catalog => { setGames(catalog); setGuestReady(true); })
+      .then(async catalog => { setGames(catalog); const current = await api<Account>("/api/v1/account").catch(() => null); setAccount(current); setGuestReady(true); })
       .catch(error => setBootError(prettyError(error)));
   }, []);
   const navigate = (path: string) => go(path);
@@ -46,8 +49,8 @@ export default function App() {
   if (bootError) return <main className="center-screen"><div className="error-card"><ShieldCheck size={30}/><h2>Не удалось подключиться</h2><p>{bootError}</p><span>Проверь, что API и PostgreSQL с Redis запущены.</span><button className="button primary" onClick={() => location.reload()}>Повторить</button></div></main>;
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
-    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><span className="secure-label"><LockKeyhole size={13}/> Гостевой режим</span><span className="avatar">G</span></div></header>
-    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : <HomePage games={games} onOpen={navigate}/>}
+    <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><button className="studio-nav" onClick={() => navigate("/studio")}><FileText size={14}/> Мои паки</button><span className="secure-label"><LockKeyhole size={13}/> {account ? account.displayName : "Гостевой режим"}</span><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span></div></header>
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : <HomePage games={games} onOpen={navigate}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
@@ -95,6 +98,65 @@ function HomePage({ games, onOpen }: { games: Game[]; onOpen: (path: string) => 
       <div className="panel-bottom"><span className="hint"><ShieldCheck size={15}/> Гость — без регистрации и пароля</span><button className="button primary" disabled={busy} onClick={mode === "create" ? create : join}>{busy ? <LoaderCircle className="spin" size={17}/> : mode === "create" ? <><Plus size={17}/> Создать комнату</> : <>Войти в комнату <ArrowRight size={17}/></>}</button></div>
     </section>
     <section className="game-preview"><div><div className="eyebrow">НА СТАРТЕ</div><h3>Первая игра — Alias</h3><p>Объясняй слова своей команде, не называя их. Просто, шумно, весело.</p></div><div className="preview-icon"><span>A</span><Sparkles size={22}/></div></section>
+  </main>;
+}
+
+
+function ContentStudio({ account, onBack }: { account: Account | null; onBack: () => void }) {
+  const [items, setItems] = useState<ContentItem[]>([]);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [wordsText, setWordsText] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [expectedVersion, setExpectedVersion] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    if (!account) return;
+    const result = await api<ContentItem[]>("/api/v1/content");
+    setItems(result);
+  }, [account]);
+  useEffect(() => { void load().catch(e => setError(prettyError(e))); }, [load]);
+  const reset = () => { setTitle(""); setDescription(""); setWordsText(""); setEditingId(null); setExpectedVersion(1); setError(""); };
+  const edit = async (id: string) => {
+    setError(""); setBusy(true);
+    try {
+      const document = await api<ContentDocument>(`/api/v1/content/${id}`);
+      setEditingId(id); setExpectedVersion(document.item.currentVersion);
+      setTitle(document.item.title); setDescription(document.item.description ?? "");
+      setWordsText(document.payload.words.map(word => word.text).join("\\n"));
+    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
+  const save = async () => {
+    const words = wordsText.split(/\\r?\\n/).map(word => word.trim()).filter(Boolean);
+    if (!title.trim()) { setError("Добавь название пака."); return; }
+    if (!words.length) { setError("Добавь хотя бы одно слово."); return; }
+    setBusy(true); setError("");
+    try {
+      const payload = { title: title.trim(), description: description.trim() || null, payload: { words: words.map(text => ({ text })) } };
+      if (editingId) {
+        await api(`/api/v1/content/${editingId}`, { method: "PUT", body: JSON.stringify({ ...payload, expectedVersion }) });
+      } else {
+        await api("/api/v1/content", { method: "POST", body: JSON.stringify({ contentTypeId: "alias.words", ...payload }) });
+      }
+      reset(); await load();
+    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
+  return <main className="studio-wrap">
+    <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
+    <div className="studio-heading"><div><div className="eyebrow">CONTENT STUDIO</div><h1>Твои <em>паки.</em></h1><p>Создавай собственные наборы слов для Alias. По умолчанию они приватные.</p></div></div>
+    {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Играть можно гостем, но создание и хранение собственных паков доступно только зарегистрированным пользователям.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a><span className="minimum-note">Если вход не настроен, API попросит добавить Google OAuth credentials.</span></section> :
+    <div className="studio-grid">
+      <section className="studio-editor">
+        <div className="editor-title"><div><div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ НАБОР"}</div><h2>{editingId ? "Измени свой пак" : "Создать пак слов"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> Приватный</span></div>
+        <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e => setTitle(e.target.value)} placeholder="Например, Наши приколы" maxLength={100}/></label>
+        <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e => setDescription(e.target.value)} placeholder="О чём этот набор?" maxLength={1000}/></label>
+        <label className="field"><span>СЛОВА · ОДНО НА СТРОКУ</span><textarea className="words-editor" value={wordsText} onChange={e => setWordsText(e.target.value)} placeholder={"Банан\\nШрек\\nОтпуск\\nКосмос"} /></label>
+        <div className="editor-footer"><span>{wordsText.split(/\\r?\\n/).filter(x => x.trim()).length} слов</span><div>{editingId && <button className="button secondary" onClick={reset}>Отмена</button>}<button className="button primary" disabled={busy} onClick={save}>{busy ? <LoaderCircle className="spin" size={16}/> : <Check size={16}/>} {editingId ? "Сохранить версию" : "Создать приватный пак"}</button></div></div>
+        {error && <div className="inline-error"><X size={15}/>{error}</div>}
+      </section>
+      <aside className="studio-list"><div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h2>Мои паки <span>{items.length}</span></h2>{items.length ? items.map(item => <button className={editingId === item.id ? "pack-row selected" : "pack-row"} key={item.id} onClick={() => void edit(item.id)}><span className="pack-icon"><FileText size={17}/></span><span className="pack-copy"><strong>{item.title}</strong><small>{item.contentTypeId} · v{item.currentVersion}</small></span><span className="private-dot"><LockKeyhole size={13}/></span></button>) : <div className="empty-packs"><FileText size={24}/><p>Пока пусто. Создай первый пак — он появится здесь.</p></div>}</aside>
+    </div>}
   </main>;
 }
 
