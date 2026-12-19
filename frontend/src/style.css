@@ -201,3 +201,39 @@
 .activity-pack-options input{accent-color:var(--lime)}
 .activity-editor .button{margin-top:2px}
 .content-pack-card:disabled{opacity:.55;cursor:not-allowed}
+
+
+/* Readability and room-first lobby layout refinement */
+.catalog-link{font-size:14px;min-height:44px}
+.catalog-sidebar-heading,.catalog-group-label{font-size:11px}
+.section-heading h2{font-size:30px}
+.popular-card-copy strong{font-size:17px}
+.popular-card-copy small{font-size:12px}
+.popular-card-copy em{font-size:11px}
+.pack-search input{font-size:14px}
+.content-pack-card strong{font-size:14px}
+.content-pack-card small{font-size:11px}
+.profile-trigger-copy strong{font-size:13px}
+.profile-trigger-copy small{font-size:10px}
+.profile-dropdown button,.profile-dropdown a{font-size:13px;min-height:42px}
+.field>span{font-size:12px}
+.field input,.field select{font-size:15px}
+.player-name strong{font-size:14px}
+.player-name span{font-size:12px}
+.room-lobby-layout{display:grid;grid-template-columns:minmax(220px,.78fr) minmax(320px,1.2fr) minmax(260px,.9fr);gap:16px;align-items:start}
+.room-lobby-panel{min-width:0;background:#1b1b18;border:1px solid #35352d;border-radius:14px;padding:18px}
+.room-lobby-code{display:block;width:100%;padding:18px 14px;border:1px solid #484a36;border-radius:12px;background:#25261e;color:var(--lime);font:800 clamp(32px,4vw,48px)/1 'DM Mono',monospace;letter-spacing:.08em;cursor:pointer}
+.room-lobby-code small{display:block;margin-top:8px;color:#aaa99d;font:11px Manrope;letter-spacing:0}
+.room-lobby-panel h3{font:700 19px Manrope;margin:8px 0 14px}
+.room-lobby-activity{display:grid;gap:12px}
+.room-lobby-activity .activity-cover{height:130px;border-radius:10px;background:linear-gradient(135deg,#d8f36a,#bcb0f7);display:grid;place-items:center;color:#24251c}
+.room-lobby-qr{display:grid;justify-items:center;gap:9px;padding:14px;background:#fff;border-radius:12px;color:#171713;cursor:pointer}
+.room-lobby-qr svg{width:150px;height:150px}
+.room-lobby-qr span{font:700 10px 'DM Mono',monospace}
+.room-lobby-launch{grid-column:1/-1;display:flex;justify-content:center;padding:4px 0 12px}
+.room-lobby-launch .button{min-width:min(420px,100%);min-height:58px;font-size:17px}
+.room-lobby-layout .players-list{display:grid;gap:8px}
+.room-lobby-layout .player{padding:10px;border-radius:9px;background:#24241f}
+.room-lobby-layout .lobby-settings{margin:0}
+@media(max-width:1050px){.room-lobby-layout{grid-template-columns:1fr 1fr}.room-lobby-activity{grid-column:2}.room-lobby-launch{grid-column:1/-1}}
+@media(max-width:700px){.room-lobby-layout{grid-template-columns:1fr}.room-lobby-activity{grid-column:auto}.room-lobby-launch{grid-column:auto}}
