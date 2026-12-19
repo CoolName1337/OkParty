@@ -56,7 +56,7 @@ export default function App() {
 function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: string) => void; tvMode: boolean }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [joinCode, setJoinCode] = useState("");
-  const [selectedGame, setSelectedGame] = useState(games[0]?.definition.gameId ?? "alias");
+  const selectedGame = games[0]?.definition.gameId ?? "alias";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"create" | "join">("create");
