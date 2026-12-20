@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type TouchEvent } from "react";
 import { ArrowRight, Check, RotateCcw, Play, Clock3 } from "lucide-react";
 import type { GameState, Member } from "./ui-models";
 
@@ -26,7 +26,7 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
   const timer = String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
   const words = active.turnWords ?? [];
   const touchStart = useRef<number | null>(null);
-  const handleTouchEnd = (event: React.TouchEvent) => {
+  const handleTouchEnd = (event: TouchEvent) => {
     if (touchStart.current === null) return;
     const delta = event.changedTouches[0].clientX - touchStart.current;
     touchStart.current = null;
