@@ -25,13 +25,55 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
   const explainer = active.members.find(member=>member.memberId===active.currentTurnMemberId)?.displayName ?? "игрок";
   const timer = String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
   const words = active.turnWords ?? [];
-  const touchStart = useRef<number | null>(null);
-  const handleTouchEnd = (event: TouchEvent) => {
-    if (touchStart.current === null) return;
-    const delta = event.changedTouches[0].clientX - touchStart.current;
-    touchStart.current = null;
-    if (Math.abs(delta) < 75 || busy || !myTurn || !["playing","resolving"].includes(active.phase)) return;
-    send(delta > 0 ? "alias.correct" : "alias.skip");
+  const wordCardRef = useRef<HTMLDivElement | null>(null);
+  const pointer = useRef<{ id: number; startX: number; deltaX: number } | null>(null);
+  const canAnswer = myTurn && !busy && ["playing", "resolving"].includes(active.phase);
+  useEffect(() => {
+    const card = wordCardRef.current;
+    if (!card) return;
+    card.classList.remove("is-dragging", "swipe-accepted");
+    card.style.transform = "";
+    card.style.opacity = "";
+    pointer.current = null;
+  }, [active.currentWord, active.phase]);
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!canAnswer || (event.pointerType === "mouse" && event.button !== 0)) return;
+    pointer.current = { id: event.pointerId, startX: event.clientX, deltaX: 0 };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.classList.add("is-dragging");
+  };
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = pointer.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    const delta = Math.max(-220, Math.min(220, event.clientX - drag.startX));
+    drag.deltaX = delta;
+    event.currentTarget.style.transform = `translate3d(${delta}px, 0, 0) rotate(${delta * 0.035}deg)`;
+  };
+  const resetWordCard = (card: HTMLDivElement) => {
+    card.classList.remove("is-dragging", "swipe-accepted");
+    card.style.transform = "";
+    card.style.opacity = "";
+  };
+  const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = pointer.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    pointer.current = null;
+    const card = event.currentTarget;
+    const delta = drag.deltaX;
+    if (Math.abs(delta) < 78 || !canAnswer) {
+      resetWordCard(card);
+      return;
+    }
+    const correct = delta > 0;
+    card.classList.remove("is-dragging");
+    card.classList.add("swipe-accepted");
+    card.style.transform = `translate3d(${correct ? "115%" : "-115%"}, 0, 0) rotate(${correct ? 12 : -12}deg)`;
+    send(correct ? "alias.correct" : "alias.skip");
+  };
+  const handlePointerCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (!pointer.current || pointer.current.id !== event.pointerId) return;
+    pointer.current = null;
+    resetWordCard(event.currentTarget);
   };
   const scoreboard = <div className="alias-player-scores">{scores.map(key=><div className={Number(key)===active.currentTeam?"active":""} key={key}><span>{aliasTeamNames[Number(key)] ?? ("Команда "+(Number(key)+1))}</span><strong>{active.scores[key] ?? 0}</strong></div>)}</div>;
   const reviewPanel = <section className="alias-review-panel">
