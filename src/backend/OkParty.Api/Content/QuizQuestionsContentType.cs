@@ -22,7 +22,7 @@ public sealed class QuizQuestionsContentType : IContentTypeDefinition
                 !question.TryGetProperty("options", out var options) || options.ValueKind != JsonValueKind.Array ||
                 options.GetArrayLength() is < 2 or > 6 ||
                 (!question.TryGetProperty("correctOptionIds", out var correctIds) && !question.TryGetProperty("correctOptionId", out _)) ||
-                (question.TryGetProperty("correctOptionIds", out correctIds) && (correctIds.ValueKind != JsonValueKind.Array || correctIds.GetArrayLength() is < 1 or > 6)) ||
+                (question.TryGetProperty("correctOptionIds", out correctIds) && (correctIds.ValueKind != JsonValueKind.Array || correctIds.GetArrayLength() is < 1 or > 6 || correctIds.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(x.GetString())))) ||
                 (question.TryGetProperty("correctOptionId", out var legacyCorrect) && legacyCorrect.ValueKind != JsonValueKind.String))
                 return ContentValidationResult.Reject("content.quiz.question_invalid");
             var ids = new HashSet<string>(StringComparer.Ordinal);
