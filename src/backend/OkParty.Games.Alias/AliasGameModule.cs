@@ -126,7 +126,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     {
         var current = state.Deserialize<AliasState>(StateJsonOptions);
         if (current is null) return Reject(state, "alias.invalid_state");
-        if (current.Phase is not ("playing" or "paused" or "resolving" or "review")) return Reject(state, "alias.game_not_playing");
+        if (current.Phase is not ("playing" or "paused" or "resolving" or "review" or "ready")) return Reject(state, "alias.game_not_playing");
         var isPauseCommand = commandType is "alias.host.pause" or "alias.host.resume";
         var isTimeout = commandType == "alias.timeout";
         var isHostCommand = commandType.StartsWith("alias.host.", StringComparison.Ordinal);
@@ -183,9 +183,10 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             var words = current.TurnWords!.ToArray(); var previous = words[wordIndex]; var correct = correctValue.GetBoolean();
             if (previous.Correct != correct)
             {
-                var scores = new Dictionary<string, int>(current.Scores); var key = current.CurrentTeam.ToString(); var delta = correct ? 1 : -1;
+                var scores = new Dictionary<string, int>(current.Scores); var key = current.CurrentTeam.ToString(); var newDelta = correct ? 1 : current.SkipPenalty ? -1 : 0;
+                var delta = newDelta - previous.ScoreDelta;
                 scores[key] = Math.Max(0, scores.GetValueOrDefault(key) + delta);
-                words[wordIndex] = previous with { Correct = correct };
+                words[wordIndex] = previous with { Correct = correct, ScoreDelta = newDelta };
                 current = current with { Scores = scores, TurnWords = words, CurrentTurnCorrect = Math.Max(0, current.CurrentTurnCorrect + delta), CurrentTurnSkipped = Math.Max(0, current.CurrentTurnSkipped - delta) };
             }
             return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(current, StateJsonOptions), new[] { new GameEvent("alias.review_updated", JsonSerializer.SerializeToElement(new { wordIndex, correct })) });
@@ -232,7 +233,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         else if (current.SkipPenalty) scores[teamKey] = Math.Max(0, scores.GetValueOrDefault(teamKey) - 1);
         var card = current.Cards.ElementAtOrDefault(current.CurrentCardIndex);
         if (card is null) return Reject(state, "alias.deck_empty");
-        var words = (current.TurnWords ?? Array.Empty<AliasTurnWord>()).Append(new AliasTurnWord(card.Text, correct.Value)).ToArray();
+        var words = (current.TurnWords ?? Array.Empty<AliasTurnWord>()).Append(new AliasTurnWord(card.Text, correct.Value, correct.Value ? 1 : current.SkipPenalty ? -1 : 0)).ToArray();
         var nextCardIndex = current.CurrentCardIndex + 1;
         var shouldReview = current.Phase == "resolving" || nextCardIndex >= current.Cards.Length;
         var next = current with
@@ -382,7 +383,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, string[] TeamNames,
         int CurrentTurnCorrect = 0, int CurrentTurnSkipped = 0, int? PausedRemainingSeconds = null,
         bool SkipPenalty = false, AliasTurnWord[]? TurnWords = null);
-    private sealed record AliasTurnWord(string Text, bool Correct);
+    private sealed record AliasTurnWord(string Text, bool Correct, int ScoreDelta);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
     private sealed record AliasCard(string Text);
 }
