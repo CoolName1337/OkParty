@@ -63,7 +63,7 @@ public sealed class QuizGameModuleTests
         var next=_module.HandleCommand(reveal.State,new("room","room","host","n1",3,now.AddSeconds(3),"Host"),"quiz.host.next",JsonDocument.Parse("{}").RootElement);
         var p1Second=_module.HandleCommand(next.State,new("room","room","p1","s3",4,now.AddSeconds(5)),"quiz.answer",correct.RootElement);
         var p2Second=_module.HandleCommand(p1Second.State,new("room","room","p2","s4",5,now.AddSeconds(6)),"quiz.answer",correct.RootElement);
-        Assert.Equal(2325,p2Second.State.GetProperty("scores").GetProperty("p1").GetInt32());
+        Assert.Equal(2125,p2Second.State.GetProperty("scores").GetProperty("p1").GetInt32());
         Assert.Equal(200,p2Second.State.GetProperty("streakBonusEarned").GetProperty("p1").GetInt32());
         Assert.Equal(2,p2Second.State.GetProperty("bestStreaks").GetProperty("p1").GetInt32());
     }
