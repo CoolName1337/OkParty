@@ -227,7 +227,7 @@
 .room-lobby-panel h3{font:700 19px Manrope;margin:8px 0 14px}
 .room-lobby-activity{display:grid;gap:12px}
 .room-lobby-activity .activity-cover{height:130px;border-radius:10px;background:linear-gradient(135deg,#d8f36a,#bcb0f7);display:grid;place-items:center;color:#24251c}
-.room-lobby-qr{display:grid;justify-items:center;gap:9px;padding:14px;background:#fff;border-radius:12px;color:#171713;cursor:pointer}
+.room-lobby-qr{display:grid;justify-items:center;gap:9px;padding:14px;background:transparent;border-radius:12px;color:#f5f2e9;cursor:pointer}
 .room-lobby-qr svg{width:150px;height:150px}
 .room-lobby-qr span{font:700 10px 'DM Mono',monospace}
 .room-lobby-launch{grid-column:1/-1;display:flex;justify-content:center;padding:4px 0 12px}

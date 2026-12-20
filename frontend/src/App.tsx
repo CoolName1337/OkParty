@@ -954,7 +954,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         </button>
         <div className="lobby-invite-qr">
           <button className={`room-lobby-qr${inviteCopied ? " copied" : ""}`} onClick={copy} aria-label="Скопировать ссылку подключения" title="QR-код приглашения">
-            <QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="#ffffff" fgColor="#11110f" includeMargin/>
+            <QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="#20221b" fgColor="#f5f2e9" includeMargin/>
             <span className={`copy-feedback${inviteCopied ? " visible" : ""}`}><Check size={14}/>{inviteCopied ? "Ссылка скопирована" : "Скопировать ссылку"}</span>
           </button>
         </div>
