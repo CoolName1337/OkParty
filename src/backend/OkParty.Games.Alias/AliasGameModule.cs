@@ -107,7 +107,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
                 .GroupBy(card => card.Text, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToArray();
         if (cards.Length == 0) return RejectStart("alias.deck_empty");
-        Shuffle(cards);
+        cards = AliasTurnRules.ShuffleDeck(cards);
         var state = JsonSerializer.SerializeToElement(new AliasState(
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0),
@@ -170,11 +170,11 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         {
             if (!string.Equals(context.Role, "Host", StringComparison.Ordinal)) return Reject(state, "platform.host_only");
             if (current.Phase != "review") return Reject(state, "alias.review_not_active");
+            // A finite pack is a source of cards, not a match-length limit.
+            // Recycle it only after every card has been seen once; the match itself
+            // ends exclusively after a timed turn has been reviewed and the target is met.
             if (current.CurrentCardIndex >= current.Cards.Length)
-            {
-                var completed = current with { Phase = "completed", TurnEndsAt = null };
-                return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(completed, StateJsonOptions), new[] { new GameEvent("alias.game_completed", JsonSerializer.SerializeToElement(new { scores = completed.Scores })) });
-            }
+                current = current with { Cards = AliasTurnRules.ShuffleDeck(current.Cards), CurrentCardIndex = 0 };
             return AdvanceTurn(current, context.ReceivedAt);
         }
         if (commandType == "alias.host.review-word")
@@ -191,7 +191,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
                 var reviewKey = current.CurrentTeam.ToString();
                 var newDelta = reviewCorrect ? 1 : current.SkipPenalty ? -1 : 0;
                 reviewWords[wordIndex] = previousWord with { Correct = reviewCorrect, ScoreDelta = newDelta };
-                reviewScores[reviewKey] = Math.Max(0, current.TurnStartingScore + reviewWords.Sum(word => word.ScoreDelta));
+                reviewScores[reviewKey] = AliasTurnRules.CalculateScore(current.TurnStartingScore, reviewWords.Select(word => word.ScoreDelta));
                 current = current with
                 {
                     Scores = reviewScores,
@@ -249,13 +249,19 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var words = (current.TurnWords ?? Array.Empty<AliasTurnWord>()).Append(new AliasTurnWord(card.Text, correct.Value, correct.Value ? 1 : current.SkipPenalty ? -1 : 0)).ToArray();
         var scores = new Dictionary<string, int>(current.Scores);
         var teamKey = current.CurrentTeam.ToString();
-        scores[teamKey] = Math.Max(0, current.TurnStartingScore + words.Sum(word => word.ScoreDelta));
+        scores[teamKey] = AliasTurnRules.CalculateScore(current.TurnStartingScore, words.Select(word => word.ScoreDelta));
         var nextCardIndex = current.CurrentCardIndex + 1;
-        var shouldReview = current.Phase == "resolving" || nextCardIndex >= current.Cards.Length;
+        var deckExhausted = nextCardIndex >= current.Cards.Length;
+        // Exhausting a pack must never end a match below the target score.
+        // Recycle the shuffled deck and keep the active timed turn running.
+        var nextCards = deckExhausted ? AliasTurnRules.ShuffleDeck(current.Cards) : current.Cards;
+        var nextIndex = deckExhausted ? 0 : nextCardIndex;
+        var shouldReview = current.Phase == "resolving";
         var next = current with
         {
             Scores = scores,
-            CurrentCardIndex = nextCardIndex,
+            Cards = nextCards,
+            CurrentCardIndex = nextIndex,
             CurrentTurnCorrect = current.CurrentTurnCorrect + (correct.Value ? 1 : 0),
             CurrentTurnSkipped = current.CurrentTurnSkipped + (correct.Value ? 0 : 1),
             TurnWords = words,
@@ -283,7 +289,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var nextTeam = (current.CurrentTeam + 1) % current.TeamNames.Length;
         var nextMembers = current.Members.Where(x => x.Team == nextTeam).ToArray();
         var nextMember = nextMembers[turnCounts.GetValueOrDefault(nextTeam.ToString()) % nextMembers.Length].MemberId;
-        var completed = current.Scores.GetValueOrDefault(currentKey) >= current.TargetScore;
+        var completed = AliasTurnRules.HasReachedTargetScore(current.Scores.GetValueOrDefault(currentKey), current.TargetScore);
         var next = current with
         {
             Phase = completed ? "completed" : "ready",
@@ -334,15 +340,6 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             current.TurnEndsAt.Value,
             "alias.timeout",
             JsonSerializer.SerializeToElement(new { }));
-    }
-
-    private static void Shuffle(AliasCard[] cards)
-    {
-        for (var i = cards.Length - 1; i > 0; i--)
-        {
-            var j = RandomNumberGenerator.GetInt32(i + 1);
-            (cards[i], cards[j]) = (cards[j], cards[i]);
-        }
     }
 
     private static bool IsIntegerInRange(JsonElement element, string name, int minimum, int maximum) =>

@@ -1129,3 +1129,36 @@ body.alias-bigscreen-active .alias-session-shell { position:fixed; inset:0; widt
 
 /* The previous QR span reset also hid the copy toast. */
 .lobby-screen .room-lobby-qr .copy-feedback { display:inline-flex; }
+
+
+/* Alias settings: keep the team heading and add control together, then show
+   team inputs in a predictable two-column grid. */
+.lobby-settings-modal .team-settings-block { min-width:0; margin: 2px 0 16px; }
+.lobby-settings-modal .team-name-header { display:flex; align-items:center; justify-content:flex-start; gap:10px; margin:0 0 10px; min-height:36px; }
+.lobby-settings-modal .team-name-header > strong { color:#f1f0e8; font-size:13px; letter-spacing:.08em; }
+.lobby-settings-modal .team-name-header .team-add-button { display:inline-grid; place-items:center; width:34px; height:34px; min-width:34px; padding:0; border:1px solid #555849; border-radius:9px; background:#292b23; color:#e8f5a4; font-size:22px; line-height:1; }
+.lobby-settings-modal .team-name-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.lobby-settings-modal .team-name-grid .team-setting-row { display:flex; min-width:0; gap:6px; align-items:center; }
+.lobby-settings-modal .team-name-grid .team-setting-row .field { flex:1 1 auto; min-width:0; }
+.lobby-settings-modal .team-name-grid .team-setting-row input { width:100%; min-width:0; }
+@media(max-width:380px) {
+  .lobby-settings-modal .team-name-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.lobby-settings-modal-content .lobby-settings-grid {
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,176px)) !important;
+  align-items:start;
+  gap:12px;
+}
+.lobby-settings-modal .lobby-settings-grid > .field { min-width:0; width:100%; }
+.lobby-settings-modal .lobby-settings-grid input[type="number"] { box-sizing:border-box; width:100%; min-width:0; }
+
+/* Mouse/touch activation should not leave a browser-blue focus state behind.
+   Keyboard focus remains clearly visible for TV remotes and accessibility. */
+.lobby-settings-modal button,
+.lobby-settings-modal input { -webkit-tap-highlight-color:transparent; }
+.lobby-settings-modal button:focus:not(:focus-visible) {
+  outline:none !important;
+  box-shadow:none !important;
+}
+.lobby-settings-modal button:active { filter:brightness(.96); }
