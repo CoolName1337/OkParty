@@ -97,7 +97,20 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void HostCanBeBigScreenWithoutConsumingPlayerSlot()
+        [Fact]
+    public void SwitchingHostToBigScreenReleasesItsPlayerSlotAndSwitchingBackConsumesIt()
+    {
+        var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: false);
+        room.SetBigScreen("host-id", true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
+        room.RemoveMember("host-id", "player-1");
+        room.SetBigScreen("host-id", false);
+        room.Start("host-id");
+        Assert.Equal(RoomStatus.InGame, room.Status);
+    }
+
+public void HostCanBeBigScreenWithoutConsumingPlayerSlot()
     {
         var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2, hostParticipates: true);
         room.SetBigScreen("host-id", true);
