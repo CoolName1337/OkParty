@@ -10,7 +10,7 @@ public sealed class AliasGameModuleTests
     private readonly AliasGameModule _module = new();
 
     private static JsonElement Settings(int targetScore = 2) =>
-        JsonDocument.Parse($$"""{"roundDurationSeconds":60,"targetScore":{{targetScore}},"teamMode":"balanced"}""").RootElement.Clone();
+        JsonDocument.Parse($$"""{"roundDurationSeconds":60,"targetScore":{{targetScore}}}""").RootElement.Clone();
 
     private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2)
     {
@@ -26,9 +26,9 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void ManualTeamMode_UsesLobbyAssignmentsAndCustomTeamNames()
+    public void Start_UsesPlayerTeamChoicesAndCustomTeamNames()
     {
-        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":75,"targetScore":40,"teamMode":"manual","teamOneName":"Cats","teamTwoName":"Dogs"}""");
+        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":75,"targetScore":40,"teamOneName":"Cats","teamTwoName":"Dogs"}""");
         var startedAt = DateTimeOffset.UtcNow;
         var result = _module.Start(new GameStartContext("room-1",
         [
@@ -50,25 +50,25 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void ManualTeamMode_RejectsMissingAssignmentsOrEmptyTeam()
+    public void Start_AutomaticallyAssignsPlayersWithoutTeamChoices()
     {
-        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":60,"targetScore":30,"teamMode":"manual"}""");
+        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":60,"targetScore":30,"teamCount":2}""");
         var startedAt = DateTimeOffset.UtcNow;
-        var missing = _module.Start(new GameStartContext("room-1",
+        var result = _module.Start(new GameStartContext("room-1",
         [
-            new GameParticipant("p1", "Player One", "0"),
-            new GameParticipant("p2", "Player Two")
-        ], startedAt), settings.RootElement);
-        var oneSided = _module.Start(new GameStartContext("room-1",
-        [
-            new GameParticipant("p1", "Player One", "0"),
-            new GameParticipant("p2", "Player Two", "0")
+            new GameParticipant("p1", "Player One"),
+            new GameParticipant("p2", "Player Two"),
+            new GameParticipant("p3", "Player Three"),
+            new GameParticipant("p4", "Player Four")
         ], startedAt), settings.RootElement);
 
-        Assert.False(missing.Accepted);
-        Assert.Equal("alias.team_assignment_required", missing.ErrorCode);
-        Assert.False(oneSided.Accepted);
-        Assert.Equal("alias.both_teams_required", oneSided.ErrorCode);
+        Assert.True(result.Accepted);
+        var teams = result.InitialState.GetProperty("members").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("memberId").GetString()!, x => x.GetProperty("team").GetInt32());
+        Assert.Equal(0, teams["p1"]);
+        Assert.Equal(1, teams["p2"]);
+        Assert.Equal(0, teams["p3"]);
+        Assert.Equal(1, teams["p4"]);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void CorrectAnswer_IncrementsScoreAndChangesTeam()
+    public void CorrectAnswer_IncrementsScoreWithoutEndingTeamTurn()
     {
         var (start, startedAt) = StartGame();
         using var payload = JsonDocument.Parse("{}");
@@ -93,8 +93,9 @@ public sealed class AliasGameModuleTests
 
         Assert.True(result.Accepted);
         Assert.Equal(1, result.State.GetProperty("scores").GetProperty("0").GetInt32());
-        Assert.Equal(1, result.State.GetProperty("currentTeam").GetInt32());
-        Assert.Equal("p2", result.State.GetProperty("currentTurnMemberId").GetString());
+        Assert.Equal(0, result.State.GetProperty("currentTeam").GetInt32());
+        Assert.Equal("p1", result.State.GetProperty("currentTurnMemberId").GetString());
+        Assert.Equal(1, result.State.GetProperty("currentTurnCorrect").GetInt32());
     }
 
     [Fact]
@@ -111,14 +112,18 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void ReachingTargetScore_CompletesGame()
+    public void ReachingTargetScore_CompletesGameAfterTimedTurnEnds()
     {
         var (start, startedAt) = StartGame(targetScore: 1);
         using var payload = JsonDocument.Parse("{}");
-        var result = _module.HandleCommand(start.InitialState,
+        var score = _module.HandleCommand(start.InitialState,
             new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(1)),
             "alias.correct", payload.RootElement);
+        var result = _module.HandleCommand(score.State,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 2, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
 
+        Assert.True(score.Accepted);
         Assert.True(result.Accepted);
         Assert.Equal("completed", result.State.GetProperty("phase").GetString());
     }
@@ -190,7 +195,7 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void TeamMembers_TakeTurnsInRotation()
+    public void TeamMembers_KeepTheirTeamUntilTimerExpires()
     {
         var (start, startedAt) = StartGame();
         using var payload = JsonDocument.Parse("{}");
@@ -198,12 +203,13 @@ public sealed class AliasGameModuleTests
             new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(1)),
             "alias.skip", payload.RootElement);
         var second = _module.HandleCommand(first.State,
-            new GameCommandContext("room-1", "room-1", "p2", "cmd-2", 2, startedAt.AddSeconds(2)),
+            new GameCommandContext("room-1", "room-1", "p1", "cmd-2", 2, startedAt.AddSeconds(2)),
             "alias.skip", payload.RootElement);
 
         Assert.True(first.Accepted);
         Assert.True(second.Accepted);
-        Assert.Equal("p3", second.State.GetProperty("currentTurnMemberId").GetString());
+        Assert.Equal(0, second.State.GetProperty("currentTeam").GetInt32());
+        Assert.Equal(2, second.State.GetProperty("currentTurnSkipped").GetInt32());
     }
 
     [Fact]
