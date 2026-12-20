@@ -21,7 +21,7 @@ public sealed class RoomLaunchService(
         var module = games.GetModule(room.GameSetup.GameId);
         if (module is null) return LaunchRoomResult.Conflict("game.module_not_registered");
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
-        var hostParticipatesAsPlayer = room.GameSetup.HostParticipatesAsPlayer && !hostIsBigScreen;
+        var hostParticipatesAsPlayer = !hostIsBigScreen;
         var participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
             .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
         if (hostParticipatesAsPlayer)
