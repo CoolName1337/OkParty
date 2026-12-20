@@ -16,8 +16,8 @@ public sealed class MediaService(
     public const long MaxFileBytes = 100L * 1024 * 1024;
     private static readonly HashSet<string> SupportedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "image/jpeg","image/png","image/gif","image/webp","video/mp4","video/webm",
-        "audio/mpeg","audio/wav","audio/ogg","audio/mp4"
+        "image/jpeg","image/png","image/gif","image/webp","image/avif","image/bmp","video/mp4","video/webm","video/quicktime",
+        "audio/mpeg","audio/wav","audio/ogg","audio/mp4","audio/flac"
     };
 
     public async Task<MediaAssetResponse> UploadAsync(Guid ownerUserId,IFormFile file,CancellationToken ct)
@@ -128,7 +128,12 @@ public sealed class MediaService(
     {
         if(element.ValueKind==JsonValueKind.Object)
         {
-            if(element.TryGetProperty("mediaAssetId",out var value)&&value.ValueKind==JsonValueKind.String&&Guid.TryParse(value.GetString(),out var id))ids.Add(id);
+            if(element.TryGetProperty("mediaAssetId",out var value))
+            {
+                if(value.ValueKind!=JsonValueKind.String||!Guid.TryParse(value.GetString(),out var id))
+                    throw new MediaValidationException("media.asset_reference_invalid");
+                ids.Add(id);
+            }
             foreach(var property in element.EnumerateObject())CollectAssetIds(property.Value,ids);
         }
         else if(element.ValueKind==JsonValueKind.Array)foreach(var item in element.EnumerateArray())CollectAssetIds(item,ids);
@@ -145,12 +150,16 @@ public sealed class MediaService(
             var brand=Encoding.ASCII.GetString(b.Slice(8,4));
             if(brand is "isom" or "iso2" or "mp41" or "mp42" or "avc1" or "M4V ")return "video/mp4";
             if(brand is "M4A " or "M4B ")return "audio/mp4";
+            if(brand is "avif" or "avis")return "image/avif";
+            if(brand is "qt  ")return "video/quicktime";
         }
         if(b.Length>=4&&b[0]==0x1A&&b[1]==0x45&&b[2]==0xDF&&b[3]==0xA3)return "video/webm";
         if(b.Length>=3&&Encoding.ASCII.GetString(b[..3])=="ID3")return "audio/mpeg";
         if(b.Length>=2&&b[0]==0xFF&&(b[1]&0xE0)==0xE0)return "audio/mpeg";
         if(b.Length>=12&&Encoding.ASCII.GetString(b[..4])=="RIFF"&&Encoding.ASCII.GetString(b.Slice(8,4))=="WAVE")return "audio/wav";
         if(b.Length>=4&&Encoding.ASCII.GetString(b[..4])=="OggS")return "audio/ogg";
+        if(b.Length>=4&&Encoding.ASCII.GetString(b[..4])=="fLaC")return "audio/flac";
+        if(b.Length>=2&&b[0]=='B'&&b[1]=='M')return "image/bmp";
         return null;
     }
 
