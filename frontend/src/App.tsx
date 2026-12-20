@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, MonitorPlay, Plus, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, MonitorPlay, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import AliasGameRenderer from "./AliasGameRenderer";
 import QuizGameRenderer, { type QuizState } from "./QuizGameRenderer";
@@ -393,6 +393,10 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogKind, setCatalogKind] = useState<"all" | "games" | "packs">("all");
+  const [catalogSort, setCatalogSort] = useState<"popular" | "name" | "newest">("popular");
   const [teamPickerOpen, setTeamPickerOpen] = useState<string | null>(null);
   const draftsDirty = useRef(false);
   const saveInFlight = useRef(false);
@@ -452,7 +456,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     document.body.classList.toggle("alias-bigscreen-active", activeBigScreen);
     return () => document.body.classList.remove("alias-bigscreen-active");
   }, [me?.isBigScreen, session?.state]);
-  useEffect(() => { void api<ContentItem[]>("/api/v1/content").then(setAvailablePacks).catch(() => setAvailablePacks([])); }, []);
+  useEffect(() => { let alive = true; void Promise.all([api<ContentItem[]>("/api/v1/content").catch(() => []), api<ContentItem[]>("/api/v1/content/discover?limit=100").catch(() => [])]).then(([owned, published]) => { if (!alive) return; const merged = new Map<string, ContentItem>(); [...owned, ...published].forEach(item => merged.set(item.id, item)); setAvailablePacks([...merged.values()]); }); return () => { alive = false; }; }, []);
   useEffect(() => {
     if (!room || draftsDirty.current) return;
     setDraftSettings({ roundDurationSeconds: Number(room.settings?.roundDurationSeconds ?? 60), targetScore: Number(room.settings?.targetScore ?? 30), teamCount: Number(room.settings?.teamCount ?? 2), teamOneName: String(room.settings?.teamOneName ?? "Команда 1"), teamTwoName: String(room.settings?.teamTwoName ?? "Команда 2"), teamThreeName: String(room.settings?.teamThreeName ?? "Команда 3"), teamFourName: String(room.settings?.teamFourName ?? "Команда 4"), teamFiveName: String(room.settings?.teamFiveName ?? "Команда 5"), teamSixName: String(room.settings?.teamSixName ?? "Команда 6"), teamSevenName: String(room.settings?.teamSevenName ?? "Команда 7"), teamEightName: String(room.settings?.teamEightName ?? "Команда 8"), skipPenalty: Boolean(room.settings?.skipPenalty ?? false), completeLastWordAfterTimeout: Boolean(room.settings?.completeLastWordAfterTimeout ?? true) });
@@ -465,6 +469,47 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
   const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
   const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
+  const chooseActivity = (game: Game, contentPackId?: string) => {
+    const preset = game.presets[0];
+    if (!preset) return;
+    setDraftGameId(game.definition.gameId);
+    setDraftPresetId(preset.presetId);
+    setDraftHostParticipates(preset.hostParticipatesAsPlayer);
+    setDraftContentPackIds(contentPackId ? [contentPackId] : []);
+    if (game.definition.gameId === "quiz") {
+      const defaults = preset.defaultSettings ?? {};
+      setDraftQuizSettings({
+        questionTimeSeconds: Number(defaults.questionTimeSeconds ?? 20),
+        pointsPerQuestion: Number(defaults.pointsPerQuestion ?? 1000),
+        shuffleQuestions: Boolean(defaults.shuffleQuestions ?? true),
+        speedBonusEnabled: Boolean(defaults.speedBonusEnabled ?? true),
+        speedBonusMaxPoints: Number(defaults.speedBonusMaxPoints ?? 500),
+        streakBonusEnabled: Boolean(defaults.streakBonusEnabled ?? true),
+        streakBonusEvery: Number(defaults.streakBonusEvery ?? 3),
+        streakBonusPoints: Number(defaults.streakBonusPoints ?? 250),
+        hostConfirmsNextQuestion: Boolean(defaults.hostConfirmsNextQuestion ?? true),
+        nextQuestionDelaySeconds: Number(defaults.nextQuestionDelaySeconds ?? 5)
+      });
+    }
+    if (game.definition.gameId === "alias") {
+      const defaults = preset.defaultSettings ?? {};
+      setDraftSettings(current => ({ ...current,
+        roundDurationSeconds: Number(defaults.roundDurationSeconds ?? 60),
+        targetScore: Number(defaults.targetScore ?? 30),
+        teamCount: Number(defaults.teamCount ?? 2)
+      }));
+    }
+    draftsDirty.current = true;
+    setCatalogOpen(false);
+    setError("");
+  };
+  const catalogGames = games.filter(game => catalogKind !== "packs" && (game.definition.displayName + " " + game.definition.description).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
+  const catalogPacks = availablePacks.filter(pack => catalogKind !== "games"
+    && games.some(game => game.definition.supportedContentTypeIds?.includes(pack.contentTypeId))
+    && (pack.title + " " + (pack.description ?? "")).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
+  const sortedCatalogGames = [...catalogGames].sort((a,b) => catalogSort === "name" ? a.definition.displayName.localeCompare(b.definition.displayName, "ru") : 0);
+  const sortedCatalogPacks = [...catalogPacks].sort((a,b) => catalogSort === "name" ? a.title.localeCompare(b.title, "ru") : catalogSort === "newest" ? b.updatedAt.localeCompare(a.updatedAt) : 0);
+  const currentPackTitles = room.contentPacks?.map(pack => pack.title) ?? [];
   const copyText = async (value: string) => {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
@@ -616,13 +661,48 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     <div className="lobby-topbar">
       <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}<div className="room-head-actions"/>
     </div>
+    {catalogOpen && <section className="room-catalog-overlay" aria-label="Каталог игр и паков">
+      <header className="room-catalog-header">
+        <div><span className="eyebrow">OKPARTY · КАТАЛОГ</span><h1>Во что сыграем?</h1><p>Выбери другой режим или подходящий набор контента. Комната и участники останутся на месте.</p></div>
+        <button className="icon-button" onClick={()=>setCatalogOpen(false)} aria-label="Вернуться в комнату"><X size={22}/></button>
+      </header>
+      <div className="room-catalog-toolbar">
+        <label className="room-catalog-search"><Search size={18}/><input value={catalogQuery} onChange={e=>setCatalogQuery(e.target.value)} placeholder="Найти игру или пак…"/></label>
+        <div className="room-catalog-filters"><button className={catalogKind==="all"?"active":""} onClick={()=>setCatalogKind("all")}>Всё</button><button className={catalogKind==="games"?"active":""} onClick={()=>setCatalogKind("games")}>Режимы</button><button className={catalogKind==="packs"?"active":""} onClick={()=>setCatalogKind("packs")}>Паки</button></div>
+        <label className="room-catalog-sort"><SlidersHorizontal size={15}/><select value={catalogSort} onChange={e=>setCatalogSort(e.target.value as "popular"|"name"|"newest")}><option value="popular">По популярности</option><option value="name">По названию</option><option value="newest">Сначала новые паки</option></select></label>
+      </div>
+      {(catalogKind==="all" || catalogKind==="games") && <section className="room-catalog-section"><div className="room-catalog-section-title"><div><span className="eyebrow">РЕЖИМЫ</span><h2>Игры</h2></div><small>{sortedCatalogGames.length} доступно</small></div><div className="room-catalog-grid">
+        {sortedCatalogGames.map((game,index)=><button type="button" className={draftGameId===game.definition.gameId?"room-catalog-card selected":"room-catalog-card"} key={game.definition.gameId} onClick={()=>chooseActivity(game)}>
+          <span className={"room-catalog-art art-"+(index%2===0?"lime":"lilac")}><Gamepad2 size={25}/><small>{String(index+1).padStart(2,"0")}</small></span>
+          <span className="room-catalog-card-copy"><strong>{game.definition.displayName}</strong><small>{game.definition.description || "Играй вместе с друзьями"}</small><em>{game.presets[0]?.minimumPlayers ?? game.definition.minimumPlayers}–{game.presets[0]?.maximumPlayers ?? game.definition.maximumPlayers} игроков</em></span>
+          <span className="room-catalog-card-action">{draftGameId===game.definition.gameId?"Выбрано":"Выбрать"} <ArrowRight size={15}/></span>
+        </button>)}
+        {!sortedCatalogGames.length && <p className="room-catalog-empty">По этому запросу игры не найдены.</p>}
+      </div></section>}
+      {(catalogKind==="all" || catalogKind==="packs") && <section className="room-catalog-section"><div className="room-catalog-section-title"><div><span className="eyebrow">КОНТЕНТ</span><h2>Паки</h2></div><small>{sortedCatalogPacks.length} доступно</small></div><div className="room-catalog-grid pack-grid">
+        {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;return <button type="button" className={selected?"room-catalog-card room-catalog-pack selected":"room-catalog-card room-catalog-pack"} key={pack.id} onClick={()=>compatibleGame&&chooseActivity(compatibleGame,pack.id)}>
+          <span className="room-catalog-art pack-art"><FileText size={24}/></span><span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{pack.visibility==="public"?"Опубликованный пак":"Доступный пак"} · v{pack.currentVersion}</em></span><span className="room-catalog-card-action">{selected?"Выбрано":"Выбрать"} <ArrowRight size={15}/></span>
+        </button>;})}
+        {!sortedCatalogPacks.length && <p className="room-catalog-empty">Паки не найдены. Попробуй другой фильтр или запрос.</p>}
+      </div></section>}
+    </section>}
+    {catalogOpen && <div className="room-catalog-room-strip"><div className="room-catalog-strip-room"><strong>{code}</strong><span>КОД КОМНАТЫ</span></div><div className="room-catalog-strip-players"><Users size={17}/><strong>{playerCount}</strong><span>участников</span></div><div className="room-catalog-strip-game"><Gamepad2 size={17}/><span>{selectedActivity?.definition.displayName ?? room.gameId}</span></div><button className="button primary" onClick={()=>setCatalogOpen(false)}>Вернуться в комнату <ArrowRight size={16}/></button></div>}
     <div className="room-lobby-layout">
       <section className="room-lobby-panel room-lobby-activity">
-        <div className="eyebrow">ВЫБРАННАЯ ИГРА</div>
-        <div className="activity-cover"><Gamepad2 size={38}/></div>
-        <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
-        <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
-        {isHost && <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><FileText size={18}/> Настройки игры</button>}
+        <div className="activity-card-heading"><div className="eyebrow">ТЕКУЩИЙ РЕЖИМ</div><span className="activity-live-dot"/> <small>ГОТОВ К ИГРЕ</small></div>
+        <button type="button" className="activity-cover activity-preview-trigger" onClick={()=>{setCatalogOpen(true);setCatalogKind("all");}} aria-label="Открыть каталог игр и паков">
+          <Gamepad2 size={38}/><span>ИЗМЕНИТЬ ИГРУ <ArrowRight size={15}/></span>
+        </button>
+        <div className="activity-card-copy">
+          <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
+          <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
+          <div className="activity-facts"><span>{room.minimumPlayers}–{room.maximumPlayers} игроков</span><span>{selectedActivityPreset?.displayName ?? "Стандартные правила"}</span></div>
+          {currentPackTitles.length > 0 && <div className="activity-selected-packs"><small>ВЫБРАННЫЕ ПАКИ</small>{currentPackTitles.map(title=><span key={title}>{title}</span>)}</div>}
+        </div>
+        {isHost && <div className="activity-card-actions">
+          <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><SlidersHorizontal size={17}/> Настройки игры</button>
+          <button className="button subtle lobby-change-game" onClick={()=>{setCatalogOpen(true);setCatalogKind("all");}}><Search size={16}/> Сменить игру или пак</button>
+        </div>}
       </section>
 
       <section className="room-lobby-panel room-lobby-players">
