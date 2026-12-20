@@ -39,6 +39,19 @@ const getRemoteDirection = (event: KeyboardEvent): "up" | "down" | "left" | "rig
   if (key === "ArrowRight" || event.keyCode === 22 || event.which === 22) return "right";
   return null;
 };
+const isRemoteConfirm = (event: KeyboardEvent) =>
+  (event.key !== "Enter" && event.key !== " ") &&
+  (event.keyCode === 23 || event.which === 23);
+
+const activateTvFocus = () => {
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || active === document.body) return false;
+  if (active.matches("button, a[href], input, select, [role='button']")) {
+    active.click();
+    return true;
+  }
+  return false;
+};
 
 const moveTvFocus = (selector: string, direction: "up" | "down" | "left" | "right") => {
   const controls = Array.from(document.querySelectorAll<HTMLElement>(selector))
@@ -129,8 +142,12 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
     });
     const onRemoteKey = (event: KeyboardEvent) => {
       const direction = getRemoteDirection(event);
-      if (!direction) return;
       const active = document.activeElement as HTMLElement | null;
+      if (!direction && isRemoteConfirm(event)) {
+        if (activateTvFocus()) event.preventDefault();
+        return;
+      }
+      if (!direction) return;
       // Let native text fields and selects consume their own directional keys.
       if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) return;
       document.body.classList.add("tv-remote-active");
@@ -432,8 +449,12 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     });
     const onRemoteKey = (event: KeyboardEvent) => {
       const direction = getRemoteDirection(event);
-      if (!direction) return;
       const current = document.activeElement as HTMLElement | null;
+      if (!direction && isRemoteConfirm(event)) {
+        if (activateTvFocus()) event.preventDefault();
+        return;
+      }
+      if (!direction) return;
       if (current && ["INPUT", "SELECT", "TEXTAREA"].includes(current.tagName)) return;
       document.body.classList.add("tv-remote-active");
       if (moveTvFocus(selector, direction)) event.preventDefault();
