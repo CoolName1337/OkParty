@@ -358,7 +358,7 @@ rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IR
     try
     {
         var member = room.AddMember(Guid.NewGuid().ToString("N"), request.DisplayName,
-            request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, DateTimeOffset.UtcNow, identity.Id, isBigScreen: false);
+            RoomRole.Player, DateTimeOffset.UtcNow, identity.Id, isBigScreen: false);
         await repository.SaveAsync(room, ct);
         return Results.Ok(new { member = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen, member.TeamId), room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
     }
