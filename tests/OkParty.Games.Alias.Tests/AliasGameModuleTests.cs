@@ -160,6 +160,36 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
+    public void NextTeamMustAuthorizeStartingItsTurn()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var timeout = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 1, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
+        var resolved = _module.HandleCommand(timeout.State,
+            new GameCommandContext("room-1", "room-1", "p1", "resolve-1", 2, startedAt.AddSeconds(62)),
+            "alias.correct", payload.RootElement);
+        var review = _module.HandleCommand(resolved.State,
+            new GameCommandContext("room-1", "room-1", "host", "review-1", 3, startedAt.AddSeconds(63), "Host"),
+            "alias.host.finish-review", payload.RootElement);
+
+        Assert.Equal("ready", review.State.GetProperty("phase").GetString());
+        Assert.Equal("p2", review.State.GetProperty("currentTurnMemberId").GetString());
+        var denied = _module.HandleCommand(review.State,
+            new GameCommandContext("room-1", "room-1", "p1", "start-wrong", 4, startedAt.AddSeconds(64)),
+            "alias.start_turn", payload.RootElement);
+        Assert.False(denied.Accepted);
+
+        var started = _module.HandleCommand(review.State,
+            new GameCommandContext("room-1", "room-1", "p2", "start-right", 5, startedAt.AddSeconds(65)),
+            "alias.start_turn", payload.RootElement);
+        Assert.True(started.Accepted);
+        Assert.Equal("playing", started.State.GetProperty("phase").GetString());
+        Assert.Equal(startedAt.AddSeconds(125), started.State.GetProperty("turnEndsAt").GetDateTimeOffset());
+    }
+
+    [Fact]
     public void HostCanAdvanceTurnFromBigScreenWithoutBeingAnAliasPlayer()
     {
         var (start, startedAt) = StartGame();
