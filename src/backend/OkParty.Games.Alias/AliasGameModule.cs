@@ -9,7 +9,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 {
     private static readonly JsonSerializerOptions StateJsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement DefaultSettings = JsonDocument.Parse("""
-        { "roundDurationSeconds": 60, "targetScore": 30, "teamCount": 2 }
+        { "roundDurationSeconds": 60, "targetScore": 30, "teamCount": 2, "skipPenalty": false, "repeatLastWordUntilTurnEnds": false }
         """).RootElement.Clone();
     private static readonly JsonElement SettingsSchema = JsonDocument.Parse("""
         {
@@ -25,7 +25,9 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "teamFiveName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamSixName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamSevenName": { "type": "string", "minLength": 2, "maxLength": 24 },
-            "teamEightName": { "type": "string", "minLength": 2, "maxLength": 24 }
+            "teamEightName": { "type": "string", "minLength": 2, "maxLength": 24 },
+            "skipPenalty": { "type": "boolean" },
+            "repeatLastWordUntilTurnEnds": { "type": "boolean" }
           }
         }
         """).RootElement.Clone();
@@ -64,7 +66,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
-        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName" };
+        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName", "skipPenalty", "repeatLastWordUntilTurnEnds" };
         foreach (var property in overrides.EnumerateObject())
             if (!allowed.Contains(property.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
         var merged = JsonNode.Parse(preset.DefaultSettings.GetRawText())!.AsObject();
@@ -78,7 +80,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             !IsTeamNameValid(settings, "teamOneName") || !IsTeamNameValid(settings, "teamTwoName") ||
             !IsTeamNameValid(settings, "teamThreeName") || !IsTeamNameValid(settings, "teamFourName") ||
             !IsTeamNameValid(settings, "teamFiveName") || !IsTeamNameValid(settings, "teamSixName") ||
-            !IsTeamNameValid(settings, "teamSevenName") || !IsTeamNameValid(settings, "teamEightName"))
+            !IsTeamNameValid(settings, "teamSevenName") || !IsTeamNameValid(settings, "teamEightName") || !IsBoolean(settings, "skipPenalty") || !IsBoolean(settings, "repeatLastWordUntilTurnEnds"))
             return GameSetupValidation.Reject("game.settings_out_of_range");
         return GameSetupValidation.Accept(preset, settings);
     }
@@ -90,14 +92,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var members = context.Participants.Select(p => new AliasMember(
             p.MemberId, p.DisplayName,
             int.TryParse(p.TeamId, out var assignedTeam) && assignedTeam >= 0 && assignedTeam < teamCount ? assignedTeam : -1)).ToArray();
-        var teamSizes = Enumerable.Range(0, teamCount).ToDictionary(team => team, team => members.Count(member => member.Team == team));
-        for (var index = 0; index < members.Length; index++)
-        {
-            if (members[index].Team >= 0) continue;
-            var nextTeam = teamSizes.OrderBy(pair => pair.Value).ThenBy(pair => pair.Key).First().Key;
-            members[index] = members[index] with { Team = nextTeam };
-            teamSizes[nextTeam]++;
-        }
+        if (members.Any(member => member.Team < 0)) return RejectStart("alias.all_players_must_choose_team");
         if (Enumerable.Range(0, teamCount).Any(team => members.All(x => x.Team != team)))
             return RejectStart(teamCount == 2 ? "alias.both_teams_required" : "alias.all_teams_required");
         var teamNames = Enumerable.Range(0, teamCount).Select(team => ReadTeamName(settings, team switch { 0 => "teamOneName", 1 => "teamTwoName", 2 => "teamThreeName", 3 => "teamFourName", 4 => "teamFiveName", 5 => "teamSixName", 6 => "teamSevenName", _ => "teamEightName" }, $"Команда {team + 1}")).ToArray();
@@ -107,7 +102,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (packs.Any(pack => !string.Equals(pack.ContentTypeId, "alias.words", StringComparison.OrdinalIgnoreCase)))
             return RejectStart("alias.content_type_not_supported");
         var cards = packs.Length == 0
-            ? BuiltInWords.Select(word => new AliasCard(word, Array.Empty<string>())).ToArray()
+            ? BuiltInWords.Select(word => new AliasCard(word)).ToArray()
             : packs.SelectMany(ReadAliasCards)
                 .GroupBy(card => card.Text, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToArray();
@@ -117,7 +112,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0),
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0), members,
-            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames, 0, 0), StateJsonOptions);
+            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames, 0, 0, null, (settings.TryGetProperty("skipPenalty", out var skipPenalty) && skipPenalty.ValueKind == JsonValueKind.True), (settings.TryGetProperty("repeatLastWordUntilTurnEnds", out var repeatLastWord) && repeatLastWord.ValueKind == JsonValueKind.True)), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
         {
             new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new
@@ -187,11 +182,10 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             }
         }
 
-        var isPenalty = commandType is "alias.penalty" or "alias.host.penalty";
         var correct = commandType switch
         {
             "alias.correct" or "alias.host.correct" => true,
-            "alias.skip" or "alias.host.skip" or "alias.penalty" or "alias.host.penalty" => false,
+            "alias.skip" or "alias.host.skip" => false,
             _ => (bool?)null
         };
         if (correct is null) return Reject(state, "platform.unknown_command");
@@ -199,15 +193,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var scores = new Dictionary<string, int>(current.Scores);
         var teamKey = current.CurrentTeam.ToString();
         if (correct.Value) scores[teamKey] = scores.GetValueOrDefault(teamKey) + 1;
-        else if (isPenalty) scores[teamKey] = Math.Max(0, scores.GetValueOrDefault(teamKey) - 1);
+        else if (current.SkipPenalty) scores[teamKey] = Math.Max(0, scores.GetValueOrDefault(teamKey) - 1);
         var next = current with
         {
             Scores = scores,
-            CurrentCardIndex = current.CurrentCardIndex + 1,
+            CurrentCardIndex = current.RepeatLastWordUntilTurnEnds && current.CurrentCardIndex >= current.Cards.Length - 1 ? current.Cards.Length - 1 : current.CurrentCardIndex + 1,
             CurrentTurnCorrect = current.CurrentTurnCorrect + (correct.Value ? 1 : 0),
             CurrentTurnSkipped = current.CurrentTurnSkipped + (correct.Value ? 0 : 1)
         };
-        var completed = next.CurrentCardIndex >= next.Cards.Length;
+        var completed = !current.RepeatLastWordUntilTurnEnds && next.CurrentCardIndex >= next.Cards.Length;
         if (completed) next = next with { Phase = "completed", TurnEndsAt = null };
         var nextState = JsonSerializer.SerializeToElement(next, StateJsonOptions);
         var eventPayload = JsonSerializer.SerializeToElement(new
@@ -218,7 +212,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         });
         return new GameCommandResult(true, null, nextState, new[]
         {
-            new GameEvent(isPenalty ? "alias.forbidden_word_penalty" : correct.Value ? "alias.answer_correct" : "alias.card_skipped", eventPayload)
+            new GameEvent(correct.Value ? "alias.answer_correct" : "alias.card_skipped", eventPayload)
         });
     }
 
@@ -260,13 +254,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var projected = JsonNode.Parse(state.GetRawText())!.AsObject();
         projected.Remove("cards");
         projected.Remove("contentPacks");
-        if (viewer.MemberId == current.CurrentTurnMemberId &&
-            current.CurrentCardIndex >= 0 && current.CurrentCardIndex < current.Cards.Length)
-        {
-            var card = current.Cards[current.CurrentCardIndex];
-            projected["currentWord"] = card.Text;
-            projected["forbiddenWords"] = JsonSerializer.SerializeToNode(card.ForbiddenWords, StateJsonOptions);
-        }
+        if (viewer.MemberId == current.CurrentTurnMemberId && current.CurrentCardIndex >= 0 && current.CurrentCardIndex < current.Cards.Length)
+            projected["currentWord"] = current.Cards[current.CurrentCardIndex].Text;
         else
         {
             projected.Remove("currentWord");
@@ -299,6 +288,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         !element.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Number &&
         value.TryGetInt32(out var parsed) && parsed >= minimum && parsed <= maximum;
 
+    private static bool IsBoolean(JsonElement settings, string name) => settings.TryGetProperty(name, out var value) && (value.ValueKind is JsonValueKind.True or JsonValueKind.False);
+
     private static bool IsTeamNameValid(JsonElement settings, string name) =>
         !settings.TryGetProperty(name, out var value) ||
         value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: >= 2 and <= 24 };
@@ -318,13 +309,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
                     continue;
                 var value = text.GetString()?.Trim();
                 if (string.IsNullOrWhiteSpace(value)) continue;
-                var forbidden = word.TryGetProperty("forbiddenWords", out var forbiddenWords)
-                    && forbiddenWords.ValueKind == JsonValueKind.Array
-                    ? forbiddenWords.EnumerateArray()
-                        .Where(item => item.ValueKind == JsonValueKind.String)
-                        .Select(item => item.GetString()!.Trim()).ToArray()
-                    : Array.Empty<string>();
-                yield return new AliasCard(value, forbidden);
+                yield return new AliasCard(value);
             }
             yield break;
         }
@@ -333,12 +318,12 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (pack.Cards is not null)
         {
             foreach (var card in pack.Cards)
-                yield return new AliasCard(card.Text, card.ForbiddenWords.ToArray());
+                yield return new AliasCard(card.Text);
         }
         else if (pack.Words is not null)
         {
             foreach (var word in pack.Words)
-                yield return new AliasCard(word, Array.Empty<string>());
+                yield return new AliasCard(word);
         }
     }
 
@@ -352,7 +337,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         Dictionary<string, int> Scores, Dictionary<string, int> TeamTurnCounts, AliasMember[] Members,
         int CurrentCardIndex, AliasCard[] Cards, GameContentPackSnapshot[] ContentPacks,
         DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, string[] TeamNames,
-        int CurrentTurnCorrect = 0, int CurrentTurnSkipped = 0, int? PausedRemainingSeconds = null);
+        int CurrentTurnCorrect = 0, int CurrentTurnSkipped = 0, int? PausedRemainingSeconds = null,
+        bool SkipPenalty = false, bool RepeatLastWordUntilTurnEnds = false);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
-    private sealed record AliasCard(string Text, string[] ForbiddenWords);
+    private sealed record AliasCard(string Text);
 }
