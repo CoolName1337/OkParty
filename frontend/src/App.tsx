@@ -470,7 +470,9 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
 
   const teamCount = Math.max(2, Math.min(8, Number(draftSettings.teamCount ?? 2)));
   const teamNames = [draftSettings.teamOneName, draftSettings.teamTwoName, draftSettings.teamThreeName, draftSettings.teamFourName, draftSettings.teamFiveName, draftSettings.teamSixName, draftSettings.teamSevenName, draftSettings.teamEightName];
-  const teamsReady = playerCount >= teamCount;
+  const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
+  const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
+  const teamsReady = playerCount >= teamCount && assignedTeamCounts.filter(count => count === 0).length <= unassignedPlayers;
   if (room.status === "Waiting") return <main className={`room-wrap lobby-screen${me.isBigScreen ? " big-screen-mode" : ""}`}>
     <div className="lobby-topbar">
       <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}<div className="room-head-actions"/>
@@ -513,7 +515,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         </div>}
         <button className="room-lobby-qr" onClick={copy} title="Скопировать ссылку подключения"><QRCodeSVG value={window.location.origin + "/join/" + code} size={190} level="M" bgColor="transparent" fgColor="#f4f1e8" includeMargin/><span>{inviteCopied ? "ССЫЛКА СКОПИРОВАНА" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ ССЫЛКУ"}</span></button>
       </section>
-      <div className="room-lobby-launch">{isHost && <button className="button primary" disabled={busy || playerCount < room.minimumPlayers || !teamsReady} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{playerCount < room.minimumPlayers ? `Нужно ещё ${room.minimumPlayers-playerCount} игрок.` : "Можно начинать"}{playerCount < teamCount ? ` · для ${teamCount} команд нужно минимум ${teamCount} игрока` : ""}</span></div>
+      <div className="room-lobby-launch">{isHost && <button className="button primary" disabled={busy || playerCount < room.minimumPlayers || !teamsReady} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{playerCount < room.minimumPlayers ? `Нужно ещё ${room.minimumPlayers-playerCount} игрок.` : "Можно начинать"}{playerCount < teamCount ? ` · для ${teamCount} команд нужно минимум ${teamCount} игрока` : !teamsReady ? " · выбери хотя бы одного игрока для каждой команды" : ""}</span></div>
     </div>
     {error && <div className="inline-error"><X size={15}/>{error}</div>}
   </main>;
