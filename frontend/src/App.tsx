@@ -29,6 +29,50 @@ const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
 const go = (path: string) => { window.history.pushState({}, "", path); window.dispatchEvent(new PopStateEvent("popstate")); };
 const prettyError = (error: unknown) => error instanceof Error ? error.message : "Что-то пошло не так";
 
+// Android TV remotes are exposed inconsistently by TV browsers: some send
+// KeyboardEvent.key, others only the Android keyCode/which value.
+const getRemoteDirection = (event: KeyboardEvent): "up" | "down" | "left" | "right" | null => {
+  const key = event.key;
+  if (key === "ArrowUp" || event.keyCode === 19 || event.which === 19) return "up";
+  if (key === "ArrowDown" || event.keyCode === 20 || event.which === 20) return "down";
+  if (key === "ArrowLeft" || event.keyCode === 21 || event.which === 21) return "left";
+  if (key === "ArrowRight" || event.keyCode === 22 || event.which === 22) return "right";
+  return null;
+};
+
+const moveTvFocus = (selector: string, direction: "up" | "down" | "left" | "right") => {
+  const controls = Array.from(document.querySelectorAll<HTMLElement>(selector))
+    .filter(element => element.getClientRects().length > 0
+      && getComputedStyle(element).visibility !== "hidden"
+      && !element.hasAttribute("disabled")
+      && element.getAttribute("aria-hidden") !== "true");
+  if (!controls.length) return false;
+  const current = document.activeElement as HTMLElement | null;
+  if (!current || current === document.body || !controls.includes(current)) {
+    const first = controls[0];
+    first.focus();
+    first.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  }
+  const rect = current.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const candidates = controls.map(element => {
+    const target = element.getBoundingClientRect();
+    const dx = target.left + target.width / 2 - cx;
+    const dy = target.top + target.height / 2 - cy;
+    const primary = direction === "right" ? dx : direction === "left" ? -dx : direction === "down" ? dy : -dy;
+    const cross = direction === "left" || direction === "right" ? Math.abs(dy) : Math.abs(dx);
+    return { element, primary, score: primary + cross * 1.65 };
+  }).filter(item => item.element !== current && item.primary > 2);
+  candidates.sort((a, b) => a.score - b.score);
+  const next = candidates[0]?.element;
+  if (!next) return false;
+  next.focus();
+  next.scrollIntoView({ block: "nearest", inline: "nearest" });
+  return true;
+};
+
 export default function App() {
   const [route, setRoute] = useState(window.location.pathname);
   const [games, setGames] = useState<Game[]>([]);
@@ -77,19 +121,27 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
 
   useEffect(() => {
     if (!tvMode) return;
+    const selector = ".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home select:not(:disabled), .tv-home a[href], .tv-home [tabindex]:not([tabindex='-1'])";
+    const firstFocus = window.requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>(selector);
+      first?.focus();
+      first?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
     const onRemoteKey = (event: KeyboardEvent) => {
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      const direction = getRemoteDirection(event);
+      if (!direction) return;
       const active = document.activeElement as HTMLElement | null;
+      // Let native text fields and selects consume their own directional keys.
       if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) return;
-      const controls = Array.from(document.querySelectorAll<HTMLElement>(".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home a[href]"));
-      if (!controls.length) return;
-      const index = controls.indexOf(active as HTMLElement);
-      const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
-      controls[(index + (forward ? 1 : -1) + controls.length) % controls.length].focus();
-      event.preventDefault();
+      document.body.classList.add("tv-remote-active");
+      if (moveTvFocus(selector, direction)) event.preventDefault();
     };
-    window.addEventListener("keydown", onRemoteKey);
-    return () => window.removeEventListener("keydown", onRemoteKey);
+    window.addEventListener("keydown", onRemoteKey, true);
+    return () => {
+      window.cancelAnimationFrame(firstFocus);
+      window.removeEventListener("keydown", onRemoteKey, true);
+      document.body.classList.remove("tv-remote-active");
+    };
   }, [tvMode]);
 
   const saveName = (value: string) => { setName(value); localStorage.setItem("okparty-name", value); };
@@ -369,38 +421,29 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
       ".big-screen-mode button:not(:disabled)", ".big-screen-mode select:not(:disabled)",
       ".big-screen-mode input:not(:disabled)", ".big-screen-mode a[href]",
       ".alias-session-shell.is-big-screen button:not(:disabled)",
-      ".alias-session-shell.is-big-screen a[href]"
+      ".alias-session-shell.is-big-screen a[href]",
+      ".big-screen-mode [tabindex]:not([tabindex='-1'])",
+      ".alias-session-shell.is-big-screen [tabindex]:not([tabindex='-1'])"
     ].join(", ");
+    const firstFocus = window.requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>(selector);
+      first?.focus();
+      first?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
     const onRemoteKey = (event: KeyboardEvent) => {
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      const direction = getRemoteDirection(event);
+      if (!direction) return;
       const current = document.activeElement as HTMLElement | null;
       if (current && ["INPUT", "SELECT", "TEXTAREA"].includes(current.tagName)) return;
-      const controls = Array.from(document.querySelectorAll<HTMLElement>(selector))
-        .filter(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden");
-      if (!controls.length) return;
-      if (!current || current === document.body || !controls.includes(current)) {
-        controls[0].focus();
-        controls[0].scrollIntoView({ block: "nearest", inline: "nearest" });
-        event.preventDefault();
-        return;
-      }
-      const rect = current.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const candidates = controls.map(element => {
-        const target = element.getBoundingClientRect();
-        const dx = target.left + target.width / 2 - cx;
-        const dy = target.top + target.height / 2 - cy;
-        const primary = event.key === "ArrowRight" ? dx : event.key === "ArrowLeft" ? -dx : event.key === "ArrowDown" ? dy : -dy;
-        const cross = event.key === "ArrowLeft" || event.key === "ArrowRight" ? Math.abs(dy) : Math.abs(dx);
-        return { element, primary, score: primary + cross * 1.8 };
-      }).filter(item => item.element !== current && item.primary > 2);
-      candidates.sort((left, right) => left.score - right.score);
-      const next = candidates[0]?.element;
-      if (next) { next.focus(); next.scrollIntoView({ block: "nearest", inline: "nearest" }); event.preventDefault(); }
+      document.body.classList.add("tv-remote-active");
+      if (moveTvFocus(selector, direction)) event.preventDefault();
     };
-    window.addEventListener("keydown", onRemoteKey);
-    return () => window.removeEventListener("keydown", onRemoteKey);
+    window.addEventListener("keydown", onRemoteKey, true);
+    return () => {
+      window.cancelAnimationFrame(firstFocus);
+      window.removeEventListener("keydown", onRemoteKey, true);
+      document.body.classList.remove("tv-remote-active");
+    };
   }, [me?.isBigScreen]);  const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
   const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
   const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
