@@ -125,8 +125,8 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
           <div ref={wordCardRef} className="alias-player-word" onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel}>{active.currentWord ?? "Загружаем слово…"}</div>
           <div className="alias-player-swipe-hint"><span>← Пропустить</span><span>Угадали →</span></div>
           <div className="alias-player-actions">
-            <button className="alias-player-correct" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.correct")}><Check size={24}/> Угадали</button>
-            <button className="alias-player-skip" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.skip")}><ArrowRight size={24}/> Пропустить</button>
+            <button className="alias-player-skip" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.skip")}><ArrowLeft size={24}/> Пропустить</button>
+            <button className="alias-player-correct" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.correct")}><Check size={24}/> Угадали <ArrowRight size={20}/></button>
           </div>
         </> : <div className="alias-player-waiting"><span>СЕЙЧАС ОБЪЯСНЯЕТ</span><strong>{explainer}</strong><small>Твой ход будет позже</small></div>}
       </>}
