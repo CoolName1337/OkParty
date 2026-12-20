@@ -9,10 +9,10 @@ public sealed class AliasGameModuleTests
 {
     private readonly AliasGameModule _module = new();
 
-    private static JsonElement Settings(int targetScore = 2, bool skipPenalty = false, bool repeatLastWordUntilTurnEnds = false) =>
-        JsonDocument.Parse(JsonSerializer.Serialize(new { roundDurationSeconds = 60, targetScore, teamCount = 2, skipPenalty, repeatLastWordUntilTurnEnds })).RootElement.Clone();
+    private static JsonElement Settings(int targetScore = 2, bool skipPenalty = false) =>
+        JsonDocument.Parse(JsonSerializer.Serialize(new { roundDurationSeconds = 60, targetScore, teamCount = 2, skipPenalty })).RootElement.Clone();
 
-    private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2, bool skipPenalty = false, bool repeatLastWordUntilTurnEnds = false)
+    private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2, bool skipPenalty = false)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var start = new AliasGameModule().Start(
@@ -21,7 +21,7 @@ public sealed class AliasGameModuleTests
                 new GameParticipant("p1", "Player One", "0"),
                 new GameParticipant("p2", "Player Two", "1"),
                 new GameParticipant("p3", "Player Three", "0")
-            ], startedAt), Settings(targetScore, skipPenalty, repeatLastWordUntilTurnEnds));
+            ], startedAt), Settings(targetScore, skipPenalty));
         return (start, startedAt);
     }
 
@@ -114,13 +114,21 @@ public sealed class AliasGameModuleTests
         var score = _module.HandleCommand(start.InitialState,
             new GameCommandContext("room-1", "room-1", "p1", "cmd-1", 1, startedAt.AddSeconds(1)),
             "alias.correct", payload.RootElement);
-        var result = _module.HandleCommand(score.State,
+        var timeout = _module.HandleCommand(score.State,
             new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 2, startedAt.AddSeconds(61)),
             "alias.timeout", payload.RootElement);
+        var finalWord = _module.HandleCommand(timeout.State,
+            new GameCommandContext("room-1", "room-1", "p1", "cmd-final", 3, startedAt.AddSeconds(62)),
+            "alias.correct", payload.RootElement);
+        var completed = _module.HandleCommand(finalWord.State,
+            new GameCommandContext("room-1", "room-1", "host", "finish-review", 4, startedAt.AddSeconds(63), "Host"),
+            "alias.host.finish-review", payload.RootElement);
 
         Assert.True(score.Accepted);
-        Assert.True(result.Accepted);
-        Assert.Equal("completed", result.State.GetProperty("phase").GetString());
+        Assert.Equal("resolving", timeout.State.GetProperty("phase").GetString());
+        Assert.Equal("review", finalWord.State.GetProperty("phase").GetString());
+        Assert.True(completed.Accepted);
+        Assert.Equal("completed", completed.State.GetProperty("phase").GetString());
     }
 
     [Fact]
@@ -145,8 +153,40 @@ public sealed class AliasGameModuleTests
             "alias.timeout", payload.RootElement);
 
         Assert.True(result.Accepted);
-        Assert.Equal(1, result.State.GetProperty("currentTeam").GetInt32());
-        Assert.Equal("p2", result.State.GetProperty("currentTurnMemberId").GetString());
+        Assert.Equal("resolving", result.State.GetProperty("phase").GetString());
+        Assert.Equal(0, result.State.GetProperty("currentTeam").GetInt32());
+        Assert.Equal("p1", result.State.GetProperty("currentTurnMemberId").GetString());
+        Assert.Equal(JsonValueKind.Null, result.State.GetProperty("turnEndsAt").ValueKind);
+    }
+
+    [Fact]
+    public void NextTeamMustAuthorizeStartingItsTurn()
+    {
+        var (start, startedAt) = StartGame();
+        using var payload = JsonDocument.Parse("{}");
+        var timeout = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 1, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
+        var resolved = _module.HandleCommand(timeout.State,
+            new GameCommandContext("room-1", "room-1", "p1", "resolve-1", 2, startedAt.AddSeconds(62)),
+            "alias.correct", payload.RootElement);
+        var review = _module.HandleCommand(resolved.State,
+            new GameCommandContext("room-1", "room-1", "host", "review-1", 3, startedAt.AddSeconds(63), "Host"),
+            "alias.host.finish-review", payload.RootElement);
+
+        Assert.Equal("ready", review.State.GetProperty("phase").GetString());
+        Assert.Equal("p2", review.State.GetProperty("currentTurnMemberId").GetString());
+        var denied = _module.HandleCommand(review.State,
+            new GameCommandContext("room-1", "room-1", "p1", "start-wrong", 4, startedAt.AddSeconds(64)),
+            "alias.start_turn", payload.RootElement);
+        Assert.False(denied.Accepted);
+
+        var started = _module.HandleCommand(review.State,
+            new GameCommandContext("room-1", "room-1", "p2", "start-right", 5, startedAt.AddSeconds(65)),
+            "alias.start_turn", payload.RootElement);
+        Assert.True(started.Accepted);
+        Assert.Equal("playing", started.State.GetProperty("phase").GetString());
+        Assert.Equal(startedAt.AddSeconds(125), started.State.GetProperty("turnEndsAt").GetDateTimeOffset());
     }
 
     [Fact]
@@ -284,8 +324,12 @@ public sealed class AliasGameModuleTests
             "alias.skip", payload.RootElement);
 
         Assert.True(result.Accepted);
-        Assert.Equal("completed", result.State.GetProperty("phase").GetString());
+        Assert.Equal("review", result.State.GetProperty("phase").GetString());
         Assert.Equal(1, result.State.GetProperty("currentCardIndex").GetInt32());
+        var completed = _module.HandleCommand(result.State,
+            new GameCommandContext("room-1", "room-1", "host", "finish-review", 2, startedAt.AddSeconds(2), "Host"),
+            "alias.host.finish-review", payload.RootElement);
+        Assert.Equal("completed", completed.State.GetProperty("phase").GetString());
     }
 
 
@@ -329,7 +373,7 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void ForbiddenWordPenalty_DecrementsCurrentTeamScoreAndAdvancesCard()
+    public void SkipPenalty_DecrementsCurrentTeamScoreAndAdvancesCard()
     {
         var (start, startedAt) = StartGame(skipPenalty: true);
         using var payload = JsonDocument.Parse("{}");
@@ -343,6 +387,32 @@ public sealed class AliasGameModuleTests
         Assert.Equal(0, second.State.GetProperty("scores").GetProperty("0").GetInt32());
         Assert.Equal(2, second.State.GetProperty("currentCardIndex").GetInt32());
         Assert.Equal("alias.card_skipped", Assert.Single(second.Events).EventType);
+    }
+
+    [Fact]
+    public void HostCanCorrectWordResultDuringRoundReviewAndScoreIsReconciled()
+    {
+        var (start, startedAt) = StartGame(skipPenalty: true);
+        using var payload = JsonDocument.Parse("{}");
+        var skipped = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "skip-1", 1, startedAt.AddSeconds(1)),
+            "alias.skip", payload.RootElement);
+        var timeout = _module.HandleCommand(skipped.State,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 2, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
+        var resolved = _module.HandleCommand(timeout.State,
+            new GameCommandContext("room-1", "room-1", "p1", "resolve-1", 3, startedAt.AddSeconds(62)),
+            "alias.skip", payload.RootElement);
+        var reviewPayload = JsonDocument.Parse("{\"wordIndex\":0,\"correct\":true}");
+        var corrected = _module.HandleCommand(resolved.State,
+            new GameCommandContext("room-1", "room-1", "host", "review-1", 4, startedAt.AddSeconds(63), "Host"),
+            "alias.host.review-word", reviewPayload.RootElement);
+
+        Assert.True(corrected.Accepted);
+        Assert.True(corrected.State.GetProperty("turnWords")[0].GetProperty("correct").GetBoolean());
+        Assert.Equal(0, corrected.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(1, corrected.State.GetProperty("currentTurnCorrect").GetInt32());
+        Assert.Equal(1, corrected.State.GetProperty("currentTurnSkipped").GetInt32());
     }
 
     [Fact]
@@ -361,24 +431,26 @@ public sealed class AliasGameModuleTests
 
 
     [Fact]
-    public void RepeatLastWord_KeepsTheFinalCardUntilTheTimedTurnEnds()
+    public void Timeout_KeepsTheCurrentWordUntilTheExplainerResolvesIt()
     {
-        var (start, startedAt) = StartGame(repeatLastWordUntilTurnEnds: true);
+        var (start, startedAt) = StartGame();
         using var payload = JsonDocument.Parse("{}");
-        var state = start.InitialState;
-        var cardCount = state.GetProperty("cards").GetArrayLength();
-        for (var index = 0; index < cardCount + 2; index++)
-        {
-            var result = _module.HandleCommand(state,
-                new GameCommandContext("room-1", "room-1", "p1", "repeat-" + index, index + 1, startedAt.AddSeconds(index + 1)),
-                "alias.correct", payload.RootElement);
-            Assert.True(result.Accepted);
-            state = result.State;
-        }
+        var timeout = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 1, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
 
-        Assert.Equal("playing", state.GetProperty("phase").GetString());
-        Assert.Equal(cardCount - 1, state.GetProperty("currentCardIndex").GetInt32());
-        Assert.Equal(cardCount + 2, state.GetProperty("currentTurnCorrect").GetInt32());
+        Assert.True(timeout.Accepted);
+        Assert.Equal("resolving", timeout.State.GetProperty("phase").GetString());
+        Assert.Equal(0, timeout.State.GetProperty("currentCardIndex").GetInt32());
+        Assert.True(_module.ProjectState(timeout.State, new GameViewer("p1", "Player")).TryGetProperty("currentWord", out _));
+
+        var resolved = _module.HandleCommand(timeout.State,
+            new GameCommandContext("room-1", "room-1", "p1", "final-word", 2, startedAt.AddSeconds(62)),
+            "alias.correct", payload.RootElement);
+        Assert.True(resolved.Accepted);
+        Assert.Equal("review", resolved.State.GetProperty("phase").GetString());
+        Assert.Equal(1, resolved.State.GetProperty("currentCardIndex").GetInt32());
+        Assert.Equal(1, resolved.State.GetProperty("turnWords").GetArrayLength());
     }
 
     [Fact]
