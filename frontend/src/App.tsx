@@ -658,8 +658,8 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
           <div className="lobby-settings-modal-content">
             <section className="quiz-pack-picker">
               <div className="eyebrow">КОНТЕНТ ДЛЯ ИГРЫ</div>
-              <strong>Выбери наборы вопросов</strong>
-              {compatiblePacks.length ? compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/><span>{pack.title}</span><small>v{pack.currentVersion}</small></label>) : <p>Нет доступных паков этого типа. Создай набор вопросов в Studio.</p>}
+              <strong>{draftGameId === "quiz" ? "Выбери наборы вопросов" : "Выбери наборы слов"}</strong>
+              {compatiblePacks.length ? compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/><span>{pack.title}</span><small>v{pack.currentVersion}</small></label>) : <p>{draftGameId === "quiz" ? "Нет доступных паков вопросов. Создай квиз в Studio." : "Нет доступных наборов слов. Создай пак в Studio."}</p>}
               {draftGameId==="quiz" && draftContentPackIds.length===0 && <small className="quiz-pack-required">Для запуска квиза нужен хотя бы один набор вопросов.</small>}
             </section>
             {draftGameId==="quiz" && <>
