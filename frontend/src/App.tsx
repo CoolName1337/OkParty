@@ -43,16 +43,6 @@ const isRemoteConfirm = (event: KeyboardEvent) =>
   (event.key !== "Enter" && event.key !== " ") &&
   (event.keyCode === 23 || event.which === 23);
 
-const activateTvFocus = () => {
-  const active = document.activeElement as HTMLElement | null;
-  if (!active || active === document.body) return false;
-  if (active.matches("button, a[href], input, select, [role='button']")) {
-    active.click();
-    return true;
-  }
-  return false;
-};
-
 const moveTvFocus = (selector: string, direction: "up" | "down" | "left" | "right") => {
   const controls = Array.from(document.querySelectorAll<HTMLElement>(selector))
     .filter(element => element.getClientRects().length > 0
@@ -99,6 +89,50 @@ export default function App() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+  // Remote navigation is an input method, not a display mode. Activate it
+  // lazily when D-pad keys arrive, regardless of route or BigScreen state.
+  useEffect(() => {
+    const selector = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [role='button']:not([aria-disabled='true']), [tabindex]:not([tabindex='-1'])";
+    const onRemoteKey = (event: KeyboardEvent) => {
+      const direction = getRemoteDirection(event);
+      const confirm = isRemoteConfirm(event);
+      if (!direction && !confirm) return;
+      document.body.classList.add("tv-remote-active");
+      const active = document.activeElement as HTMLElement | null;
+      if (confirm) {
+        if (!active || active === document.body) {
+          moveTvFocus(selector, "down");
+          event.preventDefault();
+          return;
+        }
+        if (active.matches("button, a[href], select, input, [role='button']")) {
+          active.click();
+          event.preventDefault();
+        }
+        return;
+      }
+      if (!direction) return;
+      // Some TV browsers report Android key codes but do not translate them
+      // into native select navigation. Keep the focused select usable.
+      if (active instanceof HTMLSelectElement) {
+        const step = direction === "up" || direction === "left" ? -1 : 1;
+        const next = Math.max(0, Math.min(active.options.length - 1, active.selectedIndex + step));
+        if (next !== active.selectedIndex) {
+          active.selectedIndex = next;
+          active.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        event.preventDefault();
+        return;
+      }
+      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) return;
+      if (moveTvFocus(selector, direction)) event.preventDefault();
+    };
+    window.addEventListener("keydown", onRemoteKey, true);
+    return () => {
+      window.removeEventListener("keydown", onRemoteKey, true);
+      document.body.classList.remove("tv-remote-active");
+    };
+  }, []);
   useEffect(() => {
     // React StrictMode replays effects in development. Keep guest bootstrap single-shot
     // so two initial requests cannot race to issue different guest cookies.
@@ -131,35 +165,6 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
 
   const [aliasSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4", teamFiveName: "Команда 5", teamSixName: "Команда 6", teamSevenName: "Команда 7", teamEightName: "Команда 8", skipPenalty: false, completeLastWordAfterTimeout: true });
 
-
-  useEffect(() => {
-    if (!tvMode) return;
-    const selector = ".tv-home button:not(:disabled), .tv-home input:not(:disabled), .tv-home select:not(:disabled), .tv-home a[href], .tv-home [tabindex]:not([tabindex='-1'])";
-    const firstFocus = window.requestAnimationFrame(() => {
-      const first = document.querySelector<HTMLElement>(selector);
-      first?.focus();
-      first?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
-    const onRemoteKey = (event: KeyboardEvent) => {
-      const direction = getRemoteDirection(event);
-      const active = document.activeElement as HTMLElement | null;
-      if (!direction && isRemoteConfirm(event)) {
-        if (activateTvFocus()) event.preventDefault();
-        return;
-      }
-      if (!direction) return;
-      // Let native text fields and selects consume their own directional keys.
-      if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) return;
-      document.body.classList.add("tv-remote-active");
-      if (moveTvFocus(selector, direction)) event.preventDefault();
-    };
-    window.addEventListener("keydown", onRemoteKey, true);
-    return () => {
-      window.cancelAnimationFrame(firstFocus);
-      window.removeEventListener("keydown", onRemoteKey, true);
-      document.body.classList.remove("tv-remote-active");
-    };
-  }, [tvMode]);
 
   const saveName = (value: string) => { setName(value); localStorage.setItem("okparty-name", value); };
   const create = async (targetGame?: Game, contentPackIds: string[] = []) => {
@@ -432,40 +437,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     setDraftPresetId(room.presetId ?? "");
     setDraftContentPackIds(room.contentPacks?.map(pack => pack.contentId) ?? []);
   }, [room?.code, room?.gameId, room?.presetId]);
-  useEffect(() => {
-    if (!me?.isBigScreen) return;
-    const selector = [
-      ".big-screen-mode button:not(:disabled)", ".big-screen-mode select:not(:disabled)",
-      ".big-screen-mode input:not(:disabled)", ".big-screen-mode a[href]",
-      ".alias-session-shell.is-big-screen button:not(:disabled)",
-      ".alias-session-shell.is-big-screen a[href]",
-      ".big-screen-mode [tabindex]:not([tabindex='-1'])",
-      ".alias-session-shell.is-big-screen [tabindex]:not([tabindex='-1'])"
-    ].join(", ");
-    const firstFocus = window.requestAnimationFrame(() => {
-      const first = document.querySelector<HTMLElement>(selector);
-      first?.focus();
-      first?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
-    const onRemoteKey = (event: KeyboardEvent) => {
-      const direction = getRemoteDirection(event);
-      const current = document.activeElement as HTMLElement | null;
-      if (!direction && isRemoteConfirm(event)) {
-        if (activateTvFocus()) event.preventDefault();
-        return;
-      }
-      if (!direction) return;
-      if (current && ["INPUT", "SELECT", "TEXTAREA"].includes(current.tagName)) return;
-      document.body.classList.add("tv-remote-active");
-      if (moveTvFocus(selector, direction)) event.preventDefault();
-    };
-    window.addEventListener("keydown", onRemoteKey, true);
-    return () => {
-      window.cancelAnimationFrame(firstFocus);
-      window.removeEventListener("keydown", onRemoteKey, true);
-      document.body.classList.remove("tv-remote-active");
-    };
-  }, [me?.isBigScreen]);  const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
+  const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
   const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
   const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
   const copy = async () => {
