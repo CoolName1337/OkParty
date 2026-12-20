@@ -1,3 +1,4 @@
+import type { ChangeEvent, CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, MonitorPlay, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Users, Flag, X, Brain, Clapperboard, Trash2, Pencil, Play, Lock, Unlock, Filter, Layers } from "lucide-react";
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
@@ -157,6 +158,24 @@ export default function App() {
   </div>;
 }
 
+function packVisibilityLabel(value?: string) {
+  return value === "public" ? "Публичный" : value === "unlisted" ? "По ссылке" : value === "private" ? "Приватный" : (value || "Пак");
+}
+
+function PackInfo({ pack, gameName }: { pack: ContentItem; gameName?: string }) {
+  const updated = pack.updatedAt ? new Date(pack.updatedAt) : null;
+  const updatedLabel = updated && !Number.isNaN(updated.getTime()) ? updated.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "";
+  return <div className="pack-info">
+    <div className="pack-info-art"><FileText size={34}/></div>
+    <div className="pack-info-copy">
+      <span className="pack-info-eyebrow">ПАК{gameName ? " · " + gameName.toUpperCase() : ""}</span>
+      <h3>{pack.title}</h3>
+      <p>{pack.description || "Пользовательский набор контента"}</p>
+      <div className="pack-info-chips"><span>{pack.contentTypeId}</span><span>версия {pack.currentVersion}</span><span>{packVisibilityLabel(pack.visibility)}</span>{updatedLabel && <span>обновлён {updatedLabel}</span>}</div>
+    </div>
+  </div>;
+}
+
 function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: string) => void; tvMode: boolean }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [joinCode, setJoinCode] = useState("");
@@ -264,30 +283,65 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
+  const [sheet, setSheet] = useState<"hidden" | "peek" | "full">("hidden");
+  const [preview, setPreview] = useState<ContentItem | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (sheet === "hidden" || sheet === "full") return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet("hidden"); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet]);
   useEffect(() => { let alive=true; const load=async()=>{try{const publicItems=await api<ContentItem[]>("/api/v1/content/discover?limit=50");const ownItems=account?await api<ContentItem[]>("/api/v1/content"):[];const byId=new Map<string,ContentItem>();for(const item of publicItems)byId.set(item.id,item);for(const item of ownItems)byId.set(item.id,item);if(alive)setPacks(Array.from(byId.values()));}catch{if(alive)setPacks([]);}};void load();return()=>{alive=false;}; },[account]);
   const compatible = packs.filter(pack => game?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
   const categories = Array.from(new Set(compatible.map(pack=>pack.contentTypeId)));
   const filtered = compatible.filter(pack => (category==="all" || pack.contentTypeId===category) && (pack.title+" "+(pack.description??"")).toLowerCase().includes(query.toLowerCase()));
   const create = async (contentPackIds: string[] = []) => {
     const preset=game?.presets[0];
-    if(!game || !preset) return setError("Для этого режима пока нет доступного формата запуска.");
-    if(!name.trim()) return setError("Укажи имя игрока перед созданием комнаты.");
+    if(!game || !preset) { setSheet(s=>s==="full"?"peek":s); return setError("Для этого режима пока нет доступного формата запуска."); }
+    if(!name.trim()) { setSheet(s=>s==="full"?"peek":s); return setError("Укажи имя игрока перед созданием комнаты."); }
     setBusy(true);setError("");
     try {
       const result=await api<{room:Room}>("/api/v1/rooms",{method:"POST",body:JSON.stringify({gameId:game.definition.gameId,hostDisplayName:name.trim(),presetId:preset.presetId,contentPackIds,hostIsBigScreen:false,hostParticipatesAsPlayer:preset.hostParticipatesAsPlayer,settings:game.definition.gameId==="alias"?{roundDurationSeconds:60,targetScore:30,teamOneName:"Команда 1",teamTwoName:"Команда 2",completeLastWordAfterTimeout:true}:preset.defaultSettings})});
       localStorage.setItem("okparty-name",name.trim());onOpen("/room/"+result.room.code);
-    } catch(e){setError(prettyError(e));} finally{setBusy(false);}
+    } catch(e){setError(prettyError(e));setSheet(s=>s==="full"?"peek":s);} finally{setBusy(false);}
+  };
+  const confirmPack = (pack: ContentItem) => {
+    if (!name.trim()) { setError("Укажи имя игрока перед созданием комнаты."); nameRef.current?.focus(); return; }
+    setSheet("full");
+    void create([pack.id]);
+  };
+  const pickPack = (pack: ContentItem) => {
+    if (busy) return;
+    if (sheet === "peek" && preview?.id === pack.id) { confirmPack(pack); return; }
+    setPreview(pack); setError(""); setSheet("peek");
   };
   if(!game) return <main className="catalog-page"><button className="back-link" onClick={()=>onOpen("/")}>← На главную</button><p>Режим не найден.</p></main>;
-  return <main className="catalog-page">
+  return <><main className={"catalog-page"+(sheet!=="hidden"?" has-sheet":"")}>
     <button className="back-link" onClick={()=>onOpen("/")}><ArrowLeft size={16}/> На главную</button>
     <section className="catalog-hero"><div className="eyebrow">КАТАЛОГ · РЕЖИМ</div><h1>{game.definition.displayName}</h1><p>{game.definition.description}</p><label className="field"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label><button className="button primary" disabled={busy} onClick={()=>void create()}>{busy?<LoaderCircle className="spin" size={16}/>:<Plus size={16}/>} Быстрый старт без пака</button></section>
     <section className="catalog-results"><div className="section-heading"><div><div className="eyebrow">ВЫБЕРИ КОНТЕНТ</div><h2>Паки для {game.definition.displayName}</h2></div><span>{filtered.length} найдено</span></div>
       <div className="catalog-toolbar"><label className="pack-search"><LockKeyhole size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по названию и описанию..."/></label><select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{categories.map(value=><option key={value} value={value}>{value}</option>)}</select></div>
-      {filtered.length ? <div className="catalog-pack-grid">{filtered.map((pack,index)=><button className="catalog-pack-card" key={pack.id} disabled={busy} onClick={()=>void create([pack.id])}><div className={index%2?"catalog-pack-art lilac":"catalog-pack-art"}><FileText size={28}/></div><div className="catalog-pack-copy"><strong>{pack.title}</strong><p>{pack.description || "Пользовательский набор контента"}</p><small>{pack.contentTypeId} · v{pack.currentVersion}</small></div><ArrowRight size={18}/></button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{query?"Ничего не найдено.":"Публичных паков пока нет. Можно запустить режим без пака."}</p></div>}
-      {error && <div className="inline-error"><X size={15}/>{error}</div>}
+      {filtered.length ? <div className="catalog-pack-grid">{filtered.map((pack,index)=><button type="button" className={"catalog-pack-card"+(preview?.id===pack.id&&sheet!=="hidden"?" previewing":"")} key={pack.id} disabled={busy&&sheet!=="full"} onClick={()=>pickPack(pack)}><div className={index%2?"catalog-pack-art lilac":"catalog-pack-art"}><FileText size={28}/></div><div className="catalog-pack-copy"><strong>{pack.title}</strong><p>{pack.description || "Пользовательский набор контента"}</p><small>{pack.contentTypeId} · v{pack.currentVersion}</small></div><ArrowRight size={18}/></button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{query?"Ничего не найдено.":"Публичных паков пока нет. Можно запустить режим без пака."}</p></div>}
+      {error && sheet==="hidden" && <div className="inline-error"><X size={15}/>{error}</div>}
     </section>
-  </main>;
+  </main>
+  <aside className="pack-sheet" data-sheet={sheet} aria-hidden={sheet==="hidden"} role="dialog" aria-label="Выбранный пак">
+    <span className="pack-sheet-grip" aria-hidden="true"/>
+    <div className="pack-sheet-peek">
+      <button type="button" className="icon-button pack-sheet-close" onClick={()=>setSheet("hidden")} aria-label="Закрыть"><X size={18}/></button>
+      {preview && <div className="pack-peek">
+        <PackInfo pack={preview} gameName={game.definition.displayName}/>
+        <div className="pack-peek-actions">
+          <label className="field pack-sheet-name"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input ref={nameRef} value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>
+          <button type="button" className="button primary" disabled={busy} onClick={()=>confirmPack(preview)}><Plus size={16}/> Создать комнату</button>
+          <small>Нажми на пак ещё раз — комната создастся сразу</small>
+          {error && <div className="inline-error"><X size={15}/>{error}</div>}
+        </div>
+      </div>}
+    </div>
+    <div className="pack-sheet-full" aria-live="polite"><LoaderCircle className="spin" size={30}/><strong>Создаём комнату…</strong><span>{preview?.title}</span></div>
+  </aside></>;
 }
 
 function ContentStudio({ account, games, onOpen, onBack }: { account: Account | null; games: Game[]; onOpen: (path: string) => void; onBack: () => void }) {
@@ -477,9 +531,44 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [catalogOpen, setCatalogOpen] = useState(false);
-  const [catalogClosing, setCatalogClosing] = useState(false);
-  const catalogCloseTimer = useRef<number | null>(null);
+  const [settingsRender, setSettingsRender] = useState(false);
+  useEffect(() => {
+    if (settingsOpen) { setSettingsRender(true); return; }
+    const t = window.setTimeout(() => setSettingsRender(false), 260);
+    return () => window.clearTimeout(t);
+  }, [settingsOpen]);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSettingsOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsOpen]);
+  const [sheetMode, setSheetMode] = useState<"full" | "docked" | "peek">("full");
+  const [catalogRender, setCatalogRender] = useState(false);
+  const [previewPackId, setPreviewPackId] = useState<string | null>(null);
+  const [sheetTop, setSheetTop] = useState(76);
+  const sheetRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (sheetMode !== "full") { setCatalogRender(true); return; }
+    const t = window.setTimeout(() => setCatalogRender(false), 640);
+    return () => window.clearTimeout(t);
+  }, [sheetMode]);
+  useEffect(() => {
+    document.body.classList.toggle("lobby-sheet-open", sheetMode !== "full");
+    return () => document.body.classList.remove("lobby-sheet-open");
+  }, [sheetMode]);
+  useEffect(() => {
+    if (sheetMode === "full") return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheetMode(mode => mode === "peek" ? "docked" : "full"); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetMode]);
+  useEffect(() => {
+    const measure = () => { const el = sheetRef.current; if (el) setSheetTop(el.offsetTop); };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [room?.status]);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [catalogGameFilter, setCatalogGameFilter] = useState("all");
   const [catalogSort, setCatalogSort] = useState<"popular" | "name" | "newest">("popular");
@@ -545,7 +634,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       void connection.stop();
     };
   }, [code, refresh]);
-  useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 250); return () => { window.clearInterval(timer); if (catalogCloseTimer.current) window.clearTimeout(catalogCloseTimer.current); }; }, []);
+  useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 250); return () => { window.clearInterval(timer); }; }, []);
   useEffect(() => {
     const activeBigScreen = Boolean(me?.isBigScreen && session?.state);
     document.body.classList.toggle("alias-bigscreen-active", activeBigScreen);
@@ -562,8 +651,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     setDraftContentPackIds(room.contentPacks?.map(pack => pack.contentId) ?? []);
   }, [room?.code, room?.gameId, room?.presetId]);
   const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
-  const openCatalog = () => { if (catalogCloseTimer.current) window.clearTimeout(catalogCloseTimer.current); setCatalogClosing(false); setCatalogOpen(true); };
-  const closeCatalog = () => { if (!catalogOpen || catalogClosing) return; setCatalogClosing(true); catalogCloseTimer.current = window.setTimeout(() => { setCatalogOpen(false); setCatalogClosing(false); catalogCloseTimer.current = null; }, 460); };
+  const openCatalog = () => { setPreviewPackId(null); setSheetMode("docked"); };
+  const closeCatalog = () => setSheetMode("full");
   const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
   const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
   const chooseActivity = (game: Game, contentPackId?: string) => {
@@ -600,6 +689,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     draftsDirty.current = true;
     setError("");
   };
+  const applyPack = (pack: ContentItem, game: Game) => {
+    setDraftContentPackIds([pack.id]);
+    if (draftGameId !== game.definition.gameId) chooseActivity(game, pack.id); else draftsDirty.current = true;
+    closeCatalog();
+  };
+  const previewPack = availablePacks.find(pack => pack.id === previewPackId) ?? null;
+  const previewGame = previewPack ? games.find(game => game.definition.supportedContentTypeIds?.includes(previewPack.contentTypeId)) : undefined;
   const catalogGames = games.filter(game => (game.definition.displayName + " " + game.definition.description).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
   const catalogPacks = availablePacks.filter(pack => games.some(game => game.definition.supportedContentTypeIds?.includes(pack.contentTypeId))
     && (catalogGameFilter === "all" || games.find(game => game.definition.gameId === catalogGameFilter)?.definition.supportedContentTypeIds?.includes(pack.contentTypeId))
@@ -773,47 +869,39 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     </div>;
   }
 
-  if (room.status === "Waiting") return <main className={"room-wrap lobby-screen"+(catalogOpen?" catalog-is-open":"")+(catalogClosing?" catalog-is-closing":"")}>
+  if (room.status === "Waiting") {
+  const overlayMounted = sheetMode !== "full" || catalogRender;
+  return <>
+  <main ref={sheetRef} className="room-wrap lobby-screen lobby-sheet" data-sheet={sheetMode} data-layer={overlayMounted?"over":"base"} style={{"--sheet-top": sheetTop + "px"} as CSSProperties}>
+    <div className="sheet-dock" aria-hidden={sheetMode==="full"}>
+      <span className="dock-grip" aria-hidden="true"/>
+      <div className="dock-bar">
+        <div className="room-catalog-strip-room"><strong>{code}</strong><span>КОД КОМНАТЫ</span></div>
+        <div className="room-catalog-strip-players"><Users size={17}/><strong>{playerCount}</strong><span>участников</span></div>
+        <div className="room-catalog-strip-game"><Gamepad2 size={17}/><span>{selectedActivity?.definition.displayName ?? room.gameId}{currentPackTitles.length>0?" · "+currentPackTitles.join(", "):""}</span></div>
+        <button type="button" className="button primary" onClick={closeCatalog}>Вернуться в комнату <ArrowRight size={16}/></button>
+      </div>
+      <div className="dock-peek">
+        {previewPack && <div className="pack-peek">
+          <PackInfo pack={previewPack} gameName={previewGame?.definition.displayName}/>
+          <div className="pack-peek-actions">
+            <button type="button" className="button primary" disabled={!previewGame} onClick={()=>previewGame&&applyPack(previewPack,previewGame)}><Check size={16}/> Выбрать этот пак</button>
+            <button type="button" className="button secondary" onClick={()=>setSheetMode("docked")}>Отмена</button>
+            <small>Нажми на пак ещё раз — и он применится сразу</small>
+          </div>
+        </div>}
+      </div>
+    </div>
     <div className="lobby-topbar">
       <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}<div className="room-head-actions"/>
     </div>
-    {catalogOpen && <section className={"room-catalog-overlay"+(catalogClosing?" is-closing":"")} aria-label="Каталог игр и паков">
-      <header className="room-catalog-header">
-        <div><span className="eyebrow">OKPARTY · КАТАЛОГ</span><h1>Во что сыграем?</h1><p>Выбери другой режим или подходящий набор контента. Комната и участники останутся на месте.</p></div>
-        <button className="icon-button" onClick={closeCatalog} aria-label="Вернуться в комнату"><X size={22}/></button>
-      </header>
-      <div className="room-catalog-toolbar">
-        <label className="room-catalog-search"><Search size={18}/><input value={catalogQuery} onChange={e=>setCatalogQuery(e.target.value)} placeholder="Найти игру или пак…"/></label>
-        <button type="button" className="room-catalog-sort-button" onClick={()=>setCatalogSort(current=>current==="popular"?"name":current==="name"?"newest":"popular")}><Filter size={16}/><span>{catalogSort==="popular"?"По умолчанию":catalogSort==="name"?"По названию":"Сначала новые"}</span><ChevronDown size={14}/></button>
-      </div>
-      <div className="room-catalog-mode-chips" aria-label="Фильтр по игровому режиму">
-        {sortedCatalogGames.map(game=><button type="button" key={game.definition.gameId} className={catalogGameFilter===game.definition.gameId?"active":""} onClick={()=>{setCatalogGameFilter(current=>current===game.definition.gameId?"all":game.definition.gameId);chooseActivity(game);}}>
-          {game.definition.gameId==="quiz"?<Brain size={15}/>:game.definition.gameId==="alias"?<Clapperboard size={15}/>:<Gamepad2 size={15}/>}<span>{game.definition.displayName}</span>
-        </button>)}
-      </div>
-      <section className="room-catalog-section"><div className="room-catalog-section-title"><div><span className="eyebrow">{catalogGameFilter==="all"?"ТВОЙ ВЫБОР":selectedActivity?.definition.displayName.toUpperCase()}</span><h2>Паки и наборы</h2></div><small>{sortedCatalogPacks.length} доступно</small></div><div className="room-catalog-grid pack-grid">
-        {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;return <div className="room-catalog-pack-row" key={pack.id}><button type="button" className={selected?"room-catalog-card room-catalog-pack selected":"room-catalog-card room-catalog-pack"} onClick={()=>{if(!compatibleGame||catalogClosing)return;setDraftContentPackIds([pack.id]);if(draftGameId!==compatibleGame.definition.gameId)chooseActivity(compatibleGame,pack.id);else draftsDirty.current=true;closeCatalog();}} onDoubleClick={e=>{e.preventDefault();e.stopPropagation();}}>
-          <span className="room-catalog-art pack-art"><FileText size={24}/></span><span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{pack.visibility==="public"?"Опубликованный пак":"Доступный пак"} · v{pack.currentVersion}</em></span><span className="room-catalog-card-action">{selected?"Выбрано":"Выбрать"} <ArrowRight size={15}/></span>
-        </button>{account?.authenticated && !ownedPackIds.includes(pack.id) && (pack.visibility==="public" || pack.visibility==="unlisted") && <button type="button" className="room-catalog-report" onClick={()=>{setReportingPack(pack);setReportReason("inappropriate");setReportDetails("");}}><Flag size={14}/> Пожаловаться</button>}</div>;})}
-        {!sortedCatalogPacks.length && <p className="room-catalog-empty">Паки не найдены. Попробуй другой фильтр или запрос.</p>}
-      </div></section>
-    </section>}
-    {reportingPack && <div className="room-catalog-report-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!reportBusy)setReportingPack(null);}}>
-      <section className="room-catalog-report-dialog" role="dialog" aria-modal="true" aria-labelledby="room-report-title">
-        <header><div><span className="eyebrow">ОБРАТНАЯ СВЯЗЬ</span><h2 id="room-report-title">Пожаловаться на пак</h2><p>{reportingPack.title}</p></div><button className="icon-button" disabled={reportBusy} onClick={()=>setReportingPack(null)} aria-label="Закрыть"><X size={20}/></button></header>
-        <label className="field"><span>ПРИЧИНА</span><select value={reportReason} onChange={e=>setReportReason(e.target.value)}><option value="inappropriate">Неприемлемый контент</option><option value="copyright">Нарушение авторских прав</option><option value="spam">Спам</option><option value="harassment">Травля или оскорбления</option><option value="other">Другое</option></select></label>
-        <label className="field"><span>ПОДРОБНОСТИ · НЕОБЯЗАТЕЛЬНО</span><textarea rows={3} maxLength={1000} value={reportDetails} onChange={e=>setReportDetails(e.target.value)} placeholder="Расскажи, что не так…"/></label>
-        <footer><button className="button secondary" disabled={reportBusy} onClick={()=>setReportingPack(null)}>Отмена</button><button className="button primary" disabled={reportBusy} onClick={()=>void submitContentReport()}>{reportBusy?<LoaderCircle className="spin" size={16}/>:<Flag size={15}/>} Отправить жалобу</button></footer>
-      </section>
-    </div>}
-    {catalogOpen && <div className="room-catalog-room-strip"><div className="room-catalog-strip-room"><strong>{code}</strong><span>КОД КОМНАТЫ</span></div><div className="room-catalog-strip-players"><Users size={17}/><strong>{playerCount}</strong><span>участников</span></div><div className="room-catalog-strip-game"><Gamepad2 size={17}/><span>{selectedActivity?.definition.displayName ?? room.gameId}</span></div><button className="button primary" onClick={closeCatalog}>Вернуться в комнату <ArrowRight size={16}/></button></div>}
     <div className="room-lobby-layout">
       <section className="room-lobby-panel room-lobby-activity">
         <div className="activity-card-heading"><div className="eyebrow">ТЕКУЩИЙ РЕЖИМ</div><span className="activity-live-dot"/> <small>ГОТОВ К ИГРЕ</small></div>
         <div className="activity-cover activity-preview-trigger" aria-hidden="true">
           {selectedActivity?.definition.gameId==="quiz"?<Brain size={42}/>:<Gamepad2 size={42}/>}<span className="activity-cover-mark">{selectedActivity?.definition.displayName ?? "OKPARTY"}</span>
         </div>
-        {isHost && <button type="button" className="activity-change-pill" onClick={openCatalog}><Search size={14}/> Изменить игру <ArrowRight size={14}/></button>}
+        {isHost && <button type="button" className="activity-change-pill" onClick={openCatalog}><Search size={14}/> Изменить игру или пак <ArrowRight size={14}/></button>}
         <div className="activity-card-copy">
           <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
           <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
@@ -864,41 +952,112 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
 
       <div className="room-lobby-launch">{isHost && <button className="button primary" disabled={busy || !launchRequirementsMet} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}</div>
     </div>
-      {settingsOpen && <div className="lobby-settings-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}>
+      {settingsRender && <div className="lobby-settings-backdrop" data-state={settingsOpen?"open":"closed"} role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}>
         <section className="lobby-settings-modal" role="dialog" aria-modal="true" aria-labelledby="lobby-settings-title">
           <header><div><span className="eyebrow">УПРАВЛЕНИЕ КОМНАТОЙ</span><h2 id="lobby-settings-title">Настройки {selectedActivity?.definition.displayName ?? "игры"}</h2></div><button className="icon-button" onClick={()=>setSettingsOpen(false)} aria-label="Закрыть настройки"><X size={22}/></button></header>
           <div className="lobby-settings-modal-content">
-            {draftGameId==="quiz" && <>
-              <div className="eyebrow">ПРАВИЛА КВИЗА</div>
-              <div className="lobby-settings-grid">
-                <label className="field"><span>ВРЕМЯ НА ВОПРОС · СЕК</span><input type="number" min={10} max={180} step={5} value={draftQuizSettings.questionTimeSeconds} onChange={e=>{setDraftQuizSettings(v=>({...v,questionTimeSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
-                <label className="field"><span>БАЗОВЫЕ ОЧКИ</span><input type="number" min={100} max={10000} step={100} value={draftQuizSettings.pointsPerQuestion} onChange={e=>{setDraftQuizSettings(v=>({...v,pointsPerQuestion:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
-              </div>
-              <label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.shuffleQuestions} onChange={e=>{setDraftQuizSettings(v=>({...v,shuffleQuestions:e.target.checked}));draftsDirty.current=true;}}/><span>Перемешивать вопросы перед игрой</span></label>
-              <div className="quiz-rule-group"><label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.speedBonusEnabled} onChange={e=>{setDraftQuizSettings(v=>({...v,speedBonusEnabled:e.target.checked}));draftsDirty.current=true;}}/><span>Бонус за скорость ответа</span></label>
-                {draftQuizSettings.speedBonusEnabled && <label className="field"><span>МАКСИМАЛЬНЫЙ БОНУС · ОЧКОВ</span><input type="number" min={0} max={5000} step={50} value={draftQuizSettings.speedBonusMaxPoints} onChange={e=>{setDraftQuizSettings(v=>({...v,speedBonusMaxPoints:Number(e.target.value)}));draftsDirty.current=true;}}/></label>}
-              </div>
-              <div className="quiz-rule-group"><label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.streakBonusEnabled} onChange={e=>{setDraftQuizSettings(v=>({...v,streakBonusEnabled:e.target.checked}));draftsDirty.current=true;}}/><span>Бонус за серию правильных ответов</span></label>
-                {draftQuizSettings.streakBonusEnabled && <div className="lobby-settings-grid"><label className="field"><span>КАЖДЫЕ · ОТВЕТОВ</span><input type="number" min={2} max={10} value={draftQuizSettings.streakBonusEvery} onChange={e=>{setDraftQuizSettings(v=>({...v,streakBonusEvery:Number(e.target.value)}));draftsDirty.current=true;}}/></label><label className="field"><span>БОНУС ЗА СЕРИЮ · ОЧКОВ</span><input type="number" min={0} max={5000} step={50} value={draftQuizSettings.streakBonusPoints} onChange={e=>{setDraftQuizSettings(v=>({...v,streakBonusPoints:Number(e.target.value)}));draftsDirty.current=true;}}/></label></div>}
-              </div>
-              <div className="quiz-rule-group"><label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.hostConfirmsNextQuestion} onChange={e=>{setDraftQuizSettings(v=>({...v,hostConfirmsNextQuestion:e.target.checked}));draftsDirty.current=true;}}/><span>Хост подтверждает переход к следующему вопросу</span></label>
-                {!draftQuizSettings.hostConfirmsNextQuestion && <label className="field"><span>ЗАДЕРЖКА ПЕРЕД СЛЕДУЮЩИМ ВОПРОСОМ · СЕК</span><input type="number" min={1} max={30} value={draftQuizSettings.nextQuestionDelaySeconds} onChange={e=>{setDraftQuizSettings(v=>({...v,nextQuestionDelaySeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label>}
-              </div>
-            </>}
-            {draftGameId==="alias" && <>
-              <div className="lobby-settings-grid"><label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>{setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label><label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>{setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}));draftsDirty.current=true;}}/></label></div>
-              <section className="team-settings-block">
-                <div className="team-name-header"><strong>КОМАНДЫ</strong>{teamCount<8 && <button type="button" className="team-add-button" disabled={busy} onClick={()=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][teamCount] as keyof AliasSettings;setDraftSettings(v=>({...v,teamCount:teamCount+1,[key]:`Команда ${teamCount+1}`}));draftsDirty.current=true;}}>＋</button>}</div>
-                <div className="team-name-grid">{teamNames.slice(0,teamCount).map((teamName,index)=><div className="team-setting-row" key={index}><label className="field"><input aria-label={`Название команды ${index+1}`} placeholder={`Название ${index+1}`} value={teamName} onChange={e=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][index] as keyof AliasSettings;setDraftSettings(v=>({...v,[key]:e.target.value}));draftsDirty.current=true;}}/></label>{teamCount>2&&<button type="button" className="team-remove-button" title={"Удалить " + teamName} aria-label={"Удалить " + teamName} disabled={busy} onClick={()=>void removeTeam(index)}><X size={15}/></button>}</div>)}</div>
-              </section>
-              <div className="alias-rule-toggles"><label><input type="checkbox" checked={draftSettings.completeLastWordAfterTimeout} onChange={e=>{setDraftSettings(v=>({...v,completeLastWordAfterTimeout:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Завершать последнее слово после таймера</strong><small>Игрок сможет закончить текущее слово, даже если время хода вышло.</small></span></label><label><input type="checkbox" checked={draftSettings.skipPenalty} onChange={e=>{setDraftSettings(v=>({...v,skipPenalty:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Штраф за пропуск</strong><small>За каждое пропущенное слово команда теряет одно очко.</small></span></label></div>
-            </>}
+            {draftGameId==="quiz" && (()=>{
+              const q=draftQuizSettings;
+              const setQ=(key:keyof typeof q,value:number|boolean)=>{setDraftQuizSettings(v=>({...v,[key]:value}));draftsDirty.current=true;};
+              const num=(key:keyof typeof q)=>(e:ChangeEvent<HTMLInputElement>)=>setQ(key,Number(e.target.value));
+              return <div className="qs">
+                <div className="qs-col">
+                  <section className="qs-card">
+                    <div className="qs-title">Основное</div>
+                    <div className="qs-fields">
+                      <label className="qs-field"><span>Время на вопрос</span><div className="qs-input"><input type="number" min={10} max={180} step={5} value={q.questionTimeSeconds} onChange={num("questionTimeSeconds")}/><em>сек</em></div></label>
+                      <label className="qs-field"><span>Очки за ответ</span><div className="qs-input"><input type="number" min={100} max={10000} step={100} value={q.pointsPerQuestion} onChange={num("pointsPerQuestion")}/><em>очков</em></div></label>
+                    </div>
+                    <label className="qs-row"><span className="qs-text"><strong>Перемешивать вопросы</strong><small>Порядок вопросов будет случайным в каждой игре.</small></span><input type="checkbox" className="qs-switch" checked={q.shuffleQuestions} onChange={e=>setQ("shuffleQuestions",e.target.checked)}/></label>
+                  </section>
+                  <section className="qs-card">
+                    <div className="qs-title">Следующий вопрос</div>
+                    <label className="qs-row"><span className="qs-text"><strong>Переход вручную</strong><small>Хост сам решает, когда показать следующий вопрос.</small></span><input type="checkbox" className="qs-switch" checked={q.hostConfirmsNextQuestion} onChange={e=>setQ("hostConfirmsNextQuestion",e.target.checked)}/></label>
+                    {!q.hostConfirmsNextQuestion && <div className="qs-fields"><label className="qs-field"><span>Автопереход через</span><div className="qs-input"><input type="number" min={1} max={30} value={q.nextQuestionDelaySeconds} onChange={num("nextQuestionDelaySeconds")}/><em>сек</em></div></label></div>}
+                  </section>
+                </div>
+                <div className="qs-col">
+                  <section className="qs-card">
+                    <div className="qs-title">Бонусы</div>
+                    <label className="qs-row"><span className="qs-text"><strong>За скорость ответа</strong><small>Чем быстрее ответ, тем больше очков.</small></span><input type="checkbox" className="qs-switch" checked={q.speedBonusEnabled} onChange={e=>setQ("speedBonusEnabled",e.target.checked)}/></label>
+                    {q.speedBonusEnabled && <div className="qs-fields"><label className="qs-field"><span>Максимальный бонус</span><div className="qs-input"><input type="number" min={0} max={5000} step={50} value={q.speedBonusMaxPoints} onChange={num("speedBonusMaxPoints")}/><em>очков</em></div></label></div>}
+                    <div className="qs-divider"/>
+                    <label className="qs-row"><span className="qs-text"><strong>За серию правильных ответов</strong><small>Награда за ответы подряд без ошибок.</small></span><input type="checkbox" className="qs-switch" checked={q.streakBonusEnabled} onChange={e=>setQ("streakBonusEnabled",e.target.checked)}/></label>
+                    {q.streakBonusEnabled && <div className="qs-fields"><label className="qs-field"><span>Каждые</span><div className="qs-input"><input type="number" min={2} max={10} value={q.streakBonusEvery} onChange={num("streakBonusEvery")}/><em>ответов</em></div></label><label className="qs-field"><span>Бонус</span><div className="qs-input"><input type="number" min={0} max={5000} step={50} value={q.streakBonusPoints} onChange={num("streakBonusPoints")}/><em>очков</em></div></label></div>}
+                  </section>
+                </div>
+              </div>;
+            })()}
+            {draftGameId==="alias" && (()=>{
+              const s=draftSettings;
+              const teamKeys=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"] as (keyof AliasSettings)[];
+              const setS=(key:keyof AliasSettings,value:number|string|boolean)=>{setDraftSettings(v=>({...v,[key]:value}));draftsDirty.current=true;};
+              const num=(key:keyof AliasSettings)=>(e:ChangeEvent<HTMLInputElement>)=>setS(key,Number(e.target.value));
+              return <div className="qs">
+                <div className="qs-col">
+                  <section className="qs-card">
+                    <div className="qs-title">Раунд</div>
+                    <div className="qs-fields">
+                      <label className="qs-field"><span>Время раунда</span><div className="qs-input"><input type="number" min={30} max={180} step={15} value={s.roundDurationSeconds} onChange={num("roundDurationSeconds")}/><em>сек</em></div></label>
+                      <label className="qs-field"><span>Цель игры</span><div className="qs-input"><input type="number" min={5} max={200} value={s.targetScore} onChange={num("targetScore")}/><em>очков</em></div></label>
+                    </div>
+                  </section>
+                  <section className="qs-card">
+                    <div className="qs-title">Правила</div>
+                    <label className="qs-row"><span className="qs-text"><strong>Доиграть последнее слово</strong><small>Когда время хода вышло, игрок может закончить текущее слово.</small></span><input type="checkbox" className="qs-switch" checked={s.completeLastWordAfterTimeout} onChange={e=>setS("completeLastWordAfterTimeout",e.target.checked)}/></label>
+                    <div className="qs-divider"/>
+                    <label className="qs-row"><span className="qs-text"><strong>Штраф за пропуск</strong><small>За каждое пропущенное слово команда теряет одно очко.</small></span><input type="checkbox" className="qs-switch" checked={s.skipPenalty} onChange={e=>setS("skipPenalty",e.target.checked)}/></label>
+                  </section>
+                </div>
+                <div className="qs-col">
+                  <section className="qs-card">
+                    <div className="qs-head"><div className="qs-title">Команды <span className="qs-count">{teamCount} / 8</span></div>{teamCount<8 && <button type="button" className="qs-add" disabled={busy} onClick={()=>{setDraftSettings(v=>({...v,teamCount:teamCount+1,[teamKeys[teamCount]]:`Команда ${teamCount+1}`}));draftsDirty.current=true;}}><Plus size={14}/> Добавить</button>}</div>
+                    <div className="qs-teams">{teamNames.slice(0,teamCount).map((teamName,index)=><div className="qs-team" key={index}>
+                      <i className="qs-team-dot" data-i={index}>{index+1}</i>
+                      <input aria-label={`Название команды ${index+1}`} placeholder={`Название ${index+1}`} value={teamName} onChange={e=>setS(teamKeys[index],e.target.value)}/>
+                      {teamCount>2 && <button type="button" className="qs-icon-btn" title={"Удалить "+teamName} aria-label={"Удалить "+teamName} disabled={busy} onClick={()=>void removeTeam(index)}><X size={15}/></button>}
+                    </div>)}</div>
+                  </section>
+                </div>
+              </div>;
+            })()}
           </div>
           <footer><span>{busy?"Сохраняем изменения…":"Изменения сохраняются автоматически"}</span><button className="button primary" onClick={()=>setSettingsOpen(false)}>Готово</button></footer>
         </section>
       </div>}
     {error && <div className="inline-error"><X size={15}/>{error}</div>}
-  </main>;
+  </main>
+    {overlayMounted && <section className="room-catalog-overlay" data-sheet={sheetMode} data-state={sheetMode==="full"?"closing":"open"} aria-label="Каталог игр и паков">
+      <header className="room-catalog-header">
+        <div><span className="eyebrow">OKPARTY · КАТАЛОГ</span><h1>Во что сыграем?</h1><p>Нажми на пак — увидишь детали, нажми ещё раз — выберешь. Комната и участники останутся на месте.</p></div>
+        <button className="icon-button" onClick={closeCatalog} aria-label="Вернуться в комнату"><X size={22}/></button>
+      </header>
+      <div className="room-catalog-toolbar">
+        <label className="room-catalog-search"><Search size={18}/><input value={catalogQuery} onChange={e=>setCatalogQuery(e.target.value)} placeholder="Найти игру или пак…"/></label>
+        <button type="button" className="room-catalog-sort-button" onClick={()=>setCatalogSort(current=>current==="popular"?"name":current==="name"?"newest":"popular")}><Filter size={16}/><span>{catalogSort==="popular"?"По умолчанию":catalogSort==="name"?"По названию":"Сначала новые"}</span><ChevronDown size={14}/></button>
+      </div>
+      <div className="room-catalog-mode-chips" aria-label="Фильтр по игровому режиму">
+        {sortedCatalogGames.map(game=><button type="button" key={game.definition.gameId} className={catalogGameFilter===game.definition.gameId?"active":""} onClick={()=>{setCatalogGameFilter(current=>current===game.definition.gameId?"all":game.definition.gameId);chooseActivity(game);}}>
+          {game.definition.gameId==="quiz"?<Brain size={15}/>:game.definition.gameId==="alias"?<Clapperboard size={15}/>:<Gamepad2 size={15}/>}<span>{game.definition.displayName}</span>
+        </button>)}
+      </div>
+      <section className="room-catalog-section"><div className="room-catalog-section-title"><div><span className="eyebrow">{catalogGameFilter==="all"?"ТВОЙ ВЫБОР":selectedActivity?.definition.displayName.toUpperCase()}</span><h2>Паки и наборы</h2></div><small>{sortedCatalogPacks.length} доступно</small></div><div className="room-catalog-grid pack-grid">
+        {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;const previewing=sheetMode==="peek"&&previewPackId===pack.id;return <div className="room-catalog-pack-row" key={pack.id}><button type="button" className={"room-catalog-card room-catalog-pack"+(selected?" selected":"")+(previewing?" previewing":"")} onClick={()=>{if(!compatibleGame||sheetMode==="full")return;if(previewing)applyPack(pack,compatibleGame);else{setPreviewPackId(pack.id);setSheetMode("peek");}}} onDoubleClick={e=>{e.preventDefault();e.stopPropagation();}}>
+          <span className="room-catalog-art pack-art"><FileText size={24}/></span><span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{pack.visibility==="public"?"Опубликованный пак":"Доступный пак"} · v{pack.currentVersion}</em></span><span className="room-catalog-card-action">{previewing?"Нажми ещё раз":selected?"Выбрано":"Подробнее"} <ArrowRight size={15}/></span>
+        </button>{account?.authenticated && !ownedPackIds.includes(pack.id) && (pack.visibility==="public" || pack.visibility==="unlisted") && <button type="button" className="room-catalog-report" onClick={()=>{setReportingPack(pack);setReportReason("inappropriate");setReportDetails("");}}><Flag size={14}/> Пожаловаться</button>}</div>;})}
+        {!sortedCatalogPacks.length && <p className="room-catalog-empty">Паки не найдены. Попробуй другой фильтр или запрос.</p>}
+      </div></section>
+    </section>}
+    {reportingPack && <div className="room-catalog-report-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!reportBusy)setReportingPack(null);}}>
+      <section className="room-catalog-report-dialog" role="dialog" aria-modal="true" aria-labelledby="room-report-title">
+        <header><div><span className="eyebrow">ОБРАТНАЯ СВЯЗЬ</span><h2 id="room-report-title">Пожаловаться на пак</h2><p>{reportingPack.title}</p></div><button className="icon-button" disabled={reportBusy} onClick={()=>setReportingPack(null)} aria-label="Закрыть"><X size={20}/></button></header>
+        <label className="field"><span>ПРИЧИНА</span><select value={reportReason} onChange={e=>setReportReason(e.target.value)}><option value="inappropriate">Неприемлемый контент</option><option value="copyright">Нарушение авторских прав</option><option value="spam">Спам</option><option value="harassment">Травля или оскорбления</option><option value="other">Другое</option></select></label>
+        <label className="field"><span>ПОДРОБНОСТИ · НЕОБЯЗАТЕЛЬНО</span><textarea rows={3} maxLength={1000} value={reportDetails} onChange={e=>setReportDetails(e.target.value)} placeholder="Расскажи, что не так…"/></label>
+        <footer><button className="button secondary" disabled={reportBusy} onClick={()=>setReportingPack(null)}>Отмена</button><button className="button primary" disabled={reportBusy} onClick={()=>void submitContentReport()}>{reportBusy?<LoaderCircle className="spin" size={16}/>:<Flag size={15}/>} Отправить жалобу</button></footer>
+      </section>
+    </div>}
+  </>;
+  }
 
   return <main className={me.isBigScreen ? "room-wrap big-screen-mode" : "room-wrap"}>
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
