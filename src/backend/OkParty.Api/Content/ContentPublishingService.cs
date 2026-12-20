@@ -13,7 +13,7 @@ namespace OkParty.Api.Content;
 public sealed class ContentPublishingService(
     NpgsqlDataSource dataSource,
     ContentTypeRegistry types,
-    MediaService media)
+    MediaService? media = null)
 {
     public async Task<IReadOnlyList<ContentItemResponse>> DiscoverAsync(
         string? contentTypeId, string? query, int limit, int offset, CancellationToken ct)
@@ -146,8 +146,8 @@ public sealed class ContentPublishingService(
             var validation = definition.Validate(document.Payload, document.SchemaVersion);
             if (!validation.IsValid)
                 throw new ContentValidationException(validation.ErrorCode ?? "content.payload_invalid");
-            await media.EnsureOwnedReferencesAsync(
-                await GetAssetOwnerIdAsync(id, document.Item.CurrentVersion, ct), document.Payload, ct);
+            if (media is not null)
+                await media.EnsureOwnedReferencesAsync(await GetAssetOwnerIdAsync(id, ct), document.Payload, ct);
 
             totalCharacters += document.Payload.GetRawText().Length;
             if (totalCharacters > 5_000_000)
@@ -176,7 +176,7 @@ public sealed class ContentPublishingService(
             reader.GetFieldValue<JsonDocument>(10).RootElement.Clone());
     }
 
-    private async Task<Guid> GetAssetOwnerIdAsync(Guid contentId, int version, CancellationToken ct)
+    private async Task<Guid> GetAssetOwnerIdAsync(Guid contentId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
             SELECT owner_user_id FROM content_items WHERE id = @id
