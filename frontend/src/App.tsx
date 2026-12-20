@@ -233,7 +233,25 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
           <label className="field"><span>ТВОЁ ИМЯ</span><input value={name} onChange={e => saveName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>
           {mode === "join" && <label className="field"><span>КОД КОМНАТЫ</span><input className="code-input" value={joinCode} onChange={e => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ABC123" maxLength={6}/></label>}
         </div>
-        {error && <div className="inline-error"><X size={15}/>{error}</div>}
+        {settingsOpen && <div className="lobby-settings-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}>
+        <section className="lobby-settings-modal" role="dialog" aria-modal="true" aria-labelledby="lobby-settings-title">
+          <header><div><span className="eyebrow">УПРАВЛЕНИЕ КОМНАТОЙ</span><h2 id="lobby-settings-title">Настройки игры</h2></div><button className="icon-button" onClick={()=>setSettingsOpen(false)} aria-label="Закрыть настройки"><X size={22}/></button></header>
+          <div className="lobby-settings-modal-content">
+            <section className="lobby-modal-section"><h3>Игра и контент</h3>
+              <label className="field"><span>ИГРА</span><select value={draftGameId} disabled={busy} onChange={e=>{const next=games.find(game=>game.definition.gameId===e.target.value);setDraftGameId(e.target.value);setDraftPresetId(next?.presets[0]?.presetId ?? "");setDraftContentPackIds([]);if(next?.presets[0])setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer);draftsDirty.current=true;}}>{games.map(game=><option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)}</select></label>
+              {compatiblePacks.length>0 && <div className="activity-pack-options"><span>ПАКИ</span>{compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/>{pack.title}</label>)}</div>}
+            </section>
+            {draftGameId==="alias" && <section className="lobby-modal-section"><h3>Правила Alias</h3>
+              <div className="lobby-settings-grid"><label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>{setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label><label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>{setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}));draftsDirty.current=true;}}/></label></div>
+              <div className="team-name-fields"><div className="team-names-heading">КОМАНДЫ</div>{teamNames.slice(0,teamCount).map((teamName,index)=><div className="team-setting-row" key={index}><label className="field"><input aria-label={`Название команды ${index+1}`} placeholder={`Название ${index+1}`} value={teamName} onChange={e=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][index] as keyof AliasSettings;setDraftSettings(v=>({...v,[key]:e.target.value}));draftsDirty.current=true;}}/></label>{teamCount>2&&<button type="button" className="team-remove-button" title={"Удалить " + teamName} aria-label={"Удалить " + teamName} disabled={busy} onClick={()=>void removeTeam(index)}><X size={15}/></button>}</div>)}</div>
+              <div className="team-edit-actions">{teamCount<8 && <button type="button" className="button secondary" onClick={()=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][teamCount] as keyof AliasSettings;setDraftSettings(v=>({...v,teamCount:teamCount+1,[key]:`Команда ${teamCount+1}`}));draftsDirty.current=true;}}>＋ Добавить команду</button>}</div>
+              <div className="alias-rule-toggles"><label><input type="checkbox" checked={draftSettings.completeLastWordAfterTimeout} onChange={e=>{setDraftSettings(v=>({...v,completeLastWordAfterTimeout:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Завершать последнее слово после таймера</strong><small>Игрок сможет закончить текущее слово, даже если время хода вышло.</small></span></label><label><input type="checkbox" checked={draftSettings.skipPenalty} onChange={e=>{setDraftSettings(v=>({...v,skipPenalty:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Штраф за пропуск</strong><small>За каждое пропущенное слово команда теряет одно очко.</small></span></label></div>
+            </section>}
+          </div>
+          <footer><span>{busy?"Сохраняем изменения…":"Изменения сохраняются автоматически"}</span><button className="button primary" onClick={()=>setSettingsOpen(false)}>Готово</button></footer>
+        </section>
+      </div>}
+      {error && <div className="inline-error"><X size={15}/>{error}</div>}
         <div className="panel-bottom"><span className="hint"><ShieldCheck size={15}/> Гостевой вход — без регистрации</span><button className="button primary" disabled={busy} onClick={() => mode === "create" ? void create() : void join()}>{busy ? <LoaderCircle className="spin" size={17}/> : mode === "create" ? <><Plus size={17}/> Создать комнату</> : <>Войти в комнату <ArrowRight size={17}/></>}</button></div>
       </section>
 
@@ -376,6 +394,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const [busy, setBusy] = useState(false);
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const draftsDirty = useRef(false);
   const saveInFlight = useRef(false);
   const saveAgain = useRef(false);
@@ -563,16 +582,8 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     <div className="room-lobby-layout">
       <section className="room-lobby-panel room-lobby-general">
         <button className={`room-lobby-code${roomCodeCopied ? " copied" : ""}`} onClick={copyRoomCode} title="Скопировать код комнаты">{code}<small>{roomCodeCopied ? "КОД СКОПИРОВАН" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ КОД"}</small></button>
-        <div className="lobby-game-settings">
-          <div className="lobby-panel-heading"><span className="eyebrow">ПРАВИЛА ИГРЫ</span><strong>{selectedActivity?.definition.displayName ?? room.gameId}</strong></div>
-          {isHost && draftGameId === "alias" ? <>
-            <div className="lobby-settings-grid">
-              <label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>{setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
-              <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>{setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
-            </div>
-            <div className="team-name-fields"><div className="team-names-heading">КОМАНДЫ:</div>{teamNames.slice(0,teamCount).map((teamName,index)=><div className="team-setting-row" key={index}><label className="field"><input aria-label={`Название команды ${index+1}`} placeholder={`Название ${index+1}`} value={teamName} onChange={e=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][index] as keyof AliasSettings;setDraftSettings(v=>({...v,[key]:e.target.value}));draftsDirty.current=true;}}/></label>{teamCount>2&&<button type="button" className="team-remove-button" title={"Удалить " + teamName} aria-label={"Удалить " + teamName} disabled={busy} onClick={()=>void removeTeam(index)}><X size={15}/></button>}</div>)}</div>
-            <div className="team-edit-actions">{teamCount < 8 && <button type="button" className="button secondary" onClick={()=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][teamCount] as keyof AliasSettings;setDraftSettings(v=>({...v,teamCount:teamCount+1,[key]:`Команда ${teamCount+1}`}));draftsDirty.current=true;}}>＋ Добавить команду</button>}</div><div className="alias-rule-toggles"><label><input type="checkbox" checked={draftSettings.completeLastWordAfterTimeout} onChange={e=>{setDraftSettings(v=>({...v,completeLastWordAfterTimeout:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Завершать последнее слово после таймера</strong><small>Игрок сможет закончить текущее слово, даже если время хода вышло.</small></span></label><label><input type="checkbox" checked={draftSettings.skipPenalty} onChange={e=>{setDraftSettings(v=>({...v,skipPenalty:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Штраф за пропуск</strong><small>За каждое пропущенное слово команда теряет одно очко.</small></span></label></div>
-          </> : <p className="lobby-settings-placeholder">{isHost ? "Для этого режима пока нет дополнительных правил." : "Настройки игры доступны организатору."}</p>}
+        <div className="lobby-invite-qr">
+          <button className="room-lobby-qr" onClick={copy} title="Скопировать ссылку подключения"><QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="transparent" fgColor="#f4f1e8" includeMargin/><span>{inviteCopied ? "ССЫЛКА СКОПИРОВАНА" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ ССЫЛКУ"}</span></button>
         </div>
       </section>
 
@@ -594,11 +605,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <div className="activity-cover"><Gamepad2 size={38}/></div>
         <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
         <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
-        {isHost && <div className="activity-selector">
-          <label className="field"><span>ИГРА</span><select value={draftGameId} disabled={busy} onChange={e=>{const next=games.find(game=>game.definition.gameId===e.target.value);setDraftGameId(e.target.value);setDraftPresetId(next?.presets[0]?.presetId ?? "");setDraftContentPackIds([]);if(next?.presets[0]){setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer);}draftsDirty.current=true;}}>{games.map(game=><option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)}</select></label>
-            {compatiblePacks.length>0 && <div className="activity-pack-options"><span>ПАКИ</span>{compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/>{pack.title}</label>)}</div>}
-        </div>}
-        <button className="room-lobby-qr" onClick={copy} title="Скопировать ссылку подключения"><QRCodeSVG value={window.location.origin + "/join/" + code} size={190} level="M" bgColor="transparent" fgColor="#f4f1e8" includeMargin/><span>{inviteCopied ? "ССЫЛКА СКОПИРОВАНА" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ ССЫЛКУ"}</span></button>
+        {isHost && <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><FileText size={18}/> Настройки игры</button>}
       </section>
       <div className="room-lobby-launch">{isHost && <button className="button primary" disabled={busy || playerCount < room.minimumPlayers || !teamsReady} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}</div>
     </div>
