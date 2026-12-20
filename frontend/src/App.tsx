@@ -111,6 +111,7 @@ export default function App() {
         }
         return;
       }
+      if (!direction) return;
       // Some TV browsers report Android key codes but do not translate them
       // into native select navigation. Keep the focused select usable.
       if (active instanceof HTMLSelectElement) {
