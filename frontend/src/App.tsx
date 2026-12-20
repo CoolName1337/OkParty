@@ -43,16 +43,6 @@ const isRemoteConfirm = (event: KeyboardEvent) =>
   (event.key !== "Enter" && event.key !== " ") &&
   (event.keyCode === 23 || event.which === 23);
 
-const activateTvFocus = () => {
-  const active = document.activeElement as HTMLElement | null;
-  if (!active || active === document.body) return false;
-  if (active.matches("button, a[href], input, select, [role='button']")) {
-    active.click();
-    return true;
-  }
-  return false;
-};
-
 const moveTvFocus = (selector: string, direction: "up" | "down" | "left" | "right") => {
   const controls = Array.from(document.querySelectorAll<HTMLElement>(selector))
     .filter(element => element.getClientRects().length > 0
