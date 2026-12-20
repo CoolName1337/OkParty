@@ -1162,3 +1162,126 @@ body.alias-bigscreen-active .alias-session-shell { position:fixed; inset:0; widt
   box-shadow:none !important;
 }
 .lobby-settings-modal button:active { filter:brightness(.96); }
+
+
+/* Final BigScreen viewport pass: remove the decorative top strip and give TV
+   content a stable viewport with breathing room around every edge. */
+body.alias-bigscreen-active { overflow:hidden; }
+body.alias-bigscreen-active .app-shell {
+  height:100vh;
+  height:100dvh;
+  min-height:0;
+}
+body.alias-bigscreen-active .app-shell > .topbar,
+body.alias-bigscreen-active .app-shell > .footer,
+.app-shell:has(.alias-session-shell.is-big-screen) > .topbar,
+.app-shell:has(.alias-session-shell.is-big-screen) > .footer {
+  display:none !important;
+}
+.alias-session-shell.is-big-screen {
+  position:fixed !important;
+  inset:0 !important;
+  width:100vw !important;
+  height:100vh !important;
+  height:100dvh !important;
+  min-height:100svh;
+  margin:0 !important;
+  padding:0 !important;
+  border:0;
+  transform:none;
+  overflow:hidden;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-view {
+  width:100%;
+  height:100%;
+  min-height:0;
+  flex:1 1 auto;
+  padding:max(24px, env(safe-area-inset-top, 0px)) clamp(28px, 3vw, 56px) max(22px, env(safe-area-inset-bottom, 0px));
+  gap:clamp(12px, 1.8vh, 20px);
+  overflow:hidden;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-header { display:none !important; }
+.alias-session-shell.is-big-screen .alias-bigscreen-main {
+  flex:1 1 auto;
+  min-height:0;
+  align-content:center;
+  grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr);
+  gap:clamp(16px, 2.5vh, 24px) clamp(20px, 3.5vw, 54px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-team h1 {
+  font-size:clamp(40px, 6.2vw, 104px);
+  margin:clamp(8px, 1.5vh, 18px) 0;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-clock strong {
+  font-size:clamp(84px, 15vw, 220px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-clock .alias-timer-track {
+  margin:clamp(10px, 1.6vh, 18px) 0 10px;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-word-feed {
+  min-height:clamp(48px, 7vh, 76px);
+  gap:10px;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-word-feed > div {
+  padding:10px 14px;
+  font-size:clamp(14px, 1.5vw, 21px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-footer {
+  flex:0 0 auto;
+  min-width:0;
+  gap:clamp(12px, 2vw, 24px);
+  padding:4px 0;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-scores {
+  min-width:0;
+  gap:10px;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-scores > div {
+  min-width:0;
+  padding:10px clamp(12px, 1.5vw, 20px);
+  gap:clamp(8px, 1.2vw, 16px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-scores strong {
+  font-size:clamp(22px, 2vw, 32px);
+}
+.alias-session-shell.is-big-screen .alias-screen-pause {
+  flex:0 0 auto;
+  min-width:116px;
+  min-height:48px;
+  padding:11px 18px;
+}
+@media (max-height:800px) {
+  .alias-session-shell.is-big-screen .alias-bigscreen-view {
+    padding-top:max(22px, env(safe-area-inset-top, 0px));
+    padding-bottom:max(20px, env(safe-area-inset-bottom, 0px));
+    gap:clamp(10px, 1.4vh, 16px);
+  }
+}
+@media (max-width:900px) and (orientation:landscape) {
+  .alias-session-shell.is-big-screen .alias-bigscreen-view {
+    padding-inline:clamp(22px, 3vw, 38px);
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-main {
+    grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr);
+  }
+}
+
+/* The Alias settings pair stays side-by-side, including narrow TV/browser widths. */
+.lobby-settings-modal-content .lobby-settings-grid {
+  grid-template-columns:repeat(2, minmax(0, 1fr)) !important;
+  width:100%;
+  gap:10px;
+}
+.lobby-settings-modal-content .lobby-settings-grid > .field {
+  min-width:0;
+  width:100%;
+}
+.lobby-settings-modal-content .lobby-settings-grid .field > span {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.lobby-settings-modal-content .lobby-settings-grid input[type="number"] {
+  width:100%;
+  max-width:none;
+  min-width:0;
+}
