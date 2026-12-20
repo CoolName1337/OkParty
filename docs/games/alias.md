@@ -30,7 +30,8 @@ Alias is a team-based word explanation game. The active player explains the targ
 - Forbidden word: −1 point (never below zero), consume the card, and advance to the other team.
 - Timeout: the server advances the turn without accepting a client timeout command.
 - Pause/resume: the host can pause the match; the current turn's remaining time is preserved and restored on resume.
-- End: the match ends when the target score is reached or the selected deck is exhausted. The result view shows the winner (or a draw) and final score.
+- End: reaching the target score is evaluated only after the active timed turn has ended and its review is confirmed. A team that reaches the target mid-turn must finish the timer and review before the winner screen appears.
+- Deck exhaustion does not end the match. Once every card in the selected deck has been used, the deck is shuffled and recycled so a short pack cannot end the match below the target score. The result view shows the winner (or a draw) and final score.
 
 ## Module responsibilities
 
