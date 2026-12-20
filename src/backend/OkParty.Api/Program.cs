@@ -330,6 +330,8 @@ content.MapPut("/{id:guid}", async (Guid id, UpdateContentRequest request, HttpC
     catch (ContentConflictException) { return Results.Conflict(new { error = "content.version_conflict" }); }
 });
 
+content.MapPublishingEndpoints();
+
 var media = app.MapGroup("/api/v1/media");
 media.MapPost("", async (HttpContext http, MediaService service, CancellationToken ct) =>
 {
