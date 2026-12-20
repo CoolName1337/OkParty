@@ -117,6 +117,20 @@ public sealed class Room
         _members[index] = member with { TeamId = teamId };
     }
 
+    public void SetOwnTeam(string memberId, string? teamId)
+    {
+        EnsureWaiting();
+        if (teamId is not null && (string.IsNullOrWhiteSpace(teamId) || teamId.Length > 64 || teamId.Any(char.IsControl)))
+            throw new InvalidOperationException("Team identifier must be a non-empty value of at most 64 characters.");
+        var index = _members.FindIndex(x => x.MemberId == memberId);
+        if (index < 0) throw new InvalidOperationException("Room member was not found.");
+        var member = _members[index];
+        var isPlayingHost = member.Role == RoomRole.Host && !member.IsBigScreen;
+        if ((member.Role != RoomRole.Player && !isPlayingHost) || member.IsBigScreen)
+            throw new InvalidOperationException("Only participating players can choose a team.");
+        _members[index] = member with { TeamId = teamId };
+    }
+
     public void UpdateGameSetup(string requesterMemberId, RoomGameSetup setup)
     {
         EnsureWaiting();
@@ -148,6 +162,13 @@ public sealed class Room
         if (PlayerCount < GameSetup.MinimumPlayers || PlayerCount > GameSetup.MaximumPlayers)
             throw new InvalidOperationException($"This game requires {GameSetup.MinimumPlayers}–{GameSetup.MaximumPlayers} players.");
         Status = RoomStatus.InGame;
+    }
+
+    public void ReturnToWaiting(string requesterMemberId)
+    {
+        if (requesterMemberId != HostMemberId) throw new InvalidOperationException("Only the host can return the room to the lobby.");
+        if (Status != RoomStatus.InGame) throw new InvalidOperationException("The room is not in a game.");
+        Status = RoomStatus.Waiting;
     }
 
     public void Close(string requesterMemberId)
