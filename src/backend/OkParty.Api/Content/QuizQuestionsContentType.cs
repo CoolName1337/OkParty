@@ -6,11 +6,11 @@ namespace OkParty.Api.Content;
 public sealed class QuizQuestionsContentType : IContentTypeDefinition
 {
     public ContentTypeDescriptor Descriptor { get; } = new("quiz.questions", "Квиз — вопросы",
-        "Вопросы с вариантами ответов, правильным вариантом и пояснением.", 1, "quiz-question-editor");
+        "Вопросы с вариантами ответов, правильным вариантом, пояснением и медиа.", 2, "quiz-question-editor");
 
     public ContentValidationResult Validate(JsonElement payload, int schemaVersion)
     {
-        if (schemaVersion != Descriptor.CurrentSchemaVersion) return ContentValidationResult.Reject("content.schema_version_unsupported");
+        if (schemaVersion is < 1 or > 2) return ContentValidationResult.Reject("content.schema_version_unsupported");
         if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("questions", out var questions) ||
             questions.ValueKind != JsonValueKind.Array || questions.GetArrayLength() is < 1 or > 500)
             return ContentValidationResult.Reject("content.quiz.questions_required");
