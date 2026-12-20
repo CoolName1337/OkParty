@@ -9,19 +9,19 @@ public sealed class AliasGameModuleTests
 {
     private readonly AliasGameModule _module = new();
 
-    private static JsonElement Settings(int targetScore = 2) =>
-        JsonDocument.Parse($$"""{"roundDurationSeconds":60,"targetScore":{{targetScore}}}""").RootElement.Clone();
+    private static JsonElement Settings(int targetScore = 2, bool skipPenalty = false, bool repeatLastWordUntilTurnEnds = false) =>
+        JsonDocument.Parse($"""{"roundDurationSeconds":60,"targetScore":{{targetScore}},"teamCount":2,"skipPenalty":{{skipPenalty.ToString().ToLowerInvariant()}},"repeatLastWordUntilTurnEnds":{{repeatLastWordUntilTurnEnds.ToString().ToLowerInvariant()}}}""").RootElement.Clone();
 
-    private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2)
+    private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2, bool skipPenalty = false, bool repeatLastWordUntilTurnEnds = false)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var start = new AliasGameModule().Start(
             new GameStartContext("room-1",
             [
-                new GameParticipant("p1", "Player One"),
-                new GameParticipant("p2", "Player Two"),
-                new GameParticipant("p3", "Player Three")
-            ], startedAt), Settings(targetScore));
+                new GameParticipant("p1", "Player One", "0"),
+                new GameParticipant("p2", "Player Two", "1"),
+                new GameParticipant("p3", "Player Three", "0")
+            ], startedAt), Settings(targetScore, skipPenalty, repeatLastWordUntilTurnEnds));
         return (start, startedAt);
     }
 
@@ -50,25 +50,20 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void Start_AutomaticallyAssignsPlayersWithoutTeamChoices()
+    public void Start_RejectsPlayersWithoutTeamChoices()
     {
         using var settings = JsonDocument.Parse("""{"roundDurationSeconds":60,"targetScore":30,"teamCount":2}""");
         var startedAt = DateTimeOffset.UtcNow;
         var result = _module.Start(new GameStartContext("room-1",
         [
-            new GameParticipant("p1", "Player One"),
-            new GameParticipant("p2", "Player Two"),
-            new GameParticipant("p3", "Player Three"),
+            new GameParticipant("p1", "Player One", "0"),
+            new GameParticipant("p2", "Player Two", "1"),
+            new GameParticipant("p3", "Player Three", "0"),
             new GameParticipant("p4", "Player Four")
         ], startedAt), settings.RootElement);
 
-        Assert.True(result.Accepted);
-        var teams = result.InitialState.GetProperty("members").EnumerateArray()
-            .ToDictionary(x => x.GetProperty("memberId").GetString()!, x => x.GetProperty("team").GetInt32());
-        Assert.Equal(0, teams["p1"]);
-        Assert.Equal(1, teams["p2"]);
-        Assert.Equal(0, teams["p3"]);
-        Assert.Equal(1, teams["p4"]);
+        Assert.False(result.Accepted);
+        Assert.Equal("alias.all_players_must_choose_team", result.ErrorCode);
     }
 
     [Fact]
@@ -229,8 +224,8 @@ public sealed class AliasGameModuleTests
             "My private pack", packPayload.RootElement.Clone());
         var result = _module.Start(new GameStartContext("room-1",
         [
-            new GameParticipant("p1", "Player One"),
-            new GameParticipant("p2", "Player Two")
+            new GameParticipant("p1", "Player One", "0"),
+            new GameParticipant("p2", "Player Two", "1")
         ], startedAt, [pack]), Settings());
 
         Assert.True(result.Accepted);
@@ -250,15 +245,15 @@ public sealed class AliasGameModuleTests
             "Private cards", packPayload.RootElement.Clone());
         var start = _module.Start(new GameStartContext("room-1",
         [
-            new GameParticipant("p1", "Player One"),
-            new GameParticipant("p2", "Player Two")
+            new GameParticipant("p1", "Player One", "0"),
+            new GameParticipant("p2", "Player Two", "1")
         ], startedAt, [pack]), Settings());
         var explainer = _module.ProjectState(start.InitialState, new GameViewer("p1", "Player"));
         var teammate = _module.ProjectState(start.InitialState, new GameViewer("p2", "Player"));
         var bigScreen = _module.ProjectState(start.InitialState, new GameViewer("__big_screen__", "BigScreen"));
 
         Assert.True(explainer.TryGetProperty("currentWord", out _));
-        Assert.Equal(2, explainer.GetProperty("forbiddenWords").GetArrayLength());
+        Assert.False(explainer.TryGetProperty("forbiddenWords", out _));
         Assert.False(teammate.TryGetProperty("currentWord", out _));
         Assert.False(teammate.TryGetProperty("forbiddenWords", out _));
         Assert.False(bigScreen.TryGetProperty("currentWord", out _));
@@ -279,8 +274,8 @@ public sealed class AliasGameModuleTests
             "One word", packPayload.RootElement.Clone());
         var start = _module.Start(new GameStartContext("room-1",
         [
-            new GameParticipant("p1", "Player One"),
-            new GameParticipant("p2", "Player Two")
+            new GameParticipant("p1", "Player One", "0"),
+            new GameParticipant("p2", "Player Two", "1")
         ], startedAt, [pack]), Settings(targetScore: 200));
         using var payload = JsonDocument.Parse("{}");
 
@@ -336,7 +331,7 @@ public sealed class AliasGameModuleTests
     [Fact]
     public void ForbiddenWordPenalty_DecrementsCurrentTeamScoreAndAdvancesCard()
     {
-        var (start, startedAt) = StartGame();
+        var (start, startedAt) = StartGame(skipPenalty: true);
         using var payload = JsonDocument.Parse("{}");
         var first = _module.HandleCommand(start.InitialState,
             new GameCommandContext("room-1", "room-1", "p1", "correct-1", 1, startedAt.AddSeconds(1)),
@@ -344,24 +339,20 @@ public sealed class AliasGameModuleTests
         var second = _module.HandleCommand(first.State,
             new GameCommandContext("room-1", "room-1", "p1", "skip-1", 2, startedAt.AddSeconds(2)),
             "alias.skip", payload.RootElement);
-        var penalty = _module.HandleCommand(second.State,
-            new GameCommandContext("room-1", "room-1", "p1", "penalty-1", 3, startedAt.AddSeconds(3)),
-            "alias.penalty", payload.RootElement);
-
-        Assert.True(penalty.Accepted);
-        Assert.Equal(0, penalty.State.GetProperty("scores").GetProperty("0").GetInt32());
-        Assert.Equal(3, penalty.State.GetProperty("currentCardIndex").GetInt32());
-        Assert.Equal("alias.forbidden_word_penalty", Assert.Single(penalty.Events).EventType);
+        Assert.True(second.Accepted);
+        Assert.Equal(0, second.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(2, second.State.GetProperty("currentCardIndex").GetInt32());
+        Assert.Equal("alias.card_skipped", Assert.Single(second.Events).EventType);
     }
 
     [Fact]
-    public void ForbiddenWordPenalty_CannotReduceScoreBelowZero()
+    public void SkipPenalty_CannotReduceScoreBelowZero()
     {
-        var (start, startedAt) = StartGame();
+        var (start, startedAt) = StartGame(skipPenalty: true);
         using var payload = JsonDocument.Parse("{}");
         var result = _module.HandleCommand(start.InitialState,
             new GameCommandContext("room-1", "room-1", "p1", "penalty-1", 1, startedAt.AddSeconds(1)),
-            "alias.penalty", payload.RootElement);
+            "alias.skip", payload.RootElement);
 
         Assert.True(result.Accepted);
         Assert.Equal(0, result.State.GetProperty("scores").GetProperty("0").GetInt32());
