@@ -59,7 +59,7 @@ public sealed class AliasGameModuleTests
             new GameParticipant("p1", "Player One", "0"),
             new GameParticipant("p2", "Player Two", "1"),
             new GameParticipant("p3", "Player Three", "0"),
-            new GameParticipant("p4", "Player Four", "0")
+            new GameParticipant("p4", "Player Four")
         ], startedAt), settings.RootElement);
 
         Assert.False(result.Accepted);
