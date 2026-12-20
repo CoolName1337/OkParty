@@ -158,11 +158,22 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         if (current.Phase == "paused") return Reject(state, "alias.game_paused");
         if (commandType == "alias.start_turn")
         {
-            if (current.Phase != "review") return Reject(state, "alias.turn_not_ready");
+            if (current.Phase != "ready") return Reject(state, "alias.turn_not_ready");
             var starter = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
             if (starter is null || starter.Team != current.CurrentTeam || starter.MemberId != current.CurrentTurnMemberId) return Reject(state, "alias.not_your_turn");
             var started = current with { Phase = "playing", TurnEndsAt = context.ReceivedAt.AddSeconds(current.RoundDurationSeconds), CurrentTurnCorrect = 0, CurrentTurnSkipped = 0, TurnWords = Array.Empty<AliasTurnWord>() };
             return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(started, StateJsonOptions), new[] { new GameEvent("alias.turn_started", JsonSerializer.SerializeToElement(new { team = started.CurrentTeam, round = started.Round })) });
+        }
+        if (commandType == "alias.host.finish-review")
+        {
+            if (!string.Equals(context.Role, "Host", StringComparison.Ordinal)) return Reject(state, "platform.host_only");
+            if (current.Phase != "review") return Reject(state, "alias.review_not_active");
+            if (current.CurrentCardIndex >= current.Cards.Length)
+            {
+                var completed = current with { Phase = "completed", TurnEndsAt = null };
+                return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(completed, StateJsonOptions), new[] { new GameEvent("alias.game_completed", JsonSerializer.SerializeToElement(new { scores = completed.Scores })) });
+            }
+            return AdvanceTurn(current, context.ReceivedAt);
         }
         if (commandType == "alias.host.review-word")
         {
@@ -257,7 +268,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var completed = current.Scores.GetValueOrDefault(currentKey) >= current.TargetScore;
         var next = current with
         {
-            Phase = completed ? "completed" : "review",
+            Phase = completed ? "completed" : "ready",
             Round = current.Round + (nextTeam == 0 ? 1 : 0),
             CurrentTeam = nextTeam,
             CurrentTurnMemberId = nextMember,
