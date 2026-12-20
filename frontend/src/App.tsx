@@ -774,12 +774,6 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         <section className="lobby-settings-modal" role="dialog" aria-modal="true" aria-labelledby="lobby-settings-title">
           <header><div><span className="eyebrow">УПРАВЛЕНИЕ КОМНАТОЙ</span><h2 id="lobby-settings-title">Настройки {selectedActivity?.definition.displayName ?? "игры"}</h2></div><button className="icon-button" onClick={()=>setSettingsOpen(false)} aria-label="Закрыть настройки"><X size={22}/></button></header>
           <div className="lobby-settings-modal-content">
-            <section className="quiz-pack-picker">
-              <div className="eyebrow">КОНТЕНТ ДЛЯ ИГРЫ</div>
-              <strong>{draftGameId === "quiz" ? "Выбери наборы вопросов" : "Выбери наборы слов"}</strong>
-              {compatiblePacks.length ? compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/><span>{pack.title}</span><small>v{pack.currentVersion}</small></label>) : <p>{draftGameId === "quiz" ? "Нет доступных паков вопросов. Создай квиз в Studio." : "Нет доступных наборов слов. Создай пак в Studio."}</p>}
-              {draftGameId==="quiz" && draftContentPackIds.length===0 && <small className="quiz-pack-required">Для запуска квиза нужен хотя бы один набор вопросов.</small>}
-            </section>
             {draftGameId==="quiz" && <>
               <div className="eyebrow">ПРАВИЛА КВИЗА</div>
               <div className="lobby-settings-grid">
