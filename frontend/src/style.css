@@ -453,3 +453,6 @@
 .lobby-screen .lobby-autosave-note{font-size:11px;color:#a4a48e}
 @media(max-width:1100px){.bigscreen-toggle small{display:none}.lobby-screen .room-head-actions{position:static}}
 @media(max-width:680px){.lobby-screen .room-lobby-code{font-size:44px}.bigscreen-toggle{padding:7px 12px;min-height:38px}.bigscreen-toggle small{display:none}}
+
+.lobby-screen .score-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.lobby-screen .team-rosters{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
