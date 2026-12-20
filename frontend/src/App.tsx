@@ -457,7 +457,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       void connection.stop();
     };
   }, [code, refresh]);
-  useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 250); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 250); return () => { window.clearInterval(timer); if (catalogCloseTimer.current) window.clearTimeout(catalogCloseTimer.current); }; }, []);
   useEffect(() => {
     const activeBigScreen = Boolean(me?.isBigScreen && session?.state);
     document.body.classList.toggle("alias-bigscreen-active", activeBigScreen);
@@ -675,14 +675,14 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     </div>;
   }
 
-  if (room.status === "Waiting") return <main className="room-wrap lobby-screen">
+  if (room.status === "Waiting") return <main className={"room-wrap lobby-screen"+(catalogOpen?" catalog-is-open":"")+(catalogClosing?" catalog-is-closing":"")}>
     <div className="lobby-topbar">
       <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}<div className="room-head-actions"/>
     </div>
-    {catalogOpen && <section className="room-catalog-overlay" aria-label="Каталог игр и паков">
+    {catalogOpen && <section className={"room-catalog-overlay"+(catalogClosing?" is-closing":"")} aria-label="Каталог игр и паков">
       <header className="room-catalog-header">
         <div><span className="eyebrow">OKPARTY · КАТАЛОГ</span><h1>Во что сыграем?</h1><p>Выбери другой режим или подходящий набор контента. Комната и участники останутся на месте.</p></div>
-        <button className="icon-button" onClick={()=>setCatalogOpen(false)} aria-label="Вернуться в комнату"><X size={22}/></button>
+        <button className="icon-button" onClick={closeCatalog} aria-label="Вернуться в комнату"><X size={22}/></button>
       </header>
       <div className="room-catalog-toolbar">
         <label className="room-catalog-search"><Search size={18}/><input value={catalogQuery} onChange={e=>setCatalogQuery(e.target.value)} placeholder="Найти игру или пак…"/></label>
@@ -694,7 +694,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         </button>)}
       </div>
       <section className="room-catalog-section"><div className="room-catalog-section-title"><div><span className="eyebrow">{catalogGameFilter==="all"?"ТВОЙ ВЫБОР":selectedActivity?.definition.displayName.toUpperCase()}</span><h2>Паки и наборы</h2></div><small>{sortedCatalogPacks.length} доступно</small></div><div className="room-catalog-grid pack-grid">
-        {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;return <div className="room-catalog-pack-row" key={pack.id}><button type="button" className={selected?"room-catalog-card room-catalog-pack selected":"room-catalog-card room-catalog-pack"} onClick={()=>{if(!compatibleGame)return;if(draftGameId===compatibleGame.definition.gameId){setDraftContentPackIds(current=>current.includes(pack.id)?current.filter(id=>id!==pack.id):[...current,pack.id]);draftsDirty.current=true;}else chooseActivity(compatibleGame,pack.id);}}>
+        {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;return <div className="room-catalog-pack-row" key={pack.id}><button type="button" className={selected?"room-catalog-card room-catalog-pack selected":"room-catalog-card room-catalog-pack"} onClick={()=>{if(!compatibleGame||catalogClosing)return;setDraftContentPackIds([pack.id]);if(draftGameId!==compatibleGame.definition.gameId)chooseActivity(compatibleGame,pack.id);else draftsDirty.current=true;closeCatalog();}} onDoubleClick={e=>{e.preventDefault();e.stopPropagation();}}>
           <span className="room-catalog-art pack-art"><FileText size={24}/></span><span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{pack.visibility==="public"?"Опубликованный пак":"Доступный пак"} · v{pack.currentVersion}</em></span><span className="room-catalog-card-action">{selected?"Выбрано":"Выбрать"} <ArrowRight size={15}/></span>
         </button>{account?.authenticated && !ownedPackIds.includes(pack.id) && (pack.visibility==="public" || pack.visibility==="unlisted") && <button type="button" className="room-catalog-report" onClick={()=>{setReportingPack(pack);setReportReason("inappropriate");setReportDetails("");}}><Flag size={14}/> Пожаловаться</button>}</div>;})}
         {!sortedCatalogPacks.length && <p className="room-catalog-empty">Паки не найдены. Попробуй другой фильтр или запрос.</p>}
@@ -708,7 +708,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         <footer><button className="button secondary" disabled={reportBusy} onClick={()=>setReportingPack(null)}>Отмена</button><button className="button primary" disabled={reportBusy} onClick={()=>void submitContentReport()}>{reportBusy?<LoaderCircle className="spin" size={16}/>:<Flag size={15}/>} Отправить жалобу</button></footer>
       </section>
     </div>}
-    {catalogOpen && <div className="room-catalog-room-strip"><div className="room-catalog-strip-room"><strong>{code}</strong><span>КОД КОМНАТЫ</span></div><div className="room-catalog-strip-players"><Users size={17}/><strong>{playerCount}</strong><span>участников</span></div><div className="room-catalog-strip-game"><Gamepad2 size={17}/><span>{selectedActivity?.definition.displayName ?? room.gameId}</span></div><button className="button primary" onClick={()=>setCatalogOpen(false)}>Вернуться в комнату <ArrowRight size={16}/></button></div>}
+    {catalogOpen && <div className="room-catalog-room-strip"><div className="room-catalog-strip-room"><strong>{code}</strong><span>КОД КОМНАТЫ</span></div><div className="room-catalog-strip-players"><Users size={17}/><strong>{playerCount}</strong><span>участников</span></div><div className="room-catalog-strip-game"><Gamepad2 size={17}/><span>{selectedActivity?.definition.displayName ?? room.gameId}</span></div><button className="button primary" onClick={closeCatalog}>Вернуться в комнату <ArrowRight size={16}/></button></div>}
     <div className="room-lobby-layout">
       <section className="room-lobby-panel room-lobby-activity">
         <div className="activity-card-heading"><div className="eyebrow">ТЕКУЩИЙ РЕЖИМ</div><span className="activity-live-dot"/> <small>ГОТОВ К ИГРЕ</small></div>
