@@ -1,6 +1,8 @@
-import { ArrowRight, Check, RotateCcw } from "lucide-react";
+import { useRef } from "react";
+import { ArrowRight, Check, RotateCcw, Play, Clock3 } from "lucide-react";
 import type { GameState, Member } from "./ui-models";
 
+type Command = "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review";
 type Props = {
   active: GameState;
   me: Member;
@@ -9,7 +11,7 @@ type Props = {
   busy: boolean;
   secondsRemaining: number | null;
   aliasTeamNames: string[];
-  send: (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume") => void;
+  send: (commandType: Command, payload?: Record<string, unknown>) => void;
   onReturnToLobby: () => void;
 };
 
@@ -22,6 +24,28 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
   const tied = scores.filter(key=>active.scores[key]===active.scores[winner]).length>1;
   const explainer = active.members.find(member=>member.memberId===active.currentTurnMemberId)?.displayName ?? "игрок";
   const timer = String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+  const words = active.turnWords ?? [];
+  const touchStart = useRef<number | null>(null);
+  const handleTouchEnd = (event: React.TouchEvent) => {
+    if (touchStart.current === null) return;
+    const delta = event.changedTouches[0].clientX - touchStart.current;
+    touchStart.current = null;
+    if (Math.abs(delta) < 75 || busy || !myTurn || !["playing","resolving"].includes(active.phase)) return;
+    send(delta > 0 ? "alias.correct" : "alias.skip");
+  };
+  const scoreboard = <div className="alias-player-scores">{scores.map(key=><div className={Number(key)===active.currentTeam?"active":""} key={key}><span>{aliasTeamNames[Number(key)] ?? ("Команда "+(Number(key)+1))}</span><strong>{active.scores[key] ?? 0}</strong></div>)}</div>;
+  const reviewPanel = <section className="alias-review-panel">
+    <div className="eyebrow">ПРОВЕРКА РАУНДА · {aliasTeamNames[active.currentTeam] ?? "Команда"}</div>
+    <h2>Результаты хода</h2>
+    {words.length ? <div className="alias-review-words">{words.map((word,index)=><div className={word.correct?"correct":"skipped"} key={index}>
+      <span>{word.correct?"✓":"↷"}</span><strong>{word.text}</strong>
+      {isHost && <div><button disabled={busy || word.correct} onClick={()=>send("alias.host.review-word",{wordIndex:index,correct:true})}>Засчитать</button><button disabled={busy || !word.correct} onClick={()=>send("alias.host.review-word",{wordIndex:index,correct:false})}>Снять</button></div>}
+      {!isHost && <small>{word.correct?"Угадано":"Пропущено"}</small>}
+    </div>)}</div> : <p>В этом ходе слов не было.</p>}
+    <div className="alias-review-summary"><span>Угадано: <b>{active.currentTurnCorrect ?? 0}</b></span><span>Пропущено: <b>{active.currentTurnSkipped ?? 0}</b></span></div>
+    {isHost && <button className="button primary" disabled={busy} onClick={()=>send("alias.host.finish-review")}>Подтвердить результат и передать ход <ArrowRight size={17}/></button>}
+    {!isHost && <p>Организатор проверяет результат хода.</p>}
+  </section>;
 
   if (active.phase === "completed") return <div className="alias-completed-view">
     <div className="eyebrow">ALIAS · МАТЧ ЗАВЕРШЁН</div>
@@ -32,28 +56,39 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
   </div>;
 
   if (me.isBigScreen) return <div className="alias-bigscreen-view">
-    <header className="alias-bigscreen-header"><span>okparty. <i/> ALIAS</span><span className="live-pill"><i/> {active.phase==="paused"?"ПАУЗА":"ИДЁТ ИГРА"}</span><span>РАУНД {active.round}</span></header>
-    <main className="alias-bigscreen-main">
-      <div className="alias-bigscreen-team"><span>СЕЙЧАС ОБЪЯСНЯЕТ</span><h1>{aliasTeamNames[active.currentTeam] ?? "Команда"}</h1><p>{explainer}</p></div>
-      <div className="alias-bigscreen-clock"><strong>{timer}</strong><div className="alias-timer-track"><i style={{width: progress+"%"}}/></div><span>{active.phase==="paused"?"ВРЕМЯ ОСТАНОВЛЕНО":"ДО КОНЦА ХОДА"}</span></div>
-      <div className="alias-bigscreen-stats"><div><strong>{active.currentTurnCorrect ?? 0}</strong><span>УГАДАНО</span></div><div><strong>{active.currentTurnSkipped ?? 0}</strong><span>ПРОПУЩЕНО</span></div></div>
-    </main>
+    <header className="alias-bigscreen-header"><span>okparty. <i/> ALIAS</span><span className="live-pill"><i/> {active.phase==="paused"?"ПАУЗА":active.phase==="resolving"?"ПОСЛЕДНЕЕ СЛОВО":active.phase==="review"?"ПРОВЕРКА РАУНДА":active.phase==="ready"?"СЛЕДУЮЩИЙ ХОД":"ИДЁТ ИГРА"}</span><span>РАУНД {active.round}</span></header>
+    {active.phase === "review" ? reviewPanel : <main className="alias-bigscreen-main">
+      <div className="alias-bigscreen-team"><span>{active.phase==="ready"?"ГОТОВИТСЯ К ХОДУ":"СЕЙЧАС ОБЪЯСНЯЕТ"}</span><h1>{aliasTeamNames[active.currentTeam] ?? "Команда"}</h1><p>{explainer}</p></div>
+      <div className="alias-bigscreen-clock"><strong>{timer}</strong><div className="alias-timer-track"><i style={{width: progress+"%"}}/></div><span>{active.phase==="resolving"?"ТАЙМЕР ЗАКОНЧИЛСЯ · ЗАВЕРШИТЕ ПОСЛЕДНЕЕ СЛОВО":active.phase==="paused"?"ВРЕМЯ ОСТАНОВЛЕНО":active.phase==="ready"?"ОЖИДАЕМ ПОДТВЕРЖДЕНИЯ ИГРОКА":"ДО КОНЦА ХОДА"}</span></div>
+      <div className="alias-bigscreen-word-feed">{words.length ? words.slice(-5).map((word,index)=><div className={word.correct?"correct":"skipped"} key={index}><i>{word.correct?"✓":"↷"}</i>{word.text}</div>) : <span>Угаданные и пропущенные слова появятся здесь</span>}</div>
+    </main>}
     <footer className="alias-bigscreen-footer">
-      <div className="alias-bigscreen-scores">{scores.map(key=><div className={Number(key)===active.currentTeam?"active":""} key={key}><span>{aliasTeamNames[Number(key)] ?? "Команда"}</span><strong>{active.scores[key]}</strong></div>)}</div>
-      {isHost && <button className="alias-screen-pause" disabled={busy} onClick={()=>send(active.phase==="paused"?"alias.host.resume":"alias.host.pause")}>{active.phase==="paused"?"Продолжить":"Пауза"}</button>}
+      <div className="alias-bigscreen-scores">{scoreboard}</div>
+      {isHost && active.phase==="playing" && <button className="alias-screen-pause" disabled={busy} onClick={()=>send("alias.host.pause")} >Пауза</button>}
+      {isHost && active.phase==="paused" && <button className="alias-screen-pause" disabled={busy} onClick={()=>send("alias.host.resume")}>Продолжить</button>}
     </footer>
   </div>;
 
   return <div className="alias-player-view">
     <header className="alias-player-header"><span>ALIAS</span><span className="alias-player-team">{aliasTeamNames[active.currentTeam] ?? "Команда"}</span></header>
-    <div className="alias-player-timer"><strong>{timer}</strong><div className="alias-timer-track"><i style={{width: progress+"%"}}/></div></div>
-    {myTurn ? <>
-      <div className="alias-player-word">{active.currentWord ?? "Загружаем слово…"}</div>
-      <div className="alias-player-actions">
-        <button className="alias-player-correct" disabled={busy || active.phase!=="playing"} onClick={()=>send("alias.correct")}><Check size={24}/> Угадали</button>
-        <button className="alias-player-skip" disabled={busy || active.phase!=="playing"} onClick={()=>send("alias.skip")}><ArrowRight size={24}/> Пропустить</button>
-      </div>
-    </> : <div className="alias-player-waiting"><span>Сейчас объясняет</span><strong>{explainer}</strong><small>Твой ход будет в следующем раунде</small></div>}
-    {isHost && <button className="alias-player-pause" disabled={busy} onClick={()=>send(active.phase==="paused"?"alias.host.resume":"alias.host.pause")}>{active.phase==="paused"?"Продолжить":"Пауза"}</button>}
+    {scoreboard}
+    {active.phase==="review" ? (isHost ? reviewPanel : <div className="alias-player-waiting"><span>Ход завершён</span><strong>Ожидаем проверки результата</strong></div>) :
+      active.phase==="ready" ? <div className="alias-player-waiting">
+        <span>СЛЕДУЮЩИЙ ХОД</span><strong>{aliasTeamNames[active.currentTeam] ?? "Команда"}</strong>
+        {myTurn ? <button className="button primary" disabled={busy} onClick={()=>send("alias.start_turn")}><Play size={19}/> Начать ход</button> : <small>Ожидаем подтверждения игрока {explainer}</small>}
+      </div> :
+      <>
+        <div className="alias-player-timer"><strong>{timer}</strong><div className="alias-timer-track"><i style={{width: progress+"%"}}/></div>{active.phase==="resolving" && <span className="alias-pending-word-note"><Clock3 size={14}/> Время вышло — заверши последнее слово</span>}</div>
+        {myTurn ? <>
+          <div className="alias-player-word" onTouchStart={event=>{touchStart.current=event.touches[0].clientX;}} onTouchEnd={handleTouchEnd}>{active.currentWord ?? "Загружаем слово…"}</div>
+          <div className="alias-player-swipe-hint"><span>← Пропустить</span><span>Свайп вправо — угадали →</span></div>
+          <div className="alias-player-actions">
+            <button className="alias-player-correct" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.correct")}><Check size={24}/> Угадали</button>
+            <button className="alias-player-skip" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.skip")}><ArrowRight size={24}/> Пропустить</button>
+          </div>
+        </> : <div className="alias-player-waiting"><span>СЕЙЧАС ОБЪЯСНЯЕТ</span><strong>{explainer}</strong><small>Твой ход будет позже</small></div>}
+      </>}
+    {isHost && active.phase==="playing" && <button className="alias-player-pause" disabled={busy} onClick={()=>send("alias.host.pause")}>Пауза</button>}
+    {isHost && active.phase==="paused" && <button className="alias-player-pause" disabled={busy} onClick={()=>send("alias.host.resume")}>Продолжить</button>}
   </div>;
 }
