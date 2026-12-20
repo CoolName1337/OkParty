@@ -585,9 +585,15 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
 
 
       <section className="room-lobby-panel room-lobby-general">
-        <button className={`room-lobby-code${roomCodeCopied ? " copied" : ""}`} onClick={copyRoomCode} aria-label="Скопировать код комнаты" title="Код комнаты">{code}</button>
+        <button className={`room-lobby-code${roomCodeCopied ? " copied" : ""}`} onClick={copyRoomCode} aria-label="Скопировать код комнаты" title="Код комнаты">
+          {code}
+          <span className={`copy-feedback${roomCodeCopied ? " visible" : ""}`}><Check size={14}/>{roomCodeCopied ? "Код скопирован" : "Скопировать код"}</span>
+        </button>
         <div className="lobby-invite-qr">
-          <button className="room-lobby-qr" onClick={copy} aria-label="Скопировать ссылку подключения" title="QR-код приглашения"><QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="transparent" fgColor="#f4f1e8" includeMargin/></button>
+          <button className={`room-lobby-qr${inviteCopied ? " copied" : ""}`} onClick={copy} aria-label="Скопировать ссылку подключения" title="QR-код приглашения">
+            <QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="#ffffff" fgColor="#11110f" includeMargin/>
+            <span className={`copy-feedback${inviteCopied ? " visible" : ""}`}><Check size={14}/>{inviteCopied ? "Ссылка скопирована" : "Скопировать ссылку"}</span>
+          </button>
         </div>
       </section>
 
@@ -597,12 +603,12 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <section className="lobby-settings-modal" role="dialog" aria-modal="true" aria-labelledby="lobby-settings-title">
           <header><div><span className="eyebrow">УПРАВЛЕНИЕ КОМНАТОЙ</span><h2 id="lobby-settings-title">Настройки Alias</h2></div><button className="icon-button" onClick={()=>setSettingsOpen(false)} aria-label="Закрыть настройки"><X size={22}/></button></header>
           <div className="lobby-settings-modal-content">
-            {draftGameId==="alias" && <section className="lobby-modal-section"><h3>Правила Alias</h3>
+            {draftGameId==="alias" && <>
               <div className="lobby-settings-grid"><label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>{setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label><label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>{setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}));draftsDirty.current=true;}}/></label></div>
               <div className="team-name-fields"><div className="team-names-heading">КОМАНДЫ</div>{teamNames.slice(0,teamCount).map((teamName,index)=><div className="team-setting-row" key={index}><label className="field"><input aria-label={`Название команды ${index+1}`} placeholder={`Название ${index+1}`} value={teamName} onChange={e=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][index] as keyof AliasSettings;setDraftSettings(v=>({...v,[key]:e.target.value}));draftsDirty.current=true;}}/></label>{teamCount>2&&<button type="button" className="team-remove-button" title={"Удалить " + teamName} aria-label={"Удалить " + teamName} disabled={busy} onClick={()=>void removeTeam(index)}><X size={15}/></button>}</div>)}</div>
               <div className="team-edit-actions">{teamCount<8 && <button type="button" className="button secondary" onClick={()=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"][teamCount] as keyof AliasSettings;setDraftSettings(v=>({...v,teamCount:teamCount+1,[key]:`Команда ${teamCount+1}`}));draftsDirty.current=true;}}>＋ Добавить команду</button>}</div>
               <div className="alias-rule-toggles"><label><input type="checkbox" checked={draftSettings.completeLastWordAfterTimeout} onChange={e=>{setDraftSettings(v=>({...v,completeLastWordAfterTimeout:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Завершать последнее слово после таймера</strong><small>Игрок сможет закончить текущее слово, даже если время хода вышло.</small></span></label><label><input type="checkbox" checked={draftSettings.skipPenalty} onChange={e=>{setDraftSettings(v=>({...v,skipPenalty:e.target.checked}));draftsDirty.current=true;}}/><span><strong>Штраф за пропуск</strong><small>За каждое пропущенное слово команда теряет одно очко.</small></span></label></div>
-            </section>}
+            </>}
           </div>
           <footer><span>{busy?"Сохраняем изменения…":"Изменения сохраняются автоматически"}</span><button className="button primary" onClick={()=>setSettingsOpen(false)}>Готово</button></footer>
         </section>
