@@ -1,4 +1,4 @@
-import { useRef, type TouchEvent } from "react";
+import { useEffect, useRef, type PointerEvent } from "react";
 import { ArrowRight, Check, RotateCcw, Play, Clock3 } from "lucide-react";
 import type { GameState, Member } from "./ui-models";
 
@@ -80,8 +80,8 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
       <>
         <div className="alias-player-timer"><strong>{timer}</strong><div className="alias-timer-track"><i style={{width: progress+"%"}}/></div>{active.phase==="resolving" && <span className="alias-pending-word-note"><Clock3 size={14}/> Время вышло — заверши последнее слово</span>}</div>
         {myTurn ? <>
-          <div className="alias-player-word" onTouchStart={event=>{touchStart.current=event.touches[0].clientX;}} onTouchEnd={handleTouchEnd}>{active.currentWord ?? "Загружаем слово…"}</div>
-          <div className="alias-player-swipe-hint"><span>← Пропустить</span><span>Свайп вправо — угадали →</span></div>
+          <div ref={wordCardRef} className="alias-player-word" onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerCancel}>{active.currentWord ?? "Загружаем слово…"}</div>
+          <div className="alias-player-swipe-hint"><span>← Пропустить</span><span>Угадали →</span></div>
           <div className="alias-player-actions">
             <button className="alias-player-correct" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.correct")}><Check size={24}/> Угадали</button>
             <button className="alias-player-skip" disabled={busy || !["playing","resolving"].includes(active.phase)} onClick={()=>send("alias.skip")}><ArrowRight size={24}/> Пропустить</button>
