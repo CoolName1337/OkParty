@@ -11,7 +11,7 @@ const request = async <T,>(path:string, init?:RequestInit):Promise<T> => {
 type QuestionDraft = {prompt:string;options:{id:string;text:string}[];correctOptionId:string;explanation:string;media:QuizMediaContent[]};
 const blankQuestion = ():QuestionDraft => ({prompt:"",options:[{id:"a",text:""},{id:"b",text:""},{id:"c",text:""},{id:"d",text:""}],correctOptionId:"a",explanation:"",media:[]});
 
-export default function QuizContentStudio({account,onBack}:{account:Account|null;onBack:()=>void}) {
+export default function QuizContentStudio({account,onBack,initialItemId}:{account:Account|null;onBack:()=>void;initialItemId?:string|null}) {
   const [items,setItems]=useState<ContentItem[]>([]);
   const [title,setTitle]=useState("");
   const [description,setDescription]=useState("");
@@ -32,6 +32,7 @@ export default function QuizContentStudio({account,onBack}:{account:Account|null
     }catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setBusy(false);}
   };
   const update=(index:number,patch:Partial<QuestionDraft>)=>setQuestions(current=>current.map((q,i)=>i===index?{...q,...patch}:q));
+  useEffect(()=>{if(initialItemId&&items.some(item=>item.id===initialItemId))void edit(initialItemId);},[initialItemId,items]);
   const selectedItem=items.find(item=>item.id===editingId);
   const isPublished=selectedItem?.status.toLowerCase()==="published";
   const togglePublication=async()=>{
