@@ -49,7 +49,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
  private static GameStartResult StartReject(string code)=>new(false,code,JsonDocument.Parse("{}").RootElement.Clone(),[]);
  private static GameCommandResult Reject(JsonElement state,string code)=>new(false,code,state,[]);
  private static GameCommandResult Accept(State state,string type,object payload)=>new(true,null,JsonSerializer.SerializeToElement(state,Options),[new(type,JsonSerializer.SerializeToElement(payload))]);
- private sealed record Player(string MemberId,string DisplayName,string Identity,bool Guessed,int Attempts);
+ private sealed record Player(string MemberId,string DisplayName,string? Identity,bool Guessed,int Attempts);
  private sealed record State(string Phase,Player[] Players,int MaxAttempts,bool ShowHints,string? WinnerMemberId);
 }
 public sealed class WhoAmIIdentitiesContentType:IContentTypeDefinition{
