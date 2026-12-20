@@ -107,7 +107,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
                 .GroupBy(card => card.Text, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToArray();
         if (cards.Length == 0) return RejectStart("alias.deck_empty");
-        Shuffle(cards);
+        cards = AliasTurnRules.ShuffleDeck(cards);
         var state = JsonSerializer.SerializeToElement(new AliasState(
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0),
