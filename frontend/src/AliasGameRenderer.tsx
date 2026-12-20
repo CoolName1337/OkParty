@@ -98,7 +98,6 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
   </div>;
 
   if (me.isBigScreen) return <div className="alias-bigscreen-view">
-    <header className="alias-bigscreen-header"><span>okparty. <i/> ALIAS</span><span className="live-pill"><i/> {active.phase==="paused"?"ПАУЗА":active.phase==="resolving"?"ПОСЛЕДНЕЕ СЛОВО":active.phase==="review"?"ПРОВЕРКА РАУНДА":active.phase==="ready"?"СЛЕДУЮЩИЙ ХОД":"ИДЁТ ИГРА"}</span><span>РАУНД {active.round}</span></header>
     {active.phase === "review" ? reviewPanel : <main className="alias-bigscreen-main">
       <div className="alias-bigscreen-team"><span>{active.phase==="ready"?"ГОТОВИТСЯ К ХОДУ":"СЕЙЧАС ОБЪЯСНЯЕТ"}</span><h1>{aliasTeamNames[active.currentTeam] ?? "Команда"}</h1><p>{explainer}</p></div>
       <div className="alias-bigscreen-clock"><strong>{timer}</strong><div className="alias-timer-track"><i style={{width: progress+"%"}}/></div><span>{active.phase==="resolving"?"ТАЙМЕР ЗАКОНЧИЛСЯ · ЗАВЕРШИТЕ ПОСЛЕДНЕЕ СЛОВО":active.phase==="paused"?"ВРЕМЯ ОСТАНОВЛЕНО":active.phase==="ready"?"ОЖИДАЕМ ПОДТВЕРЖДЕНИЯ ИГРОКА":"ДО КОНЦА ХОДА"}</span></div>
