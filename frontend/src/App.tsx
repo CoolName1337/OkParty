@@ -363,9 +363,10 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     if (!me?.isBigScreen) return;
     const onRemoteKey = (event: KeyboardEvent) => {
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
-      const buttons = Array.from(document.querySelectorAll< HTMLButtonElement >(".big-screen-mode button:not(:disabled)"));
+      const buttons = Array.from(document.querySelectorAll< HTMLElement >(".big-screen-mode button:not(:disabled), .big-screen-mode select:not(:disabled), .big-screen-mode input:not(:disabled), .big-screen-mode a[href]"));
       if (!buttons.length) return;
       const current = document.activeElement as HTMLElement | null;
+      if (current && ["INPUT", "SELECT", "TEXTAREA"].includes(current.tagName)) return;
       const currentRect = current?.getBoundingClientRect();
       if (!currentRect) { buttons[0].focus(); event.preventDefault(); return; }
       const cx = currentRect.left + currentRect.width / 2, cy = currentRect.top + currentRect.height / 2;
