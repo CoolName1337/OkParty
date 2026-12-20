@@ -180,16 +180,25 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             if (!string.Equals(context.Role, "Host", StringComparison.Ordinal)) return Reject(state, "platform.host_only");
             if (current.Phase != "review") return Reject(state, "alias.review_not_active");
             if (!payload.TryGetProperty("wordIndex", out var indexValue) || !indexValue.TryGetInt32(out var wordIndex) || wordIndex < 0 || wordIndex >= (current.TurnWords?.Length ?? 0) || !payload.TryGetProperty("correct", out var correctValue) || correctValue.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Reject(state, "alias.invalid_review_result");
-            var words = current.TurnWords!.ToArray(); var previous = words[wordIndex]; var correct = correctValue.GetBoolean();
-            if (previous.Correct != correct)
+            var reviewWords = current.TurnWords!.ToArray();
+            var previousWord = reviewWords[wordIndex];
+            var reviewCorrect = correctValue.GetBoolean();
+            if (previousWord.Correct != reviewCorrect)
             {
-                var scores = new Dictionary<string, int>(current.Scores); var key = current.CurrentTeam.ToString(); var newDelta = correct ? 1 : current.SkipPenalty ? -1 : 0;
-                var delta = newDelta - previous.ScoreDelta;
-                scores[key] = Math.Max(0, scores.GetValueOrDefault(key) + delta);
-                words[wordIndex] = previous with { Correct = correct, ScoreDelta = newDelta };
-                current = current with { Scores = scores, TurnWords = words, CurrentTurnCorrect = Math.Max(0, current.CurrentTurnCorrect + delta), CurrentTurnSkipped = Math.Max(0, current.CurrentTurnSkipped - delta) };
+                var reviewScores = new Dictionary<string, int>(current.Scores);
+                var reviewKey = current.CurrentTeam.ToString();
+                var newDelta = reviewCorrect ? 1 : current.SkipPenalty ? -1 : 0;
+                reviewWords[wordIndex] = previousWord with { Correct = reviewCorrect, ScoreDelta = newDelta };
+                reviewScores[reviewKey] = Math.Max(0, current.TurnStartingScore + reviewWords.Sum(word => word.ScoreDelta));
+                current = current with
+                {
+                    Scores = reviewScores,
+                    TurnWords = reviewWords,
+                    CurrentTurnCorrect = reviewWords.Count(word => word.Correct),
+                    CurrentTurnSkipped = reviewWords.Count(word => !word.Correct)
+                };
             }
-            return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(current, StateJsonOptions), new[] { new GameEvent("alias.review_updated", JsonSerializer.SerializeToElement(new { wordIndex, correct })) });
+            return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(current, StateJsonOptions), new[] { new GameEvent("alias.review_updated", JsonSerializer.SerializeToElement(new { wordIndex, correct = reviewCorrect })) });
         }
 
         if (current.Phase == "review" || current.Phase == "ready") return Reject(state, "alias.turn_not_active");
