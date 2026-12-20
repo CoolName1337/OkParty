@@ -557,15 +557,23 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     </main>;
   }
 
-  if (room.status === "Waiting") return <main className={`room-wrap lobby-screen${me.isBigScreen ? " big-screen-mode" : ""}`}>
+  if (room.status === "Waiting") return <main className="room-wrap lobby-screen">
     <div className="lobby-topbar">
       <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}<div className="room-head-actions"/>
     </div>
     <div className="room-lobby-layout">
+      <section className="room-lobby-panel room-lobby-activity">
+        <div className="eyebrow">ВЫБРАННАЯ ИГРА</div>
+        <div className="activity-cover"><Gamepad2 size={38}/></div>
+        <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
+        <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
+        {isHost && <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><FileText size={18}/> Настройки игры</button>}
+      </section>
+
       <section className="room-lobby-panel room-lobby-general">
-        <button className={`room-lobby-code${roomCodeCopied ? " copied" : ""}`} onClick={copyRoomCode} title="Скопировать код комнаты">{code}<small>{roomCodeCopied ? "КОД СКОПИРОВАН" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ КОД"}</small></button>
+        <button className={`room-lobby-code${roomCodeCopied ? " copied" : ""}`} onClick={copyRoomCode} aria-label="Скопировать код комнаты" title="Код комнаты">{code}</button>
         <div className="lobby-invite-qr">
-          <button className="room-lobby-qr" onClick={copy} title="Скопировать ссылку подключения"><QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="transparent" fgColor="#f4f1e8" includeMargin/><span>{inviteCopied ? "ССЫЛКА СКОПИРОВАНА" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ ССЫЛКУ"}</span></button>
+          <button className="room-lobby-qr" onClick={copy} aria-label="Скопировать ссылку подключения" title="QR-код приглашения"><QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="transparent" fgColor="#f4f1e8" includeMargin/></button>
         </div>
       </section>
 
