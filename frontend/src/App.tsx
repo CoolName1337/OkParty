@@ -299,7 +299,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const saveAgain = useRef(false);
   const saveActivityRef = useRef<() => Promise<void>>(async () => undefined);
   const [clockNow, setClockNow] = useState(Date.now());
-  const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4", teamFiveName: "Команда 5", teamSixName: "Команда 6", teamSevenName: "Команда 7", teamEightName: "Команда 8" });
+  const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4", teamFiveName: "Команда 5", teamSixName: "Команда 6", teamSevenName: "Команда 7", teamEightName: "Команда 8", skipPenalty: false, repeatLastWordUntilTurnEnds: false });
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
   const [draftAllowSpectators, setDraftAllowSpectators] = useState(false);
   const [draftGameId, setDraftGameId] = useState("");
