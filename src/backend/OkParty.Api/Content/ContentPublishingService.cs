@@ -110,7 +110,7 @@ public sealed class ContentPublishingService(
             SELECT @id, i.id, @reporter, @reason, @details, 'open', now()
             FROM content_items i
             WHERE i.id = @content_id AND i.status = 'published'
-              AND i.visibility IN ('public', 'unlisted')
+              AND i.visibility IN ('public', 'unlisted') AND i.owner_user_id <> @reporter
             ON CONFLICT (content_id, reporter_user_id) DO NOTHING
             """);
         command.Parameters.AddWithValue("id", Guid.NewGuid());
