@@ -25,6 +25,12 @@ public sealed class RedisGameSessionRepository(IConnectionMultiplexer redis) : I
         return value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<GameSession>(value.ToString(), JsonOptions);
     }
 
+    public async Task DeleteAsync(string roomId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _db.KeyDeleteAsync(SessionKey(roomId));
+    }
+
     public async Task<string?> GetCommandResultAsync(string roomId, string commandId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
