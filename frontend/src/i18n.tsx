@@ -454,6 +454,16 @@ function translateText(value:string):string {
    .replace(/^(\d+) доступно$/,"$1 available")
    .replace(/^(\d+) игроков для старта/,"$1 players needed to start")
    .replace(/^(\d+) участников$/,"$1 players");
+ out=out.replace(/^ · для (\d+) команд нужно минимум (\d+) игрока$/," · at least $2 players are needed for $1 teams")
+   .replace(/^ · нужно ещё (\d+) игрок(?:а|ов)$/," · need $1 more players")
+   .replace(/^(\d+) карточек · минимум 2$/,"$1 cards · at least 2")
+   .replace(/^(\d+) карточек$/,"$1 cards")
+   .replace(/^(\d+) слов$/,"$1 words")
+   .replace(/^(\d+) наборов$/,"$1 packs")
+   .replace(/^(\d+) вопросов$/,"$1 questions")
+   .replace(/^(\d+) \/ (\d+) угадали$/,"$1 / $2 guessed")
+   .replace(/^(\d+) \/ (\d+) ответили$/,"$1 / $2 answered")
+   .replace(/^ПАК · (.+)$/,"PACK · $1");
  return out;
 }
 const originalText=new WeakMap<Text,{original:string;translated:string}>();
