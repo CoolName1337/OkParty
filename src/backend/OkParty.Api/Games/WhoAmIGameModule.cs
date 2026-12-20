@@ -38,7 +38,8 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
   if(commandType=="whoami.host.reveal"){if(context.Role!="Host")return Reject(state,"platform.host_only");return Accept(current with{Phase="completed"},"whoami.revealed",new{});}
   if(commandType!="whoami.guess")return Reject(state,"platform.unknown_command");
   var index=Array.FindIndex(current.Players,x=>x.MemberId==context.MemberId);if(index<0)return Reject(state,"platform.not_a_participant");
-  var player=current.Players[index];if(player.Guessed)return Reject(state,"whoami.already_guessed");\n  if(player.Attempts>=current.MaxAttempts)return Reject(state,"whoami.attempts_exhausted");
+  var player=current.Players[index];if(player.Guessed)return Reject(state,"whoami.already_guessed");
+  if(player.Attempts>=current.MaxAttempts)return Reject(state,"whoami.attempts_exhausted");
   if(!payload.TryGetProperty("guess",out var guess)||guess.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(guess.GetString()))return Reject(state,"whoami.guess_required");
   var correct=string.Equals(guess.GetString()!.Trim(),player.Identity,StringComparison.OrdinalIgnoreCase);var players=current.Players.ToArray();players[index]=player with{Guessed=correct,Attempts=player.Attempts+1};
   var finished=players.All(x=>x.Guessed);var next=current with{Players=players,Phase=finished?"completed":"playing",WinnerMemberId=correct?context.MemberId:current.WinnerMemberId};
