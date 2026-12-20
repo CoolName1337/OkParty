@@ -313,7 +313,7 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
       const document = await api<ContentDocument>(`/api/v1/content/${id}`);
       setEditingId(id); setExpectedVersion(document.item.currentVersion);
       setTitle(document.item.title); setDescription(document.item.description ?? "");
-      setWordsText(document.payload.words.map(word => word.text).join("\n"));
+      setWordsText((document.payload.words ?? []).map(word => word.text).join("\n"));
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const save = async () => {
