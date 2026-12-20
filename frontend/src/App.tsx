@@ -377,6 +377,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [teamPickerOpen, setTeamPickerOpen] = useState<string | null>(null);
   const draftsDirty = useRef(false);
   const saveInFlight = useRef(false);
   const saveAgain = useRef(false);
@@ -429,6 +430,11 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     };
   }, [code, refresh]);
   useEffect(() => { const timer = window.setInterval(() => setClockNow(Date.now()), 250); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    const activeBigScreen = Boolean(me?.isBigScreen && session?.state);
+    document.body.classList.toggle("alias-bigscreen-active", activeBigScreen);
+    return () => document.body.classList.remove("alias-bigscreen-active");
+  }, [me?.isBigScreen, session?.state]);
   useEffect(() => { void api<ContentItem[]>("/api/v1/content").then(setAvailablePacks).catch(() => setAvailablePacks([])); }, []);
   useEffect(() => {
     if (!room || draftsDirty.current) return;
@@ -441,9 +447,29 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
   const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
   const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
+  const copyText = async (value: string) => {
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else {
+        const field = document.createElement("textarea");
+        field.value = value;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        if (!copied) throw new Error("Браузер не разрешил копирование");
+      }
+      return true;
+    } catch (e) { setError(prettyError(e)); return false; }
+  };
   const copy = async () => {
-    await navigator.clipboard.writeText(`${location.origin}/join/${code}`);
-    setInviteCopied(true); window.setTimeout(() => setInviteCopied(false), 1800);
+    if (await copyText(`${location.origin}/join/${code}`)) {
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 1800);
+    }
   };
   const toggleDisplayMode = async () => {
     if (!me) return;
@@ -481,11 +507,13 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftHostParticipates, room?.status, me?.memberId]);
 
   const assignTeam = async (memberId: string, teamId: string) => {
-    setError("");
+    setBusy(true); setError("");
     try {
       const path = memberId === me?.memberId ? `/api/v1/rooms/${code}/me/team` : `/api/v1/rooms/${code}/members/${memberId}/team`;
       setRoom(await api<Room>(path, { method: "POST", body: JSON.stringify({ teamId: teamId || null }) }));
+      setTeamPickerOpen(null);
     } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); }
   };
   const removeTeam = async (teamIndex: number) => {
     if (!isHost || !room || teamCount <= 2) return;
@@ -509,7 +537,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const kickMember = async (memberId: string) => {
-    if (!window.confirm("Удалить игрока из комнаты?")) return;
+    // Native confirm dialogs are unreliable or invisible in TV browsers.
     setBusy(true); setError("");
     try { setRoom(await api<Room>(`/api/v1/rooms/${code}/members/${memberId}`, { method: "DELETE" })); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
@@ -541,8 +569,10 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
   const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
   const copyRoomCode = async () => {
-    await navigator.clipboard.writeText(code);
-    setRoomCodeCopied(true); window.setTimeout(() => setRoomCodeCopied(false), 1800);
+    if (await copyText(code)) {
+      setRoomCodeCopied(true);
+      window.setTimeout(() => setRoomCodeCopied(false), 1800);
+    }
   };
 
   const teamCount = Math.max(2, Math.min(8, Number(draftSettings.teamCount ?? 2)));
@@ -576,7 +606,17 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
           <div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div>
           <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : "Игрок"}{member.teamId != null ? ` · ${teamNames[Number(member.teamId)] ?? "Команда"}` : ""}</span></div>
           {member.role === "Host" && <Crown size={16} className="crown"/>}
-          {room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId) && <div className="member-actions"><select className="member-assignment-select" aria-label={`Команда участника ${member.displayName}`} value={member.teamId ?? ""} disabled={busy} onChange={e=>void assignTeam(member.memberId,e.target.value)}><option value="">Выбрать команду</option>{teamNames.slice(0,teamCount).map((name,index)=><option key={index} value={String(index)}>{name}</option>)}</select><span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>{isHost && member.memberId !== me.memberId && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}</div>}
+          {room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId) && <div className="member-actions">
+            <button type="button" className="member-team-picker-trigger" aria-expanded={teamPickerOpen === member.memberId} aria-label={`Выбрать команду для ${member.displayName}`} disabled={busy} onClick={()=>setTeamPickerOpen(current=>current===member.memberId?null:member.memberId)}>
+              {member.teamId == null ? "Назначить команду" : teamNames[Number(member.teamId)] ?? "Команда"} <ChevronDown size={14}/>
+            </button>
+            {teamPickerOpen === member.memberId && <div className="member-team-picker" role="group" aria-label={`Команды для ${member.displayName}`}>
+              {teamNames.slice(0,teamCount).map((name,index)=><button type="button" key={index} className={member.teamId===String(index)?"selected":""} disabled={busy} onClick={()=>void assignTeam(member.memberId,String(index))}>{name}</button>)}
+              <button type="button" className="unassign" disabled={busy || member.teamId==null} onClick={()=>void assignTeam(member.memberId,"")}>Без команды</button>
+            </div>}
+            <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>
+            {isHost && member.memberId !== me.memberId && <button className="member-kick" title="Удалить игрока" aria-label={`Удалить игрока ${member.displayName}`} disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
+          </div>}
           {!(room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId)) && <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>}
           {isHost && member.memberId !== me.memberId && room.gameId !== "alias" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
         </div>)}</div>
