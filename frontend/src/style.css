@@ -736,9 +736,7 @@
 
 
 /* TV browser / Android remote focus treatment. */
-body.tv-remote-active .big-screen-mode :is(button, a[href], select, input, [tabindex]):focus,
-body.tv-remote-active .alias-session-shell.is-big-screen :is(button, a[href], [tabindex]):focus,
-body.tv-remote-active .tv-home :is(button, a[href], input, select, [tabindex]):focus {
+body.tv-remote-active :is(button, a[href], select, input, textarea, [role='button'], [tabindex]):focus {
   outline: 4px solid var(--lime) !important;
   outline-offset: 5px;
   box-shadow: 0 0 0 9px rgba(216, 243, 106, .2), 0 0 24px rgba(216, 243, 106, .22);
