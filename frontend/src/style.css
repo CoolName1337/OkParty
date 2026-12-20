@@ -597,3 +597,12 @@
 .member-assignment-select{margin-left:0;flex:none}
 .player-name{flex:0 1 auto;max-width:min(42%,360px)}
 @media(max-width:760px){.player-name{max-width:calc(100% - 58px);flex:1}.member-assignment-select{margin-left:48px;max-width:calc(100% - 48px);flex:1}}
+
+/* Lobby: keep assignment controls grouped at the far edge of each participant row. */
+.player-managed .player-name{flex:1 1 auto;min-width:0}
+.member-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex:0 0 auto;margin-left:auto}
+.member-actions .member-assignment-select{margin:0;max-width:180px;min-width:138px}
+.team-names-heading{grid-column:1/-1;font:600 10px 'DM Mono',monospace;letter-spacing:.12em;color:var(--muted,#969789);margin:4px 0 0}
+.team-name-field{min-width:0}
+.alias-rule-toggle{margin:12px 0 4px}
+@media(max-width:560px){.member-actions{width:100%;margin-left:45px;justify-content:flex-start}.member-actions .member-assignment-select{flex:1;max-width:none}.team-names-heading{margin-top:8px}}
