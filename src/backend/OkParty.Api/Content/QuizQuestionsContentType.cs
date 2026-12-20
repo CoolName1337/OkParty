@@ -39,6 +39,22 @@ public sealed class QuizQuestionsContentType : IContentTypeDefinition
             if (question.TryGetProperty("explanation", out var explanation) &&
                 explanation.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
                 return ContentValidationResult.Reject("content.quiz.explanation_invalid");
+            if (question.TryGetProperty("media", out var media))
+            {
+                if (media.ValueKind != JsonValueKind.Array || media.GetArrayLength() > 10)
+                    return ContentValidationResult.Reject("content.quiz.media_invalid");
+                foreach (var asset in media.EnumerateArray())
+                {
+                    if (asset.ValueKind != JsonValueKind.Object ||
+                        !asset.TryGetProperty("mediaAssetId", out var assetId) ||
+                        assetId.ValueKind != JsonValueKind.String ||
+                        !Guid.TryParse(assetId.GetString(), out _))
+                        return ContentValidationResult.Reject("content.quiz.media_reference_invalid");
+                    if (asset.TryGetProperty("altText", out var alt) &&
+                        (alt.ValueKind != JsonValueKind.String || (alt.GetString()?.Length ?? 0) > 300))
+                        return ContentValidationResult.Reject("content.quiz.media_alt_text_invalid");
+                }
+            }
         }
         return ContentValidationResult.Accept();
     }
