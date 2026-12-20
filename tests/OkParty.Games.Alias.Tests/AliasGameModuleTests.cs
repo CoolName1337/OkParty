@@ -10,7 +10,7 @@ public sealed class AliasGameModuleTests
     private readonly AliasGameModule _module = new();
 
     private static JsonElement Settings(int targetScore = 2, bool skipPenalty = false, bool repeatLastWordUntilTurnEnds = false) =>
-        JsonDocument.Parse($"""{"roundDurationSeconds":60,"targetScore":{{targetScore}},"teamCount":2,"skipPenalty":{{skipPenalty.ToString().ToLowerInvariant()}},"repeatLastWordUntilTurnEnds":{{repeatLastWordUntilTurnEnds.ToString().ToLowerInvariant()}}}""").RootElement.Clone();
+        JsonDocument.Parse(JsonSerializer.Serialize(new { roundDurationSeconds = 60, targetScore, teamCount = 2, skipPenalty, repeatLastWordUntilTurnEnds })).RootElement.Clone();
 
     private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2, bool skipPenalty = false, bool repeatLastWordUntilTurnEnds = false)
     {
