@@ -19,6 +19,10 @@ export type QuizState = {
   questionTimeSeconds: number;
   currentStreaks: Record<string, number>;
   bestStreaks: Record<string, number>;
+  pointsEarned?: Record<string, number>;
+  speedBonusEarned?: Record<string, number>;
+  streakBonusEarned?: Record<string, number>;
+  bestStreaks: Record<string, number>;
   myAnswerElapsedMilliseconds?: number | null;
   myPointsEarned?: number;
   mySpeedBonusEarned?: number;
@@ -37,7 +41,7 @@ export default function QuizGameRenderer({ active, me, isHost, busy, send, onRet
   const answered = active.answeredCount ?? 0;
   const scores = [...(active.players ?? [])].sort((a,b)=>(active.scores[b.memberId]??0)-(active.scores[a.memberId]??0));
   const tied = scores.length > 1 && (active.scores[scores[0].memberId] ?? 0) === (active.scores[scores[1].memberId] ?? 0);
-  const scoreBoard = <div className="quiz-scoreboard">{scores.map((player,index)=><div className="quiz-score-row" key={player.memberId}><span>{index+1}. {player.displayName} <small>🔥 {active.currentStreaks?.[player.memberId] ?? 0}</small></span><strong>{active.scores[player.memberId] ?? 0}</strong></div>)}</div>;
+  const scoreBoard = <div className="quiz-scoreboard">{scores.map((player,index)=><div className="quiz-score-row" key={player.memberId}><span>{index+1}. {player.displayName} <small>🔥 {active.currentStreaks?.[player.memberId] ?? 0} · рекорд {active.bestStreaks?.[player.memberId] ?? 0}</small>{active.phase==="revealed" && <small>+{active.pointsEarned?.[player.memberId] ?? 0} · ⚡{active.speedBonusEarned?.[player.memberId] ?? 0} · 🔥{active.streakBonusEarned?.[player.memberId] ?? 0}</small>}</span><strong>{active.scores[player.memberId] ?? 0}</strong></div>)}</div>;
 
   if (active.phase === "completed") return <main className={me.isBigScreen ? "quiz-screen-shell is-big-screen" : "quiz-player-shell"}>
     <section className="quiz-finish"><div className="eyebrow">QUIZ · ИГРА ЗАВЕРШЕНА</div><h1>Итоги квиза</h1>{scoreBoard}<h2>{tied ? "Ничья!" : scores[0]?.displayName ? "Победитель — " + scores[0].displayName : "Спасибо за игру!"}</h2>{isHost && <button className="button primary" onClick={onReturnToLobby}>Вернуться в комнату</button>}</section>
