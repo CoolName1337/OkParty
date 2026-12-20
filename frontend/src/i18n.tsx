@@ -437,7 +437,8 @@ const translations:Record<string,string>={
   "Командная игра с ходами по таймеру.": "A team game with timed turns.",
   "Кто я? — карточки": "Who Am I? — cards",
   "Список персонажей, предметов или понятий для игры «Кто я?».": "A list of characters, objects, or concepts for Who Am I?",
-  "Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.": "Guess the character or object on your card by asking the other players questions."
+  "Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.": "Guess the character or object on your card by asking the other players questions.",
+  "Общий экран показывает только список игроков и ход игры. Личные карточки и заметки доступны только на телефонах игроков.": "The shared screen shows only the player list and game progress. Personal cards and notes are available only on players' phones."
 };
 const dynamicPrefixes:[string,string][]=[
  ["Команда ","Team "],["ВОПРОС ","QUESTION "],["Вопрос ","Question "],["Подтвердить ответ (","Submit answer ("],["ВАРИАНТЫ · ","OPTIONS · "],["ПРОВЕРКА РАУНДА · ","TURN REVIEW · "],["Ожидаем подтверждения игрока ","Waiting for player confirmation: "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["версия ","version "],["обновлён ","updated "]
