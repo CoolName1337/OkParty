@@ -63,6 +63,7 @@ builder.Services.AddSingleton<MediaAccessTokenService>();
 builder.Services.AddSingleton<MediaService>();
 builder.Services.AddSingleton<MediaStateProjector>();
 builder.Services.AddSingleton<ContentService>();
+builder.Services.AddSingleton<ContentPublishingService>();
 
 var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
 var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
