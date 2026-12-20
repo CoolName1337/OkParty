@@ -90,7 +90,7 @@ export default function App() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [locale, setLocale] = useState<"ru" | "en">(() => { const saved = localStorage.getItem("okparty-locale"); if (saved === "ru" || saved === "en") return saved; return navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en"; });
-  useEffect(() => { localStorage.setItem("okparty-locale", locale); document.documentElement.lang = locale; }, [locale]);
+  useEffect(() => { localStorage.setItem("okparty-locale", locale); document.documentElement.lang = locale; window.dispatchEvent(new Event("okparty-locale-change")); }, [locale]);
   const bootstrapStarted = useRef(false);
   useEffect(() => {
     const onPop = () => setRoute(window.location.pathname);
@@ -955,8 +955,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         </button>
         <div className="lobby-invite-qr">
           <button className={`room-lobby-qr${inviteCopied ? " copied" : ""}`} onClick={copy} aria-label="Скопировать ссылку подключения" title="QR-код приглашения">
-            <QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="#20221b" fgColor="#f5f2e9" includeMargin/>
-            <span className={`copy-feedback${inviteCopied ? " visible" : ""}`}><Check size={14}/>{inviteCopied ? "Ссылка скопирована" : "Скопировать ссылку"}</span>
+            <QRCodeSVG value={window.location.origin + "/join/" + code} size={260} level="M" bgColor="#ffffff" fgColor="#000000" includeMargin/>
+            <span className={`copy-feedback${inviteCopied ? " visible" : ""}`}>{inviteCopied ? "Ссылка скопирована" : "Скопировать ссылку"}</span>
           </button>
         </div>
       </section>
