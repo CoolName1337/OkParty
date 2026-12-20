@@ -152,7 +152,7 @@ export default function App() {
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
     <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><div className={profileMenuOpen ? "profile-menu open" : "profile-menu"} onMouseEnter={() => setProfileMenuOpen(true)} onMouseLeave={() => setProfileMenuOpen(false)}><button className="profile-trigger" onClick={() => setProfileMenuOpen(value => !value)}><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span><span className="profile-trigger-copy"><strong>{account ? account.displayName : "Гость"}</strong><small>{account ? "Аккаунт OkParty" : "Гостевой режим"}</small></span><ChevronDown size={14}/></button><div className="profile-dropdown"><button onClick={() => { navigate("/settings"); setProfileMenuOpen(false); }} disabled><ShieldCheck size={15}/> Настройки <small>Скоро</small></button><button onClick={() => { navigate("/studio"); setProfileMenuOpen(false); }}><FileText size={15}/> Studio</button><button disabled><Sparkles size={15}/> Billing <small>Скоро</small></button>{!account && <a href="/api/v1/auth/google"><LogIn size={15}/> Войти через Google</a>}</div></div></div></header>
-    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} account={account} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} onBack={() => navigate("/")}/> : catalogGameId ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} onOpen={navigate} tvMode={route === "/tv"}/>}
+    {route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} account={account} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} games={games} onOpen={navigate} onBack={() => navigate("/")}/> : catalogGameId ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} onOpen={navigate} tvMode={route === "/tv"}/>}
     <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
@@ -290,9 +290,13 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
   </main>;
 }
 
-function ContentStudio({ account, onBack }: { account: Account | null; onBack: () => void }) {
+function ContentStudio({ account, games, onOpen, onBack }: { account: Account | null; games: Game[]; onOpen: (path: string) => void; onBack: () => void }) {
   const [items, setItems] = useState<ContentItem[]>([]);
-  const [quizBuilderOpen, setQuizBuilderOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [sort, setSort] = useState<"updated" | "name">("updated");
+  const [builder, setBuilder] = useState<"alias" | "quiz" | null>(null);
+  const [quizInitialId, setQuizInitialId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [wordsText, setWordsText] = useState("");
@@ -300,34 +304,86 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
   const [expectedVersion, setExpectedVersion] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     if (!account) return;
-    const result = await api<ContentItem[]>("/api/v1/content");
-    setItems(result.filter(item => item.contentTypeId === "alias.words"));
+    setItems(await api<ContentItem[]>("/api/v1/content"));
   }, [account]);
   useEffect(() => { void load().catch(e => setError(prettyError(e))); }, [load]);
   const reset = () => { setTitle(""); setDescription(""); setWordsText(""); setEditingId(null); setExpectedVersion(1); setError(""); };
   const selectedItem = items.find(item => item.id === editingId);
   const isPublished = selectedItem?.status.toLowerCase() === "published";
-  const togglePublication = async () => {
-    if (!editingId) return;
+
+  const edit = async (item: ContentItem) => {
+    setError("");
+    if (item.contentTypeId === "quiz.questions") {
+      setQuizInitialId(item.id);
+      setBuilder("quiz");
+      return;
+    }
+    setBusy(true);
+    try {
+      const document = await api<ContentDocument>("/api/v1/content/" + item.id);
+      setEditingId(item.id);
+      setExpectedVersion(document.item.currentVersion);
+      setTitle(document.item.title);
+      setDescription(document.item.description ?? "");
+      setWordsText((document.payload.words ?? []).map(word => word.text).join("\n"));
+      setBuilder("alias");
+    } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); }
+  };
+
+  const togglePublication = async (item: ContentItem) => {
     setBusy(true); setError("");
     try {
-      await api("/api/v1/content/" + editingId + (isPublished ? "/unpublish" : "/publish"), {
-        method: "POST", body: isPublished ? undefined : JSON.stringify({ visibility: "public" })
+      await api("/api/v1/content/" + item.id + (item.status.toLowerCase() === "published" ? "/unpublish" : "/publish"), {
+        method: "POST",
+        body: item.status.toLowerCase() === "published" ? undefined : JSON.stringify({ visibility: "public" })
       });
       await load();
-    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+    } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); }
   };
-  const edit = async (id: string) => {
-    setError(""); setBusy(true);
+
+  const remove = async (item: ContentItem) => {
+    if (pendingDelete !== item.id) { setPendingDelete(item.id); return; }
+    setBusy(true); setError("");
     try {
-      const document = await api<ContentDocument>(`/api/v1/content/${id}`);
-      setEditingId(id); setExpectedVersion(document.item.currentVersion);
-      setTitle(document.item.title); setDescription(document.item.description ?? "");
-      setWordsText((document.payload.words ?? []).map(word => word.text).join("\n"));
-    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+      await api("/api/v1/content/" + item.id, { method: "DELETE" });
+      setPendingDelete(null);
+      if (editingId === item.id) { reset(); setBuilder(null); }
+      await load();
+    } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); }
   };
+
+  const play = async (item: ContentItem) => {
+    const game = games.find(candidate => candidate.definition.supportedContentTypeIds?.includes(item.contentTypeId));
+    const preset = game?.presets[0];
+    const displayName = localStorage.getItem("okparty-name")?.trim();
+    if (!game || !preset) { setError("Для этого пака пока нет подходящего игрового режима."); return; }
+    if (!displayName) { setError("Сначала укажи имя на главной странице, затем возвращайся в Studio."); return; }
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ room: Room }>("/api/v1/rooms", {
+        method: "POST",
+        body: JSON.stringify({
+          gameId: game.definition.gameId,
+          hostDisplayName: displayName,
+          presetId: preset.presetId,
+          contentPackIds: [item.id],
+          hostIsBigScreen: false,
+          hostParticipatesAsPlayer: preset.hostParticipatesAsPlayer,
+          settings: preset.defaultSettings ?? {}
+        })
+      });
+      onOpen("/room/" + result.room.code);
+    } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); }
+  };
+
   const save = async () => {
     const words = wordsText.split(/\r?\n/).map(line => ({ text: line.trim() })).filter(word => word.text);
     if (!title.trim()) { setError("Добавь название пака."); return; }
@@ -335,33 +391,58 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
     setBusy(true); setError("");
     try {
       const payload = { title: title.trim(), description: description.trim() || null, payload: { words } };
-      if (editingId) {
-        await api(`/api/v1/content/${editingId}`, { method: "PUT", body: JSON.stringify({ ...payload, expectedVersion }) });
-      } else {
-        await api("/api/v1/content", { method: "POST", body: JSON.stringify({ contentTypeId: "alias.words", ...payload }) });
-      }
-      reset(); await load();
-    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+      if (editingId) await api("/api/v1/content/" + editingId, { method: "PUT", body: JSON.stringify({ ...payload, expectedVersion }) });
+      else await api("/api/v1/content", { method: "POST", body: JSON.stringify({ contentTypeId: "alias.words", ...payload }) });
+      reset(); setBuilder(null); await load();
+    } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); }
   };
-  if (quizBuilderOpen) return <QuizContentStudio account={account} onBack={() => setQuizBuilderOpen(false)}/>;
-  return <main className="studio-wrap">
+
+  if (builder === "quiz") return <QuizContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
+  if (builder === "alias") return <main className="studio-wrap studio-builder-wrap">
+    <button className="back-link" onClick={() => { reset(); setBuilder(null); }}><ArrowLeft size={16}/> Назад к моим пакам</button>
+    <div className="studio-heading"><div><div className="eyebrow">ALIAS BUILDER</div><h1>{editingId ? "Редактирование " : "Создай свой "}<em>пак.</em></h1><p>Собери набор слов, который появится в твоей коллекции и будет доступен в комнате.</p></div></div>
+    {!account ? <section className="studio-login"><LockKeyhole size={24}/><h2>Нужен аккаунт OkParty</h2><p>Сохранять собственные паки можно после входа.</p></section> : <section className="studio-editor studio-editor-single">
+      <div className="editor-title"><div><div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ НАБОР"}</div><h2>{editingId ? "Измени свой пак" : "Создать пак слов"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> {isPublished ? "Опубликован" : "Приватный"}</span></div>
+      <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e => setTitle(e.target.value)} placeholder="Например, Наши приколы" maxLength={100}/></label>
+      <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e => setDescription(e.target.value)} placeholder="О чём этот набор?" maxLength={1000}/></label>
+      <label className="field"><span>КАРТОЧКИ · ОДНА НА СТРОКУ</span><textarea className="words-editor" value={wordsText} onChange={e => setWordsText(e.target.value)} placeholder={"Банан\nШрек\nОтпуск\nКосмос"}/><small className="editor-hint">Каждое слово или выражение — с новой строки.</small></label>
+      <div className="editor-footer"><span>{wordsText.split(/\r?\n/).filter(x => x.trim()).length} слов</span><div>{editingId && <button className="button secondary" onClick={() => { reset(); setBuilder(null); }}>Отмена</button>}{editingId && <button className="button secondary" disabled={busy} onClick={() => selectedItem && void togglePublication(selectedItem)}>{isPublished ? "Сделать приватным" : "Опубликовать"}</button>}<button className="button primary" disabled={busy || isPublished} onClick={save}>{busy ? <LoaderCircle className="spin" size={16}/> : <Check size={16}/>} {editingId ? "Сохранить версию" : "Создать приватный пак"}</button></div></div>
+      {isPublished && <p className="editor-hint">Пак опубликован. Чтобы изменить содержимое, сначала сделай его приватным.</p>}
+      {error && <div className="inline-error"><X size={15}/>{error}</div>}
+    </section>}
+  </main>;
+
+  const filtered = items.filter(item => (typeFilter === "all" || item.contentTypeId === typeFilter)
+    && (item.title + " " + (item.description ?? "")).toLowerCase().includes(query.trim().toLowerCase()));
+  const sorted = [...filtered].sort((a,b) => sort === "name" ? a.title.localeCompare(b.title, "ru") : b.updatedAt.localeCompare(a.updatedAt));
+  return <main className="studio-wrap studio-catalog-wrap">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
-    <div className="studio-heading"><div><div className="eyebrow">CONTENT STUDIO</div><h1>Твои <em>паки.</em></h1><p>Создавай наборы слов для Alias и собственные квизы.</p></div><button className="button primary" onClick={()=>setQuizBuilderOpen(true)}><Plus size={16}/> Создать квиз</button></div>
-    {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Играть можно гостем, но создание и хранение собственных паков доступно только зарегистрированным пользователям.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a><span className="minimum-note">Если вход не настроен, API попросит добавить Google OAuth credentials.</span></section> :
-    <div className="studio-grid">
-      <section className="studio-editor">
-        <div className="editor-title"><div><div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ НАБОР"}</div><h2>{editingId ? "Измени свой пак" : "Создать пак слов"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> {isPublished ? "Опубликован" : "Приватный"}</span></div>
-        <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e => setTitle(e.target.value)} placeholder="Например, Наши приколы" maxLength={100}/></label>
-        <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e => setDescription(e.target.value)} placeholder="О чём этот набор?" maxLength={1000}/></label>
-        <label className="field"><span>КАРТОЧКИ · ОДНА НА СТРОКУ</span><textarea className="words-editor" value={wordsText} onChange={e => setWordsText(e.target.value)} placeholder={"Банан\nШрек\nОтпуск\nКосмос"} /><small className="editor-hint">Каждое слово или выражение — с новой строки.</small></label>
-        <div className="editor-footer"><span>{wordsText.split(/\r?\n/).filter(x => x.trim()).length} слов</span><div>{editingId && <button className="button secondary" onClick={reset}>Отмена</button>}{editingId && <button className="button secondary" disabled={busy} onClick={() => void togglePublication()}>{isPublished ? "Снять публикацию" : "Опубликовать"}</button>}<button className="button primary" disabled={busy || isPublished} onClick={save}>{busy ? <LoaderCircle className="spin" size={16}/> : <Check size={16}/>} {editingId ? "Сохранить версию" : "Создать приватный пак"}</button></div></div>{isPublished && <p className="editor-hint">Пак опубликован и доступен в общем каталоге. Чтобы изменить его, сначала сними публикацию.</p>}
-        {error && <div className="inline-error"><X size={15}/>{error}</div>}
+    <header className="studio-catalog-header"><div><span className="eyebrow">OKPARTY · STUDIO</span><h1>Твоя <em>коллекция.</em></h1><p>Все твои наборы в одном месте. Выбирай пак для игры или открывай его конструктор.</p></div><div className="studio-create-actions"><button className="button secondary" onClick={() => { reset(); setBuilder("alias"); }}><Plus size={16}/> Пак Alias</button><button className="button primary" onClick={() => { setQuizInitialId(null); setBuilder("quiz"); }}><Plus size={16}/> Квиз</button></div></header>
+    {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Создавать и хранить собственные паки можно после входа.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a></section> : <>
+      <div className="studio-catalog-toolbar"><label className="room-catalog-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти свой пак…"/></label><button className="room-catalog-sort-button" onClick={() => setSort(value => value === "updated" ? "name" : "updated")}><Filter size={16}/>{sort === "updated" ? "Сначала новые" : "По названию"}<ChevronDown size={14}/></button></div>
+      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button></div>
+      <section className="studio-owned-section"><div className="room-catalog-section-title"><div><span className="eyebrow">ТВОЯ БИБЛИОТЕКА</span><h2>Мои паки</h2></div><small>{sorted.length} наборов</small></div>
+        <div className="studio-owned-grid">{sorted.map(item => {
+          const quiz = item.contentTypeId === "quiz.questions";
+          const published = item.status.toLowerCase() === "published";
+          const gameName = quiz ? "Quiz" : "Alias";
+          return <article className="studio-owned-card" key={item.id}>
+            <div className={"studio-owned-art "+(quiz?"quiz":"alias")}>{quiz?<Brain size={27}/>:<Clapperboard size={27}/>}<span>{gameName}</span></div>
+            <div className="studio-owned-copy"><div className="studio-owned-meta"><span>{gameName}</span><span>v{item.currentVersion}</span><span className={published?"published":""}>{published?"Опубликован":"Приватный"}</span></div><h3>{item.title}</h3><p>{item.description || (quiz?"Набор вопросов для викторины":"Набор слов для Alias")}</p></div>
+            <div className="studio-owned-actions">
+              <button className="button primary" disabled={busy} onClick={() => void play(item)}><Play size={14}/> Играть</button>
+              <button className="button secondary" disabled={busy} onClick={() => void togglePublication(item)}>{published?<><Lock size={14}/> Сделать приватным</>:<><Unlock size={14}/> Опубликовать</>}</button>
+              <button className="studio-icon-action" disabled={busy} onClick={() => void edit(item)} title="Редактировать"><Pencil size={16}/></button>
+              <button className={"studio-icon-action danger"+(pendingDelete===item.id?" armed":"")} disabled={busy} onClick={() => void remove(item)} title={pendingDelete===item.id?"Нажми ещё раз для удаления":"Удалить"}><Trash2 size={16}/>{pendingDelete===item.id&&<span>Подтвердить</span>}</button>
+            </div>
+          </article>;
+        })}{!sorted.length&&<div className="room-catalog-empty">{query?"Ничего не найдено.":"Пока нет своих паков. Создай первый набор!"}</div>}</div>
       </section>
-      <aside className="studio-list"><div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h2>Мои паки <span>{items.length}</span></h2>{items.length ? items.map(item => <button className={editingId === item.id ? "pack-row selected" : "pack-row"} key={item.id} onClick={() => void edit(item.id)}><span className="pack-icon"><FileText size={17}/></span><span className="pack-copy"><strong>{item.title}</strong><small>{item.contentTypeId} · v{item.currentVersion} · {item.status.toLowerCase()==="published" ? "Опубликован" : "Черновик"}</small></span><span className="private-dot"><LockKeyhole size={13}/></span></button>) : <div className="empty-packs"><FileText size={24}/><p>Пока пусто. Создай первый пак — он появится здесь.</p></div>}</aside>
-    </div>}
+    </>}
+    {error && <div className="inline-error"><X size={15}/>{error}</div>}
   </main>;
 }
-
 
 function JoinPage({ code, onJoined, onBack }: { code: string; onJoined: () => void; onBack: () => void }) {
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
