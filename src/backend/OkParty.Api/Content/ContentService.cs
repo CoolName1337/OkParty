@@ -124,7 +124,7 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
         var definition = types.Find(contentTypeId) ?? throw new ContentValidationException("content.type_not_supported");
         var validation = definition.Validate(request.Payload, definition.Descriptor.CurrentSchemaVersion);
         if (!validation.IsValid) throw new ContentValidationException(validation.ErrorCode!);
-        await media.EnsureOwnedReferencesAsync(ownerUserId, request.Payload, ct);
+        if (media is not null) await media.EnsureOwnedReferencesAsync(ownerUserId, request.Payload, ct);
 
         var nextVersion = currentVersion + 1;
         var now = DateTimeOffset.UtcNow;
