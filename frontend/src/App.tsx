@@ -411,13 +411,6 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
       setRoom(updated);
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const saveLobbySettings = async () => {
-    setBusy(true); setError("");
-    try {
-      const updated = await api<Room>(`/api/v1/rooms/${code}/settings`, { method: "PUT", body: JSON.stringify({ settings: draftSettings, hostParticipatesAsPlayer: draftHostParticipates, allowSpectators: draftAllowSpectators }) });
-      setRoom(updated);
-    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
-  };
   useEffect(() => {
     if (!room || !me || me.role !== "Host" || room.status !== "Waiting" || !draftsDirty.current) return;
     const timer = window.setTimeout(() => { void saveActivity(); }, 650);
