@@ -696,3 +696,40 @@
     transition: outline-offset .12s ease, box-shadow .12s ease;
   }
 }
+
+
+/* Participant rows: keep status/admin affordances on the far edge without overflow. */
+.player-managed { min-width: 0; }
+.player-managed > .player-name { flex: 1 1 auto; min-width: 0; max-width: none; }
+.player-managed > .crown { flex: 0 0 auto; margin-left: auto; }
+.player-managed > .connection-dot { flex: 0 0 7px; margin-left: auto; }
+.player-managed .member-actions { min-width: 0; }
+.player-managed .member-actions .connection-dot { margin-left: 0; }
+@media (max-width: 560px) {
+  .player-managed .member-actions {
+    box-sizing: border-box;
+    width: calc(100% - 45px);
+    max-width: calc(100% - 45px);
+    margin-left: 45px;
+    gap: 8px;
+  }
+  .player-managed .member-actions .member-assignment-select {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 0;
+    flex: 1 1 auto;
+  }
+}
+
+/* Alias card follows the finger with compositor-friendly transforms. */
+.alias-player-word {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
+  transition: transform .18s ease, opacity .18s ease;
+}
+.alias-player-word.is-dragging { transition: none; }
+.alias-player-word.swipe-accepted { opacity: .18; }
+.alias-player-actions .alias-player-skip { order: 0; }
+.alias-player-actions .alias-player-correct { order: 1; }
