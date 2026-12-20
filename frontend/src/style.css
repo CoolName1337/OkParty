@@ -1456,3 +1456,12 @@ body.alias-bigscreen-active .app-shell > .footer,
 @media(max-width:760px){.media-asset-upload{width:100%;justify-content:center}.quiz-question-media{margin-bottom:12px}.quiz-question-media img,.quiz-question-media video{max-height:30vh}}
 
 .media-asset-card>audio{width:min(220px,35%);height:34px}
+
+
+.media-library-toggle{width:max-content;max-width:100%}
+.media-library-list{display:grid;gap:6px;max-height:240px;overflow:auto;padding:8px;border:1px solid var(--line,#ddd);border-radius:11px;background:var(--surface,#fff)}
+.media-library-row{display:flex;align-items:center;gap:9px;padding:8px;border-radius:8px;background:var(--surface-strong,#f2f2f6);min-width:0}
+.media-library-row span{font-size:10px;text-transform:uppercase;color:var(--muted,#777);white-space:nowrap}
+.media-library-row strong{font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.media-library-row button{border:0;border-radius:7px;padding:7px 10px;background:var(--accent,#6676d8);color:#fff;font-weight:700;cursor:pointer}
+.media-library-row button:disabled{opacity:.5}
