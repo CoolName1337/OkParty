@@ -12,7 +12,7 @@ public sealed record CreateRoomRequest(
     JsonElement Settings = default,
     Guid[]? ContentPackIds = null,
     bool HostIsBigScreen = false);
-public sealed record JoinRoomRequest(string DisplayName, bool AsSpectator = false, bool IsBigScreen = false);
+public sealed record JoinRoomRequest(string DisplayName, bool AsSpectator = false);
 public sealed record SetDisplayModeRequest(bool IsBigScreen);
 public sealed record SetMemberRoleRequest(bool AsSpectator);
 public sealed record SetMemberTeamRequest(string? TeamId);

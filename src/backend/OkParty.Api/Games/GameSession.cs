@@ -12,6 +12,7 @@ public interface IGameSessionRepository
 {
     Task SaveAsync(GameSession session, CancellationToken cancellationToken);
     Task<GameSession?> GetByRoomIdAsync(string roomId, CancellationToken cancellationToken);
+    Task DeleteAsync(string roomId, CancellationToken cancellationToken);
     Task<string?> GetCommandResultAsync(string roomId, string commandId, CancellationToken cancellationToken);
     Task<bool> TryCommitCommandAsync(GameSession session, long expectedVersion, string commandId, string commandResult, string outboxEventsJson, CancellationToken cancellationToken);
 }
@@ -35,6 +36,13 @@ public sealed class InMemoryGameSessionRepository : IGameSessionRepository
         cancellationToken.ThrowIfCancellationRequested();
         _sessions.TryGetValue(roomId, out var session);
         return Task.FromResult(session);
+    }
+
+    public Task DeleteAsync(string roomId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _sessions.TryRemove(roomId, out _);
+        return Task.CompletedTask;
     }
 
     public Task<string?> GetCommandResultAsync(string roomId, string commandId, CancellationToken cancellationToken)
