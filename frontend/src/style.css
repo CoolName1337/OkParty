@@ -1578,3 +1578,21 @@ body.alias-bigscreen-active .app-shell > .footer,
 .lobby-settings-modal>footer{gap:12px;flex-wrap:wrap}
 .lobby-settings-modal>footer .button{min-width:132px;min-height:44px}
 @media(max-width:760px){.room-catalog-header h1{font-size:36px}.room-catalog-room-strip>.button{white-space:nowrap}.lobby-settings-modal-content>.lobby-settings-grid{grid-template-columns:1fr}}
+
+
+.room-catalog-pack-row{display:grid;gap:6px;min-width:0}
+.room-catalog-pack-row .room-catalog-card{width:100%;box-sizing:border-box}
+.room-catalog-report{justify-self:end;display:flex;align-items:center;gap:6px;padding:5px 9px;border:0;border-radius:7px;background:transparent;color:#969987;font-size:10px;font-weight:700;cursor:pointer}
+.room-catalog-report:hover{background:#382522;color:#ffb09a}
+.room-catalog-report-backdrop{position:fixed;inset:0;z-index:1300;display:grid;place-items:center;padding:18px;background:#000b;backdrop-filter:blur(8px)}
+.room-catalog-report-dialog{width:min(480px,100%);display:grid;gap:16px;padding:22px;border:1px solid #4a4c3d;border-radius:18px;background:#1b1d17;color:#f4f1e8;box-shadow:0 24px 90px #0009}
+.room-catalog-report-dialog>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.room-catalog-report-dialog>header h2{margin:5px 0;font-size:23px}
+.room-catalog-report-dialog>header p{margin:0;color:#a9ab9d;font-size:13px}
+.room-catalog-report-dialog .icon-button{border:1px solid #424438;border-radius:9px;background:#25271f;color:#f4f1e8;width:38px;height:38px}
+.room-catalog-report-dialog .field{display:grid;gap:7px}
+.room-catalog-report-dialog .field>span{color:#a9ab9d;font:700 9px 'DM Mono',monospace;letter-spacing:.08em}
+.room-catalog-report-dialog .field select,.room-catalog-report-dialog .field textarea{width:100%;box-sizing:border-box;border:1px solid #424438;border-radius:10px;background:#25271f;color:#f4f1e8;padding:11px;font:inherit}
+.room-catalog-report-dialog .field textarea{resize:vertical}
+.room-catalog-report-dialog>footer{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.room-catalog-report-dialog>footer .button{min-height:42px}
