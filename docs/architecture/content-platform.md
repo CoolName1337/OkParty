@@ -25,7 +25,7 @@ The platform currently supports `alias.words` and `quiz.questions`. All new item
 
 ## Versioning
 
-content_items.current_version points to the current immutable row in content_versions. Updates append a new version; they do not overwrite an existing payload. A game launch copies the selected version, schema version, content type ID, and opaque JSON payload into the durable room setup. The room/game module consumes that immutable snapshot; a running session never reads a moving current_version pointer. The platform does not interpret payload fields. Each game definition declares its supported content type IDs, and the selected game module interprets its own payload.
+content_items.current_version points to the current immutable row in content_versions. Updates append a new version; they do not overwrite an existing payload. A game launch copies the selected version, schema version, content type ID, and opaque JSON payload into the durable room setup. The room/game module consumes that immutable snapshot; a running session never reads a moving current_version pointer. The platform does not interpret game-specific payload fields. Each game definition declares its supported content type IDs, and the selected game module interprets its own payload. Media is the shared exception: payloads may contain `mediaAssetId` references, whose ownership is validated by the platform and whose binaries remain outside JSON snapshots.
 
 ## Access model
 
@@ -38,3 +38,11 @@ content_items.current_version points to the current immutable row in content_ver
 ## Adding another game
 
 A new game adds its content type definition and validator. For example, quiz.questions can validate prompt, answer options, correct option and explanation; dubbing.scenes can validate scene text, media references and voice assignments. It reuses the same owner, version, status and access infrastructure.
+
+## Media assets
+
+Media binaries are managed by the shared Media Platform, not by individual games. Content versions store stable `mediaAssetId` references and optional presentation metadata. The platform validates that every referenced asset belongs to the content owner before saving or pinning a pack into a room.
+
+Game modules project media references in their normal viewer state. A shared projector enriches those references with short-lived room/member-scoped URLs; the API checks the token and current room membership before serving bytes. This keeps private pack assets out of public URLs while allowing phones and BigScreen to render the same content.
+
+See [Media Assets](../platform/media-assets.md) for storage providers, upload API, limits, and planned processing extensions.
