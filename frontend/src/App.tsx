@@ -496,6 +496,13 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
+  if (active && room.gameId === "alias") {
+    return <main className={me.isBigScreen ? "alias-session-shell is-big-screen" : "alias-session-shell is-player-view"}>
+      <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
+      {error && <div className="inline-error">{error}</div>}
+    </main>;
+  }
+
   if (room.status === "Waiting") return <main className={`room-wrap lobby-screen${me.isBigScreen ? " big-screen-mode" : ""}`}>
     <div className="lobby-topbar">
       <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}<div className="room-head-actions"/>
