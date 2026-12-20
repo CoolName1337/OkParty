@@ -22,12 +22,12 @@ export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles
   return <div className="media-asset-picker">
     <div className="eyebrow">МЕДИАФАЙЛЫ</div>
     <label className="button secondary media-asset-upload"><Plus size={15}/>{busy?<><LoaderCircle size={15} className="spin"/> Загружаем…</>:"Добавить фото, GIF, видео или аудио"}
-      <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg,audio/mp4" disabled={disabled||busy||value.length>=maxFiles} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.currentTarget.value="";}} hidden/>
+      <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,image/bmp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/flac" disabled={disabled||busy||value.length>=maxFiles} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.currentTarget.value="";}} hidden/>
     </label>
     {value.map(asset=>{
       const src=asset.mediaUrl??`/api/v1/media/${asset.mediaAssetId}/file`;
       return <article className="media-asset-card" key={asset.mediaAssetId}>
-        {asset.contentType.startsWith("image/")?<img src={src} alt={asset.altText||asset.fileName}/>:asset.contentType.startsWith("video/")?<video src={src} controls playsInline preload="metadata"/>:asset.contentType.startsWith("audio/")?<FileAudio size={25}/>:<FileImage size={25}/>}
+        {asset.contentType.startsWith("image/")?<img src={src} alt={asset.altText||asset.fileName}/>:asset.contentType.startsWith("video/")?<video src={src} controls playsInline preload="metadata"/>:asset.contentType.startsWith("audio/")?<audio src={src} controls preload="metadata"/>:<FileImage size={25}/>}
         <div><strong>{asset.fileName}</strong><small>{asset.contentType.startsWith("image/")?"Изображение / GIF":asset.contentType.startsWith("video/")?"Видео":"Аудио"}</small></div>
         <button type="button" disabled={disabled||busy} onClick={()=>onChange(value.filter(x=>x.mediaAssetId!==asset.mediaAssetId))} aria-label="Убрать файл"><X size={15}/></button>
       </article>;
