@@ -21,7 +21,7 @@ The platform uses one generic content lifecycle and storage model. The frontend 
 - GET /api/v1/content/{id}: retrieve an owned item and its current immutable version.
 - PUT /api/v1/content/{id}: append a new version to an owned draft using optimistic concurrency.
 
-The first implementation supports alias.words. All new items are private drafts. Public publication and explicit sharing grants are not part of this slice.
+The platform currently supports `alias.words` and `quiz.questions`. All new items are private drafts. Public publication and explicit sharing grants are not part of this slice.
 
 ## Versioning
 
