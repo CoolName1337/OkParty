@@ -17,11 +17,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
           "properties": {
             "roundDurationSeconds": { "type": "integer", "minimum": 30, "maximum": 180 },
             "targetScore": { "type": "integer", "minimum": 5, "maximum": 200 },
-            "teamCount": { "type": "integer", "minimum": 2, "maximum": 4 },
+            "teamCount": { "type": "integer", "minimum": 2, "maximum": 8 },
             "teamOneName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamTwoName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamThreeName": { "type": "string", "minLength": 2, "maxLength": 24 },
-            "teamFourName": { "type": "string", "minLength": 2, "maxLength": 24 }
+            "teamFourName": { "type": "string", "minLength": 2, "maxLength": 24 },
+            "teamFiveName": { "type": "string", "minLength": 2, "maxLength": 24 },
+            "teamSixName": { "type": "string", "minLength": 2, "maxLength": 24 },
+            "teamSevenName": { "type": "string", "minLength": 2, "maxLength": 24 },
+            "teamEightName": { "type": "string", "minLength": 2, "maxLength": 24 }
           }
         }
         """).RootElement.Clone();
@@ -60,7 +64,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
-        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName" };
+        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName" };
         foreach (var property in overrides.EnumerateObject())
             if (!allowed.Contains(property.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
         var merged = JsonNode.Parse(preset.DefaultSettings.GetRawText())!.AsObject();
@@ -69,9 +73,11 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var settings = JsonSerializer.SerializeToElement(merged);
         if (!IsIntegerInRange(settings, "roundDurationSeconds", 30, 180) ||
             !IsIntegerInRange(settings, "targetScore", 5, 200) ||
-            !IsIntegerInRange(settings, "teamCount", 2, 4) ||
+            !IsIntegerInRange(settings, "teamCount", 2, 8) ||
             !IsTeamNameValid(settings, "teamOneName") || !IsTeamNameValid(settings, "teamTwoName") ||
-            !IsTeamNameValid(settings, "teamThreeName") || !IsTeamNameValid(settings, "teamFourName"))
+            !IsTeamNameValid(settings, "teamThreeName") || !IsTeamNameValid(settings, "teamFourName") ||
+            !IsTeamNameValid(settings, "teamFiveName") || !IsTeamNameValid(settings, "teamSixName") ||
+            !IsTeamNameValid(settings, "teamSevenName") || !IsTeamNameValid(settings, "teamEightName"))
             return GameSetupValidation.Reject("game.settings_out_of_range");
         return GameSetupValidation.Accept(preset, settings);
     }
@@ -84,7 +90,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             p.MemberId, p.DisplayName, int.TryParse(p.TeamId, out var assignedTeam) && assignedTeam >= 0 && assignedTeam < teamCount ? assignedTeam : i % teamCount)).ToArray();
         if (Enumerable.Range(0, teamCount).Any(team => members.All(x => x.Team != team)))
             return RejectStart(teamCount == 2 ? "alias.both_teams_required" : "alias.all_teams_required");
-        var teamNames = Enumerable.Range(0, teamCount).Select(team => ReadTeamName(settings, team switch { 0 => "teamOneName", 1 => "teamTwoName", 2 => "teamThreeName", _ => "teamFourName" }, $"Команда {team + 1}")).ToArray();
+        var teamNames = Enumerable.Range(0, teamCount).Select(team => ReadTeamName(settings, team switch { 0 => "teamOneName", 1 => "teamTwoName", 2 => "teamThreeName", 3 => "teamFourName", 4 => "teamFiveName", 5 => "teamSixName", 6 => "teamSevenName", _ => "teamEightName" }, $"Команда {team + 1}")).ToArray();
         var targetScore = settings.TryGetProperty("targetScore", out var target) && target.TryGetInt32(out var parsed) ? parsed : 30;
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
         var packs = context.ContentPacks?.ToArray() ?? Array.Empty<GameContentPackSnapshot>();
