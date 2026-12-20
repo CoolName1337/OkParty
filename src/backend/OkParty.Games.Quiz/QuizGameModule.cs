@@ -138,6 +138,9 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         if (current is null) return state.Clone();
         var projected = JsonNode.Parse(state.GetRawText())!.AsObject();
         projected.Remove("questions");
+        projected.Remove("answers");
+        projected["questionCount"] = current.Questions.Length;
+        projected["answeredCount"] = current.Answers.Count;
         var question = current.Questions[current.QuestionIndex];
         projected["question"] = JsonSerializer.SerializeToNode(new { question.Prompt, options = question.Options }, JsonOptions);
         if (current.Phase == "revealed")
