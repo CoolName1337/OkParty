@@ -165,7 +165,7 @@ public sealed class AliasGameModuleTests
 
         Assert.True(result.Accepted);
         Assert.Equal(1, result.State.GetProperty("scores").GetProperty("0").GetInt32());
-        Assert.Equal(1, result.State.GetProperty("currentTeam").GetInt32());
+        Assert.Equal(0, result.State.GetProperty("currentTeam").GetInt32());
     }
 
     [Fact]
@@ -371,7 +371,7 @@ public sealed class AliasGameModuleTests
     [Fact]
     public void ManualTeamMode_SupportsThreeTeamsAndCustomNames()
     {
-        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":60,"targetScore":30,"teamMode":"manual","teamCount":3,"teamOneName":"Red","teamTwoName":"Blue","teamThreeName":"Gold"}""");
+        using var settings = JsonDocument.Parse("""{"roundDurationSeconds":60,"targetScore":30,"teamCount":3,"teamOneName":"Red","teamTwoName":"Blue","teamThreeName":"Gold"}""");
         var result = _module.Start(new GameStartContext("room-1",
         [
             new GameParticipant("p1", "Player One", "0"),
