@@ -1752,3 +1752,18 @@ body.alias-bigscreen-active .app-shell > .footer,
 .quiz-studio-wrap .media-asset-picker button,.quiz-studio-wrap .media-library-row button{background:#34382b;color:#d7f66d;border:1px solid #50583c}
 .quiz-studio-wrap .media-asset-picker input,.quiz-studio-wrap .media-asset-picker select{background:#141611;color:#f4f1e8;border-color:#414438}
 @media(max-width:760px){.studio-catalog-header{align-items:flex-start;flex-direction:column}.studio-create-actions{width:100%}.studio-create-actions .button{flex:1}.studio-catalog-toolbar{align-items:stretch;flex-direction:column}.studio-catalog-toolbar .room-catalog-sort-button{width:100%}.studio-owned-grid{grid-template-columns:1fr}.studio-owned-card{padding:12px}.studio-owned-actions .button{flex:1}.studio-icon-action.danger{margin-left:0}.quiz-studio-wrap .studio-grid{grid-template-columns:1fr}}
+
+.catalog-is-open .lobby-topbar{transform:translateY(112vh);opacity:.4;transition:transform .46s cubic-bezier(.65,0,.25,1),opacity .3s;pointer-events:none}
+.catalog-is-closing .lobby-topbar{transform:translateY(0);opacity:1}
+.lobby-topbar{transition:transform .46s cubic-bezier(.65,0,.25,1),opacity .3s}
+.room-catalog-sort-button svg{flex:0 0 auto}
+.room-catalog-sort-button span{white-space:nowrap}
+.studio-catalog-wrap .room-catalog-search{min-width:0}
+.studio-owned-card .studio-owned-actions .button.secondary{background:#2a2d24;border-color:#414438}
+.studio-owned-card .studio-owned-actions .button.secondary:hover{border-color:#9eae60;color:#e4f5b6}
+.quiz-studio-wrap .media-asset-picker{background:#20231c;border-color:#414438;color:#f4f1e8}
+.quiz-studio-wrap .media-asset-picker .eyebrow{color:#b7bd9f}
+.quiz-studio-wrap .media-asset-card>button{color:#c7cabb}
+.quiz-studio-wrap .media-asset-card>button:hover{color:#ffb09a}
+.quiz-studio-wrap .media-asset-card audio{max-width:180px}
+@media(max-width:680px){.room-catalog-sort-button{width:100%;min-width:0}.room-catalog-mode-chips{gap:6px}.room-catalog-mode-chips button{min-height:34px;padding:6px 9px}.activity-cover.activity-preview-trigger{height:128px}.activity-change-pill{margin-bottom:8px}}
