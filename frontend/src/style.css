@@ -1285,3 +1285,61 @@ body.alias-bigscreen-active .app-shell > .footer,
   max-width:none;
   min-width:0;
 }
+
+
+/* Alias settings: keep both numeric controls side by side, with each caption
+   and its input aligned on one horizontal line like the rule toggles. */
+.lobby-settings-modal-content .lobby-settings-grid {
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  align-items:center;
+  gap:12px;
+  width:100%;
+}
+.lobby-settings-modal-content .lobby-settings-grid > .field {
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-width:0;
+  width:100%;
+}
+.lobby-settings-modal-content .lobby-settings-grid > .field > span {
+  flex:1 1 auto;
+  min-width:0;
+  line-height:1.3;
+  overflow-wrap:anywhere;
+}
+.lobby-settings-modal-content .lobby-settings-grid > .field > input[type="number"] {
+  flex:0 0 84px;
+  width:84px;
+  min-width:0;
+  max-width:84px;
+  text-align:center;
+}
+@media(max-width:420px) {
+  .lobby-settings-modal-content .lobby-settings-grid { gap:8px; }
+  .lobby-settings-modal-content .lobby-settings-grid > .field { gap:6px; }
+  .lobby-settings-modal-content .lobby-settings-grid > .field > span { font-size:9px; letter-spacing:.04em; }
+  .lobby-settings-modal-content .lobby-settings-grid > .field > input[type="number"] { flex-basis:68px; width:68px; max-width:68px; padding-inline:5px; }
+}
+
+/* Negative Alias totals remain fully visible on both controller and TV views. */
+.alias-player-scores strong,
+.alias-final-scores strong {
+  display:inline-block;
+  min-width:2ch;
+  white-space:nowrap;
+  overflow:visible;
+  font-variant-numeric:tabular-nums;
+}
+.alias-player-scores strong.is-negative,
+.alias-final-scores strong.is-negative {
+  color:#ff9a78;
+}
+.alias-bigscreen-scores .alias-player-scores,
+.alias-bigscreen-scores .alias-player-scores > div {
+  min-width:0;
+  overflow:visible;
+}
