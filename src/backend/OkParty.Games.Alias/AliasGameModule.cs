@@ -86,8 +86,17 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     {
         if (context.Participants.Count < 2) return RejectStart("alias.requires_two_participants");
         var teamCount = settings.TryGetProperty("teamCount", out var countValue) && countValue.TryGetInt32(out var configuredCount) ? configuredCount : 2;
-        var members = context.Participants.Select((p, i) => new AliasMember(
-            p.MemberId, p.DisplayName, int.TryParse(p.TeamId, out var assignedTeam) && assignedTeam >= 0 && assignedTeam < teamCount ? assignedTeam : i % teamCount)).ToArray();
+        var members = context.Participants.Select(p => new AliasMember(
+            p.MemberId, p.DisplayName,
+            int.TryParse(p.TeamId, out var assignedTeam) && assignedTeam >= 0 && assignedTeam < teamCount ? assignedTeam : -1)).ToArray();
+        var teamSizes = Enumerable.Range(0, teamCount).ToDictionary(team => team, team => members.Count(member => member.Team == team));
+        for (var index = 0; index < members.Length; index++)
+        {
+            if (members[index].Team >= 0) continue;
+            var nextTeam = teamSizes.OrderBy(pair => pair.Value).ThenBy(pair => pair.Key).First().Key;
+            members[index] = members[index] with { Team = nextTeam };
+            teamSizes[nextTeam]++;
+        }
         if (Enumerable.Range(0, teamCount).Any(team => members.All(x => x.Team != team)))
             return RejectStart(teamCount == 2 ? "alias.both_teams_required" : "alias.all_teams_required");
         var teamNames = Enumerable.Range(0, teamCount).Select(team => ReadTeamName(settings, team switch { 0 => "teamOneName", 1 => "teamTwoName", 2 => "teamThreeName", 3 => "teamFourName", 4 => "teamFiveName", 5 => "teamSixName", 6 => "teamSevenName", _ => "teamEightName" }, $"Команда {team + 1}")).ToArray();
