@@ -264,7 +264,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
-  useEffect(() => { let alive=true; if(account) api<ContentItem[]>("/api/v1/content").then(items=>{if(alive)setPacks(items);}).catch(()=>undefined); return()=>{alive=false;}; },[account]);
+  useEffect(() => { let alive=true; const load=async()=>{try{const publicItems=await api<ContentItem[]>("/api/v1/content/discover?limit=50");const ownItems=account?await api<ContentItem[]>("/api/v1/content"):[];const byId=new Map<string,ContentItem>();for(const item of publicItems)byId.set(item.id,item);for(const item of ownItems)byId.set(item.id,item);if(alive)setPacks(Array.from(byId.values()));}catch{if(alive)setPacks([]);}};void load();return()=>{alive=false;}; },[account]);
   const compatible = packs.filter(pack => game?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
   const categories = Array.from(new Set(compatible.map(pack=>pack.contentTypeId)));
   const filtered = compatible.filter(pack => (category==="all" || pack.contentTypeId===category) && (pack.title+" "+(pack.description??"")).toLowerCase().includes(query.toLowerCase()));
@@ -284,7 +284,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
     <section className="catalog-hero"><div className="eyebrow">КАТАЛОГ · РЕЖИМ</div><h1>{game.definition.displayName}</h1><p>{game.definition.description}</p><label className="field"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label><button className="button primary" disabled={busy} onClick={()=>void create()}>{busy?<LoaderCircle className="spin" size={16}/>:<Plus size={16}/>} Быстрый старт без пака</button></section>
     <section className="catalog-results"><div className="section-heading"><div><div className="eyebrow">ВЫБЕРИ КОНТЕНТ</div><h2>Паки для {game.definition.displayName}</h2></div><span>{filtered.length} найдено</span></div>
       <div className="catalog-toolbar"><label className="pack-search"><LockKeyhole size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по названию и описанию..."/></label><select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{categories.map(value=><option key={value} value={value}>{value}</option>)}</select></div>
-      {!account ? <div className="catalog-empty"><LockKeyhole size={20}/><p>Войди в аккаунт, чтобы просматривать личные паки. Каталог публичных паков появится здесь отдельно.</p></div> : filtered.length ? <div className="catalog-pack-grid">{filtered.map((pack,index)=><button className="catalog-pack-card" key={pack.id} disabled={busy} onClick={()=>void create([pack.id])}><div className={index%2?"catalog-pack-art lilac":"catalog-pack-art"}><FileText size={28}/></div><div className="catalog-pack-copy"><strong>{pack.title}</strong><p>{pack.description || "Пользовательский набор контента"}</p><small>{pack.contentTypeId} · v{pack.currentVersion}</small></div><ArrowRight size={18}/></button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{query?"Ничего не найдено.":"Подходящих паков пока нет. Можно запустить режим без пака."}</p></div>}
+      {filtered.length ? <div className="catalog-pack-grid">{filtered.map((pack,index)=><button className="catalog-pack-card" key={pack.id} disabled={busy} onClick={()=>void create([pack.id])}><div className={index%2?"catalog-pack-art lilac":"catalog-pack-art"}><FileText size={28}/></div><div className="catalog-pack-copy"><strong>{pack.title}</strong><p>{pack.description || "Пользовательский набор контента"}</p><small>{pack.contentTypeId} · v{pack.currentVersion}</small></div><ArrowRight size={18}/></button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{query?"Ничего не найдено.":"Публичных паков пока нет. Можно запустить режим без пака."}</p></div>}
       {error && <div className="inline-error"><X size={15}/>{error}</div>}
     </section>
   </main>;
@@ -307,6 +307,18 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
   }, [account]);
   useEffect(() => { void load().catch(e => setError(prettyError(e))); }, [load]);
   const reset = () => { setTitle(""); setDescription(""); setWordsText(""); setEditingId(null); setExpectedVersion(1); setError(""); };
+  const selectedItem = items.find(item => item.id === editingId);
+  const isPublished = selectedItem?.status.toLowerCase() === "published";
+  const togglePublication = async () => {
+    if (!editingId) return;
+    setBusy(true); setError("");
+    try {
+      await api("/api/v1/content/" + editingId + (isPublished ? "/unpublish" : "/publish"), {
+        method: "POST", body: isPublished ? undefined : JSON.stringify({ visibility: "public" })
+      });
+      await load();
+    } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
+  };
   const edit = async (id: string) => {
     setError(""); setBusy(true);
     try {
@@ -338,14 +350,14 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Играть можно гостем, но создание и хранение собственных паков доступно только зарегистрированным пользователям.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a><span className="minimum-note">Если вход не настроен, API попросит добавить Google OAuth credentials.</span></section> :
     <div className="studio-grid">
       <section className="studio-editor">
-        <div className="editor-title"><div><div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ НАБОР"}</div><h2>{editingId ? "Измени свой пак" : "Создать пак слов"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> Приватный</span></div>
+        <div className="editor-title"><div><div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ НАБОР"}</div><h2>{editingId ? "Измени свой пак" : "Создать пак слов"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> {isPublished ? "Опубликован" : "Приватный"}</span></div>
         <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e => setTitle(e.target.value)} placeholder="Например, Наши приколы" maxLength={100}/></label>
         <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e => setDescription(e.target.value)} placeholder="О чём этот набор?" maxLength={1000}/></label>
         <label className="field"><span>КАРТОЧКИ · ОДНА НА СТРОКУ</span><textarea className="words-editor" value={wordsText} onChange={e => setWordsText(e.target.value)} placeholder={"Банан\nШрек\nОтпуск\nКосмос"} /><small className="editor-hint">Каждое слово или выражение — с новой строки.</small></label>
-        <div className="editor-footer"><span>{wordsText.split(/\r?\n/).filter(x => x.trim()).length} слов</span><div>{editingId && <button className="button secondary" onClick={reset}>Отмена</button>}<button className="button primary" disabled={busy} onClick={save}>{busy ? <LoaderCircle className="spin" size={16}/> : <Check size={16}/>} {editingId ? "Сохранить версию" : "Создать приватный пак"}</button></div></div>
+        <div className="editor-footer"><span>{wordsText.split(/\r?\n/).filter(x => x.trim()).length} слов</span><div>{editingId && <button className="button secondary" onClick={reset}>Отмена</button>}{editingId && <button className="button secondary" disabled={busy} onClick={() => void togglePublication()}>{isPublished ? "Снять публикацию" : "Опубликовать"}</button>}<button className="button primary" disabled={busy || isPublished} onClick={save}>{busy ? <LoaderCircle className="spin" size={16}/> : <Check size={16}/>} {editingId ? "Сохранить версию" : "Создать приватный пак"}</button></div></div>{isPublished && <p className="editor-hint">Пак опубликован и доступен в общем каталоге. Чтобы изменить его, сначала сними публикацию.</p>}
         {error && <div className="inline-error"><X size={15}/>{error}</div>}
       </section>
-      <aside className="studio-list"><div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h2>Мои паки <span>{items.length}</span></h2>{items.length ? items.map(item => <button className={editingId === item.id ? "pack-row selected" : "pack-row"} key={item.id} onClick={() => void edit(item.id)}><span className="pack-icon"><FileText size={17}/></span><span className="pack-copy"><strong>{item.title}</strong><small>{item.contentTypeId} · v{item.currentVersion}</small></span><span className="private-dot"><LockKeyhole size={13}/></span></button>) : <div className="empty-packs"><FileText size={24}/><p>Пока пусто. Создай первый пак — он появится здесь.</p></div>}</aside>
+      <aside className="studio-list"><div className="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h2>Мои паки <span>{items.length}</span></h2>{items.length ? items.map(item => <button className={editingId === item.id ? "pack-row selected" : "pack-row"} key={item.id} onClick={() => void edit(item.id)}><span className="pack-icon"><FileText size={17}/></span><span className="pack-copy"><strong>{item.title}</strong><small>{item.contentTypeId} · v{item.currentVersion} · {item.status.toLowerCase()==="published" ? "Опубликован" : "Черновик"}</small></span><span className="private-dot"><LockKeyhole size={13}/></span></button>) : <div className="empty-packs"><FileText size={24}/><p>Пока пусто. Создай первый пак — он появится здесь.</p></div>}</aside>
     </div>}
   </main>;
 }

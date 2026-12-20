@@ -8,7 +8,7 @@ using OkParty.Contracts.Content;
 
 namespace OkParty.Api.Rooms;
 
-public sealed class RoomService(IRoomRepository repository, GameCatalog games, ContentService content)
+public sealed class RoomService(IRoomRepository repository, GameCatalog games, ContentPublishingService content)
 {
     public async Task<Room> CreateAsync(CreateRoomRequest request, GuestIdentity identity, Guid? ownerUserId, CancellationToken ct)
     {
@@ -41,11 +41,9 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         IReadOnlyList<RoomContentPackSnapshot> contentPacks = Array.Empty<RoomContentPackSnapshot>();
         if (request.ContentPackIds is { Length: > 0 })
         {
-            if (ownerUserId is null)
-                throw new ArgumentException("Sign in to use your private content packs.");
             try
             {
-                var snapshots = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct);
+                var snapshots = await content.GetPlayableSnapshotsAsync(ownerUserId, request.ContentPackIds, ct);
                 var supportedTypes = game.Definition.SupportedContentTypeIds ?? Array.Empty<string>();
                 var unsupported = snapshots.FirstOrDefault(x =>
                     !supportedTypes.Contains(x.ContentTypeId, StringComparer.OrdinalIgnoreCase));
@@ -106,11 +104,9 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         IReadOnlyList<RoomContentPackSnapshot> contentPacks = Array.Empty<RoomContentPackSnapshot>();
         if (request.ContentPackIds is { Length: > 0 })
         {
-            if (ownerUserId is null)
-                throw new ArgumentException("Sign in to use your private content packs.");
             try
             {
-                var snapshots = await content.GetOwnedPackSnapshotsAsync(ownerUserId.Value, request.ContentPackIds, ct);
+                var snapshots = await content.GetPlayableSnapshotsAsync(ownerUserId, request.ContentPackIds, ct);
                 var supportedTypes = game.Definition.SupportedContentTypeIds ?? Array.Empty<string>();
                 if (snapshots.Any(x => !supportedTypes.Contains(x.ContentTypeId, StringComparer.OrdinalIgnoreCase)))
                     throw new ArgumentException("game.content_type_not_supported");

@@ -23,6 +23,18 @@ The platform uses one generic content lifecycle and storage model. The frontend 
 
 The platform currently supports `alias.words` and `quiz.questions`. All new items are private drafts. Public publication and explicit sharing grants are not part of this slice.
 
+## Publication and discovery
+
+- POST /api/v1/content/{id}/publish: owner publishes a draft as Public or Unlisted.
+- POST /api/v1/content/{id}/unpublish: owner returns a published item to a private draft.
+- GET /api/v1/content/discover: public discovery with content-type and text filters; only published, Public and moderation-clear items are returned.
+- GET /api/v1/content/public/{id}: retrieves a published Public or Unlisted item by ID. Unlisted items are not included in discovery.
+- POST /api/v1/content/{id}/report: authenticated users can report published content. One report per account and item; reports do not automatically hide content.
+
+Publication is immediate. Published content must be unpublished before editing through the current editor flow. Owners can still use their own drafts in a room; guests and other accounts can use published Public or Unlisted packs. Room setup pins the selected immutable content version.
+
+Moderation groundwork is stored separately from publication: each item has a moderation state, reports are persisted, and moderation events have an audit table. No staff review gate, moderator UI, automatic takedown or enforcement workflow is active yet. See [ADR 0004](../adr/0004-content-publication-and-moderation.md).
+
 ## Versioning
 
 content_items.current_version points to the current immutable row in content_versions. Updates append a new version; they do not overwrite an existing payload. A game launch copies the selected version, schema version, content type ID, and opaque JSON payload into the durable room setup. The room/game module consumes that immutable snapshot; a running session never reads a moving current_version pointer. The platform does not interpret game-specific payload fields. Each game definition declares its supported content type IDs, and the selected game module interprets its own payload. Media is the shared exception: payloads may contain `mediaAssetId` references, whose ownership is validated by the platform and whose binaries remain outside JSON snapshots.
