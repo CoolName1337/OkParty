@@ -492,6 +492,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const saveInFlight = useRef(false);
   const saveAgain = useRef(false);
   const saveActivityRef = useRef<() => Promise<void>>(async () => undefined);
+  const refreshSequence = useRef(0);
   const [clockNow, setClockNow] = useState(Date.now());
   const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4", teamFiveName: "Команда 5", teamSixName: "Команда 6", teamSevenName: "Команда 7", teamEightName: "Команда 8", skipPenalty: false, completeLastWordAfterTimeout: true });
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
@@ -502,10 +503,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [availablePacks, setAvailablePacks] = useState<ContentItem[]>([]);
   const [ownedPackIds, setOwnedPackIds] = useState<string[]>([]);
   const refresh = useCallback(async () => {
+    const requestSequence = ++refreshSequence.current;
     const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me`);
+    if (requestSequence !== refreshSequence.current) return;
     setRoom(result.room); setMe(result.member);
     if (result.room.status === "InGame") {
       const current = await api<Session>(`/api/v1/rooms/${code}/game`);
+      if (requestSequence !== refreshSequence.current) return;
       setSession(current);
     } else setSession(null);
   }, [code]);
@@ -704,7 +708,11 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const kickMember = async (memberId: string) => {
     // Native confirm dialogs are unreliable or invisible in TV browsers.
     setBusy(true); setError("");
-    try { setRoom(await api<Room>(`/api/v1/rooms/${code}/members/${memberId}`, { method: "DELETE" })); }
+    try {
+      const updated = await api<Room>(`/api/v1/rooms/${code}/members/${memberId}`, { method: "DELETE" });
+      refreshSequence.current++;
+      setRoom(updated);
+    }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const returnToLobby = async () => {
