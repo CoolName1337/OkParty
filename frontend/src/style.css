@@ -1414,3 +1414,12 @@ body.alias-bigscreen-active .app-shell > .footer,
 @media(min-width:761px) and (max-height:650px){.quiz-screen-shell{padding:18px 30px;gap:12px}.quiz-screen-question h2{font-size:clamp(26px,4vh,44px);margin:8px auto 16px}.quiz-option-card{min-height:64px;padding:12px 18px;font-size:clamp(17px,2vw,24px)}}
 
 .quiz-setting-toggle{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line,#ddd);border-radius:12px;font-weight:650}.quiz-setting-toggle input{width:19px;height:19px;accent-color:var(--accent,#6878d8)}
+
+.quiz-pack-picker{display:grid;gap:10px;padding:16px;border:1px solid var(--line,#ddd);border-radius:14px}
+.quiz-pack-picker>strong{font-size:17px}
+.quiz-pack-picker>label{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--surface-strong,#f1f1f5)}
+.quiz-pack-picker>label input{width:18px;height:18px;accent-color:var(--accent,#6878d8)}
+.quiz-pack-picker>label span{flex:1;font-weight:650}
+.quiz-pack-picker>label small{color:var(--muted,#777)}
+.quiz-pack-picker>p{margin:0;color:var(--muted,#777);font-size:14px}
+.quiz-pack-required{color:#bd6840;font-weight:700}
