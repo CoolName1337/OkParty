@@ -97,7 +97,6 @@ public sealed class RoomTests
     }
 
     [Fact]
-        [Fact]
     public void SwitchingHostToBigScreenReleasesItsPlayerSlotAndSwitchingBackConsumesIt()
     {
         var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: false);
