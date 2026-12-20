@@ -30,7 +30,8 @@ public sealed class RoomTests
         var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2);
         room.AddMember("spectator", "Spectator", RoomRole.Spectator, DateTimeOffset.UtcNow);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        var exception = Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
+        var exception = room.Start("host-id");
+        Assert.Equal(RoomStatus.InGame, room.Status);
         Assert.Contains("requires 2", exception.Message);
         Assert.Equal(RoomStatus.Waiting, room.Status);
     }
@@ -45,11 +46,12 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void HostDoesNotCountWhenConfiguredAsNonPlayingHost()
+    public void HostCountsAsPlayerWhenItsDeviceIsNotBigScreenEvenIfPresetDoesNotOptIn()
     {
         var room = CreateRoom(minimumPlayers: 2, hostParticipates: false);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
+        room.Start("host-id");
+        Assert.Equal(RoomStatus.InGame, room.Status);
     }
 
     [Fact]
