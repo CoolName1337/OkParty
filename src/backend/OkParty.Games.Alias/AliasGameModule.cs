@@ -89,7 +89,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var members = context.Participants.Select((p, i) => new AliasMember(
             p.MemberId, p.DisplayName, manualTeams ? int.Parse(p.TeamId!) : i % teamCount)).ToArray();
         if (Enumerable.Range(0, teamCount).Any(team => members.All(x => x.Team != team)))
-            return RejectStart("alias.all_teams_required");
+            return RejectStart(teamCount == 2 ? "alias.both_teams_required" : "alias.all_teams_required");
         var teamNames = Enumerable.Range(0, teamCount).Select(team => ReadTeamName(settings, team switch { 0 => "teamOneName", 1 => "teamTwoName", 2 => "teamThreeName", _ => "teamFourName" }, $"Команда {team + 1}")).ToArray();
         var targetScore = settings.TryGetProperty("targetScore", out var target) && target.TryGetInt32(out var parsed) ? parsed : 30;
         var duration = settings.TryGetProperty("roundDurationSeconds", out var seconds) && seconds.TryGetInt32(out var durationValue) ? durationValue : 60;
