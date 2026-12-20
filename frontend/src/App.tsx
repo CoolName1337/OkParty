@@ -303,7 +303,7 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
   const load = useCallback(async () => {
     if (!account) return;
     const result = await api<ContentItem[]>("/api/v1/content");
-    setItems(result);
+    setItems(result.filter(item => item.contentTypeId === "alias.words"));
   }, [account]);
   useEffect(() => { void load().catch(e => setError(prettyError(e))); }, [load]);
   const reset = () => { setTitle(""); setDescription(""); setWordsText(""); setEditingId(null); setExpectedVersion(1); setError(""); };
