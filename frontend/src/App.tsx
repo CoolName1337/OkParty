@@ -754,7 +754,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
-      <QuizGameRenderer active={active as unknown as QuizState} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>
+      <QuizGameRenderer active={{
+        ...(active as unknown as QuizState),
+        players: (active as unknown as QuizState).players.filter(player => room.members.some(member => member.memberId === player.memberId)),
+        scores: Object.fromEntries(Object.entries((active as unknown as QuizState).scores).filter(([memberId]) => room.members.some(member => member.memberId === memberId))),
+        currentStreaks: Object.fromEntries(Object.entries((active as unknown as QuizState).currentStreaks ?? {}).filter(([memberId]) => room.members.some(member => member.memberId === memberId))),
+        bestStreaks: Object.fromEntries(Object.entries((active as unknown as QuizState).bestStreaks ?? {}).filter(([memberId]) => room.members.some(member => member.memberId === memberId)))
+      }} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>
       {error && <div className="inline-error">{error}</div>}
     </div>;
   }
