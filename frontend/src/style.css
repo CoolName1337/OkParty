@@ -593,3 +593,7 @@
 .alias-bigscreen-view>.alias-review-panel{flex:1;min-height:0}
 .alias-player-view>.alias-review-panel{flex:1;min-height:0;width:100%;padding:16px;}
 @media(max-width:760px){.member-assignment-select{max-width:100%;min-width:0;margin-left:48px;flex:1}.alias-player-scores{gap:6px}.alias-player-scores>div{padding:7px 10px}.alias-review-panel{padding:14px;border-radius:14px}.alias-review-words>div{flex-wrap:wrap}.alias-review-words>div>div{width:100%}.alias-review-words button{flex:1}.alias-bigscreen-word-feed{gap:6px}.alias-bigscreen-word-feed>div{padding:8px 10px}}
+
+.member-assignment-select{margin-left:0;flex:none}
+.player-name{flex:0 1 auto;max-width:min(42%,360px)}
+@media(max-width:760px){.player-name{max-width:calc(100% - 58px);flex:1}.member-assignment-select{margin-left:48px;max-width:calc(100% - 48px);flex:1}}
