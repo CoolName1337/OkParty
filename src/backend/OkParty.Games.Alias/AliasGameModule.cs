@@ -44,15 +44,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     public int ContractVersion => 1;
     public GameDefinitionDescriptor Definition { get; } = new(
         "alias", 1, "Alias", "Explain words to your teammates without saying the target word.",
-        2, 24, GameCapability.Teams | GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.Spectators | GameCapability.ContentPacks,
+        2, 24, GameCapability.Teams | GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.ContentPacks,
         Array.Empty<GameRoleDefinition>(),
         new[] { "alias.words" });
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
-        new("quick", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, true, DefaultSettings, SettingsSchema),
-        new("classic", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, true, DefaultSettings, SettingsSchema),
-        new("party", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, true, DefaultSettings, SettingsSchema)
+        new("quick", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema),
+        new("classic", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema),
+        new("party", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
