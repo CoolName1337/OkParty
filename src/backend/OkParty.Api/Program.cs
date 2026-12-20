@@ -330,6 +330,14 @@ content.MapPut("/{id:guid}", async (Guid id, UpdateContentRequest request, HttpC
     catch (ContentConflictException) { return Results.Conflict(new { error = "content.version_conflict" }); }
 });
 
+content.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ContentService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    var deleted = await service.DeleteOwnedAsync(userId.Value, id, ct);
+    return deleted ? Results.NoContent() : Results.NotFound();
+});
+
 content.MapPublishingEndpoints();
 
 var media = app.MapGroup("/api/v1/media");
