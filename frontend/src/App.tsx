@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, MonitorPlay, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Users, Flag, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, MonitorPlay, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Users, Flag, X, Brain, Clapperboard, Trash2, Pencil, Play, Lock, Unlock, Filter } from "lucide-react";
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import AliasGameRenderer from "./AliasGameRenderer";
 import QuizGameRenderer, { type QuizState } from "./QuizGameRenderer";
@@ -394,8 +394,10 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [inviteCopied, setInviteCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogClosing, setCatalogClosing] = useState(false);
+  const catalogCloseTimer = useRef<number | null>(null);
   const [catalogQuery, setCatalogQuery] = useState("");
-  const [catalogKind, setCatalogKind] = useState<"all" | "games" | "packs">("all");
+  const [catalogGameFilter, setCatalogGameFilter] = useState("all");
   const [catalogSort, setCatalogSort] = useState<"popular" | "name" | "newest">("popular");
   const [reportingPack, setReportingPack] = useState<ContentItem | null>(null);
   const [reportReason, setReportReason] = useState("inappropriate");
@@ -472,6 +474,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     setDraftContentPackIds(room.contentPacks?.map(pack => pack.contentId) ?? []);
   }, [room?.code, room?.gameId, room?.presetId]);
   const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
+  const openCatalog = () => { if (catalogCloseTimer.current) window.clearTimeout(catalogCloseTimer.current); setCatalogClosing(false); setCatalogOpen(true); };
+  const closeCatalog = () => { if (!catalogOpen || catalogClosing) return; setCatalogClosing(true); catalogCloseTimer.current = window.setTimeout(() => { setCatalogOpen(false); setCatalogClosing(false); catalogCloseTimer.current = null; }, 460); };
   const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
   const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
   const chooseActivity = (game: Game, contentPackId?: string) => {
@@ -508,9 +512,9 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     draftsDirty.current = true;
     setError("");
   };
-  const catalogGames = games.filter(game => catalogKind !== "packs" && (game.definition.displayName + " " + game.definition.description).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
-  const catalogPacks = availablePacks.filter(pack => catalogKind !== "games"
-    && games.some(game => game.definition.supportedContentTypeIds?.includes(pack.contentTypeId))
+  const catalogGames = games.filter(game => (game.definition.displayName + " " + game.definition.description).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
+  const catalogPacks = availablePacks.filter(pack => games.some(game => game.definition.supportedContentTypeIds?.includes(pack.contentTypeId))
+    && (catalogGameFilter === "all" || games.find(game => game.definition.gameId === catalogGameFilter)?.definition.supportedContentTypeIds?.includes(pack.contentTypeId))
     && (pack.title + " " + (pack.description ?? "")).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
   const sortedCatalogGames = [...catalogGames].sort((a,b) => catalogSort === "name" ? a.definition.displayName.localeCompare(b.definition.displayName, "ru") : 0);
   const sortedCatalogPacks = [...catalogPacks].sort((a,b) => catalogSort === "name" ? a.title.localeCompare(b.title, "ru") : catalogSort === "newest" ? b.updatedAt.localeCompare(a.updatedAt) : 0);
