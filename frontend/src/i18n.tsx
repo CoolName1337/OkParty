@@ -414,10 +414,16 @@ const translations:Record<string,string>={
   "обновлён ": "updated ",
   "Игры": "Games",
   "Найти игру": "Find a game",
-  "Подключиться к комнате": "Join room"
+  "Подключиться к комнате": "Join room",
+  "Редактирование": "Editing",
+  "Создай свой": "Create your own",
+  "· это ты": "· that's you",
+  "· нужно ещё": "· need",
+  "При первом посещении язык определяется автоматически по настройкам браузера. Здесь его можно изменить.": "On your first visit, OkParty detects your browser language. You can override it here.",
+  "обновлён": "updated"
 };
 const dynamicPrefixes:[string,string][]=[
- ["Команда ","Team "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["Победила ","Won by "],["Время на вопрос","Time per question"]
+ ["Команда ","Team "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["версия ","version "],["обновлён ","updated "]
 ];
 function translateText(value:string):string {
  const trimmed=value.trim();
@@ -425,25 +431,47 @@ function translateText(value:string):string {
  if(translations[trimmed])return value.replace(trimmed,translations[trimmed]);
  let out=value;
  for(const [from,to] of dynamicPrefixes){if(out.startsWith(from)){out=to+out.slice(from.length);break;}}
- out=out.replace(/^Ошибка запроса \((\d+)\)$/,"Request failed ($1)")
-   .replace(/^Можно прикрепить не более (\d+) файлов\.$/,"You can attach up to $1 files.")
-   .replace(/^(\d+) найдено$/,"$1 found")
-   .replace(/^(\d+) доступно$/,"$1 available")
-   .replace(/^(\d+) игроков для старта/,"$1 players needed to start")
-   .replace(/^(\d+) участников$/,"$1 players")
-   .replace(/^(\d+) /,"$1 ");
+ out=out.replace(/^Ошибка запроса \\((\\d+)\\)$/,"Request failed ($1)")
+   .replace(/^Можно прикрепить не более (\\d+) файлов\\.$/,"You can attach up to $1 files.")
+   .replace(/^(\\d+) найдено$/,"$1 found")
+   .replace(/^(\\d+) доступно$/,"$1 available")
+   .replace(/^(\\d+) игроков для старта/,"$1 players needed to start")
+   .replace(/^(\\d+) участников$/,"$1 players");
  return out;
 }
-const translatedProps=new Set(["aria-label","aria-description","placeholder","title","alt"]);
-function localizeNode(node:ReactNode):ReactNode {
- if(typeof node==="string")return translateText(node);
- if(Array.isArray(node))return node.map(localizeNode);
- if(!isValidElement<Record<string,unknown>>(node))return node;
- const props={...node.props};
- for(const key of translatedProps){const value=props[key];if(typeof value==="string")props[key]=translateText(value);}
- if(props.children!==undefined)props.children=localizeNode(props.children as ReactNode);
- return cloneElement(node,props);
+const originalText=new WeakMap<Text,{original:string;translated:string}>();
+const originalAttributes=new WeakMap<Element,Map<string,{original:string;translated:string}>>();
+const attributes=["aria-label","aria-description","placeholder","title","alt"];
+function processDom(locale:"ru"|"en") {
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ let node:Node|null;
+ while((node=walker.nextNode())){
+  const textNode=node as Text;const current=textNode.nodeValue??"";
+  if(!current.trim())continue;
+  const previous=originalText.get(textNode);
+  const original=previous&&current===previous.translated?previous.original:current;
+  const translated=locale==="en"?translateText(original):original;
+  if(translated!==current)textNode.nodeValue=translated;
+  if(locale==="en")originalText.set(textNode,{original,translated});else originalText.delete(textNode);
+ }
+ const elements=document.body.querySelectorAll("*");
+ for(const element of elements){
+  let records=originalAttributes.get(element);if(!records){records=new Map();originalAttributes.set(element,records);}
+  for(const name of attributes){
+   const current=element.getAttribute(name);if(current===null)continue;
+   const previous=records.get(name);const original=previous&&current===previous.translated?previous.original:current;
+   const translated=locale==="en"?translateText(original):original;
+   if(translated!==current)element.setAttribute(name,translated);
+   if(locale==="en")records.set(name,{original,translated});else records.delete(name);
+  }
+ }
 }
 export function LocalizedTree({locale,children}:{locale:"ru"|"en";children:ReactNode}) {
- return locale==="ru"?<>{children}</>:<>{localizeNode(children)}</>;
+ useEffect(()=>{
+  processDom(locale);
+  const observer=new MutationObserver(()=>processDom(locale));
+  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attributes});
+  return()=>observer.disconnect();
+ },[locale]);
+ return <>{children}</>;
 }
