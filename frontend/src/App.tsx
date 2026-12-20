@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, MonitorPlay, Plus, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import AliasGameRenderer from "./AliasGameRenderer";
+import QuizGameRenderer, { type QuizState } from "./QuizGameRenderer";
+import QuizContentStudio from "./QuizContentStudio";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -210,7 +212,7 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
       <div className="catalog-group-label">ИГРЫ</div>
       {games.map(game => <button key={game.definition.gameId} className={selectedGame === game.definition.gameId ? "catalog-link selected" : "catalog-link"} onClick={() => onOpen(`/catalog/${game.definition.gameId}`)}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
       <button className="catalog-link catalog-soon" disabled><Users size={16}/> WhoAmI <small>скоро</small></button>
-      <button className="catalog-link catalog-soon" disabled><FileText size={16}/> Квизы <small>скоро</small></button>
+      
       <div className="catalog-divider"/>
       <button className="catalog-link catalog-soon" disabled><Plus size={16}/> Своя игра <small>скоро</small></button>
 
@@ -290,6 +292,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
 
 function ContentStudio({ account, onBack }: { account: Account | null; onBack: () => void }) {
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [quizBuilderOpen, setQuizBuilderOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [wordsText, setWordsText] = useState("");
@@ -300,7 +303,7 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
   const load = useCallback(async () => {
     if (!account) return;
     const result = await api<ContentItem[]>("/api/v1/content");
-    setItems(result);
+    setItems(result.filter(item => item.contentTypeId === "alias.words"));
   }, [account]);
   useEffect(() => { void load().catch(e => setError(prettyError(e))); }, [load]);
   const reset = () => { setTitle(""); setDescription(""); setWordsText(""); setEditingId(null); setExpectedVersion(1); setError(""); };
@@ -310,7 +313,7 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
       const document = await api<ContentDocument>(`/api/v1/content/${id}`);
       setEditingId(id); setExpectedVersion(document.item.currentVersion);
       setTitle(document.item.title); setDescription(document.item.description ?? "");
-      setWordsText(document.payload.words.map(word => word.text).join("\n"));
+      setWordsText((document.payload.words ?? []).map(word => word.text).join("\n"));
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const save = async () => {
@@ -328,9 +331,10 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
       reset(); await load();
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
+  if (quizBuilderOpen) return <QuizContentStudio account={account} onBack={() => setQuizBuilderOpen(false)}/>;
   return <main className="studio-wrap">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
-    <div className="studio-heading"><div><div className="eyebrow">CONTENT STUDIO</div><h1>Твои <em>паки.</em></h1><p>Создавай собственные наборы слов для Alias. По умолчанию они приватные.</p></div></div>
+    <div className="studio-heading"><div><div className="eyebrow">CONTENT STUDIO</div><h1>Твои <em>паки.</em></h1><p>Создавай наборы слов для Alias и собственные квизы.</p></div><button className="button primary" onClick={()=>setQuizBuilderOpen(true)}><Plus size={16}/> Создать квиз</button></div>
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Играть можно гостем, но создание и хранение собственных паков доступно только зарегистрированным пользователям.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a><span className="minimum-note">Если вход не настроен, API попросит добавить Google OAuth credentials.</span></section> :
     <div className="studio-grid">
       <section className="studio-editor">
@@ -385,6 +389,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const [clockNow, setClockNow] = useState(Date.now());
   const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4", teamFiveName: "Команда 5", teamSixName: "Команда 6", teamSevenName: "Команда 7", teamEightName: "Команда 8", skipPenalty: false, completeLastWordAfterTimeout: true });
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
+  const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -439,6 +444,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   useEffect(() => {
     if (!room || draftsDirty.current) return;
     setDraftSettings({ roundDurationSeconds: Number(room.settings?.roundDurationSeconds ?? 60), targetScore: Number(room.settings?.targetScore ?? 30), teamCount: Number(room.settings?.teamCount ?? 2), teamOneName: String(room.settings?.teamOneName ?? "Команда 1"), teamTwoName: String(room.settings?.teamTwoName ?? "Команда 2"), teamThreeName: String(room.settings?.teamThreeName ?? "Команда 3"), teamFourName: String(room.settings?.teamFourName ?? "Команда 4"), teamFiveName: String(room.settings?.teamFiveName ?? "Команда 5"), teamSixName: String(room.settings?.teamSixName ?? "Команда 6"), teamSevenName: String(room.settings?.teamSevenName ?? "Команда 7"), teamEightName: String(room.settings?.teamEightName ?? "Команда 8"), skipPenalty: Boolean(room.settings?.skipPenalty ?? false), completeLastWordAfterTimeout: Boolean(room.settings?.completeLastWordAfterTimeout ?? true) });
+    setDraftQuizSettings({ questionTimeSeconds: Number(room.settings?.questionTimeSeconds ?? 20), pointsPerQuestion: Number(room.settings?.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(room.settings?.shuffleQuestions ?? true), speedBonusEnabled: Boolean(room.settings?.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(room.settings?.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(room.settings?.streakBonusEnabled ?? true), streakBonusEvery: Number(room.settings?.streakBonusEvery ?? 3), streakBonusPoints: Number(room.settings?.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(room.settings?.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(room.settings?.nextQuestionDelaySeconds ?? 5) });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftGameId(room.gameId);
     setDraftPresetId(room.presetId ?? "");
@@ -484,7 +490,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     if (saveInFlight.current) { saveAgain.current = true; return; }
     saveInFlight.current = true; setError("");
     try {
-      const settings = draftGameId === "alias" ? draftSettings : selectedActivityPreset.defaultSettings ?? {};
+      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : selectedActivityPreset.defaultSettings ?? {};
       draftsDirty.current = false;
       const updated = await api<Room>(`/api/v1/rooms/${code}/activity`, {
         method: "PUT",
@@ -504,7 +510,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     if (!room || !me || me.role !== "Host" || room.status !== "Waiting" || !draftsDirty.current) return;
     const timer = window.setTimeout(() => { void saveActivity(); }, 650);
     return () => window.clearTimeout(timer);
-  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftHostParticipates, room?.status, me?.memberId]);
+  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftHostParticipates, room?.status, me?.memberId]);
 
   const assignTeam = async (memberId: string, teamId: string) => {
     setBusy(true); setError("");
@@ -552,7 +558,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     try {
@@ -580,11 +586,18 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
+  const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" || draftContentPackIds.length > 0);
   if (active && room.gameId === "alias") {
     return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
       {error && <div className="inline-error">{error}</div>}
     </main>;
+  }
+  if (active && room.gameId === "quiz") {
+    return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
+      <QuizGameRenderer active={active as unknown as QuizState} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>
+      {error && <div className="inline-error">{error}</div>}
+    </div>;
   }
 
   if (room.status === "Waiting") return <main className="room-wrap lobby-screen">
@@ -620,7 +633,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
           {!(room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId)) && <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>}
           {isHost && member.memberId !== me.memberId && room.gameId !== "alias" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
         </div>)}</div>
-        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{!teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : ""}</span>
+        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : room.gameId === "quiz" && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак вопросов" : ""}</span>
       </section>
 
 
@@ -637,12 +650,35 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         </div>
       </section>
 
-      <div className="room-lobby-launch">{isHost && <button className="button primary" disabled={busy || playerCount < room.minimumPlayers || !teamsReady} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}</div>
+      <div className="room-lobby-launch">{isHost && <button className="button primary" disabled={busy || !launchRequirementsMet} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}</div>
     </div>
       {settingsOpen && <div className="lobby-settings-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}>
         <section className="lobby-settings-modal" role="dialog" aria-modal="true" aria-labelledby="lobby-settings-title">
-          <header><div><span className="eyebrow">УПРАВЛЕНИЕ КОМНАТОЙ</span><h2 id="lobby-settings-title">Настройки Alias</h2></div><button className="icon-button" onClick={()=>setSettingsOpen(false)} aria-label="Закрыть настройки"><X size={22}/></button></header>
+          <header><div><span className="eyebrow">УПРАВЛЕНИЕ КОМНАТОЙ</span><h2 id="lobby-settings-title">Настройки {selectedActivity?.definition.displayName ?? "игры"}</h2></div><button className="icon-button" onClick={()=>setSettingsOpen(false)} aria-label="Закрыть настройки"><X size={22}/></button></header>
           <div className="lobby-settings-modal-content">
+            <section className="quiz-pack-picker">
+              <div className="eyebrow">КОНТЕНТ ДЛЯ ИГРЫ</div>
+              <strong>{draftGameId === "quiz" ? "Выбери наборы вопросов" : "Выбери наборы слов"}</strong>
+              {compatiblePacks.length ? compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/><span>{pack.title}</span><small>v{pack.currentVersion}</small></label>) : <p>{draftGameId === "quiz" ? "Нет доступных паков вопросов. Создай квиз в Studio." : "Нет доступных наборов слов. Создай пак в Studio."}</p>}
+              {draftGameId==="quiz" && draftContentPackIds.length===0 && <small className="quiz-pack-required">Для запуска квиза нужен хотя бы один набор вопросов.</small>}
+            </section>
+            {draftGameId==="quiz" && <>
+              <div className="eyebrow">ПРАВИЛА КВИЗА</div>
+              <div className="lobby-settings-grid">
+                <label className="field"><span>ВРЕМЯ НА ВОПРОС · СЕК</span><input type="number" min={10} max={180} step={5} value={draftQuizSettings.questionTimeSeconds} onChange={e=>{setDraftQuizSettings(v=>({...v,questionTimeSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
+                <label className="field"><span>БАЗОВЫЕ ОЧКИ</span><input type="number" min={100} max={10000} step={100} value={draftQuizSettings.pointsPerQuestion} onChange={e=>{setDraftQuizSettings(v=>({...v,pointsPerQuestion:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
+              </div>
+              <label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.shuffleQuestions} onChange={e=>{setDraftQuizSettings(v=>({...v,shuffleQuestions:e.target.checked}));draftsDirty.current=true;}}/><span>Перемешивать вопросы перед игрой</span></label>
+              <div className="quiz-rule-group"><label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.speedBonusEnabled} onChange={e=>{setDraftQuizSettings(v=>({...v,speedBonusEnabled:e.target.checked}));draftsDirty.current=true;}}/><span>Бонус за скорость ответа</span></label>
+                {draftQuizSettings.speedBonusEnabled && <label className="field"><span>МАКСИМАЛЬНЫЙ БОНУС · ОЧКОВ</span><input type="number" min={0} max={5000} step={50} value={draftQuizSettings.speedBonusMaxPoints} onChange={e=>{setDraftQuizSettings(v=>({...v,speedBonusMaxPoints:Number(e.target.value)}));draftsDirty.current=true;}}/></label>}
+              </div>
+              <div className="quiz-rule-group"><label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.streakBonusEnabled} onChange={e=>{setDraftQuizSettings(v=>({...v,streakBonusEnabled:e.target.checked}));draftsDirty.current=true;}}/><span>Бонус за серию правильных ответов</span></label>
+                {draftQuizSettings.streakBonusEnabled && <div className="lobby-settings-grid"><label className="field"><span>КАЖДЫЕ · ОТВЕТОВ</span><input type="number" min={2} max={10} value={draftQuizSettings.streakBonusEvery} onChange={e=>{setDraftQuizSettings(v=>({...v,streakBonusEvery:Number(e.target.value)}));draftsDirty.current=true;}}/></label><label className="field"><span>БОНУС ЗА СЕРИЮ · ОЧКОВ</span><input type="number" min={0} max={5000} step={50} value={draftQuizSettings.streakBonusPoints} onChange={e=>{setDraftQuizSettings(v=>({...v,streakBonusPoints:Number(e.target.value)}));draftsDirty.current=true;}}/></label></div>}
+              </div>
+              <div className="quiz-rule-group"><label className="quiz-setting-toggle"><input type="checkbox" checked={draftQuizSettings.hostConfirmsNextQuestion} onChange={e=>{setDraftQuizSettings(v=>({...v,hostConfirmsNextQuestion:e.target.checked}));draftsDirty.current=true;}}/><span>Хост подтверждает переход к следующему вопросу</span></label>
+                {!draftQuizSettings.hostConfirmsNextQuestion && <label className="field"><span>ЗАДЕРЖКА ПЕРЕД СЛЕДУЮЩИМ ВОПРОСОМ · СЕК</span><input type="number" min={1} max={30} value={draftQuizSettings.nextQuestionDelaySeconds} onChange={e=>{setDraftQuizSettings(v=>({...v,nextQuestionDelaySeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label>}
+              </div>
+            </>}
             {draftGameId==="alias" && <>
               <div className="lobby-settings-grid"><label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>{setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label><label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>{setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}));draftsDirty.current=true;}}/></label></div>
               <section className="team-settings-block">
@@ -667,7 +703,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     </section>{!active && <aside className="players-card"><div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ</div><h3>Свои люди <span>{room.members.length}</span></h3></div></div>
       {isHost && room.status === "Waiting" && <section className="lobby-settings"><div className="eyebrow">УПРАВЛЕНИЕ ЛОББИ</div><h3>Настройки комнаты</h3>
         <div className="activity-editor">
-          <label className="field"><span>АКТИВНОСТЬ</span><select value={draftGameId} disabled={busy} onChange={e => { const next = games.find(game => game.definition.gameId === e.target.value); setDraftGameId(e.target.value); setDraftPresetId(next?.presets[0]?.presetId ?? ""); setDraftContentPackIds([]); if (next?.presets[0]) { setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer); } }}>{
+          <label className="field"><span>АКТИВНОСТЬ</span><select value={draftGameId} disabled={busy} onChange={e => { const next = games.find(game => game.definition.gameId === e.target.value); setDraftGameId(e.target.value); setDraftPresetId(next?.presets[0]?.presetId ?? ""); setDraftContentPackIds([]); if (next?.presets[0]) { setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer); if (next.definition.gameId === "quiz") { const defaults = next.presets[0].defaultSettings ?? {}; setDraftQuizSettings({ questionTimeSeconds: Number(defaults.questionTimeSeconds ?? 20), pointsPerQuestion: Number(defaults.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(defaults.shuffleQuestions ?? true), speedBonusEnabled: Boolean(defaults.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(defaults.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(defaults.streakBonusEnabled ?? true), streakBonusEvery: Number(defaults.streakBonusEvery ?? 3), streakBonusPoints: Number(defaults.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(defaults.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(defaults.nextQuestionDelaySeconds ?? 5) }); } } }}>{
             games.map(game => <option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)
           }</select></label>
           {compatiblePacks.length > 0 && <div className="activity-pack-options"><span>ПАКИ КОНТЕНТА</span>{compatiblePacks.map(pack => <label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e => setDraftContentPackIds(current => e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>{pack.title}</label>)}</div>}

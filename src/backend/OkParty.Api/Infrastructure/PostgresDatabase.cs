@@ -135,6 +135,28 @@ public static class PostgresDatabase
             await using var recordAccounts = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (3)", connection, transaction);
             await recordAccounts.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string mediaSql = """
+            CREATE TABLE media_assets (
+                id uuid PRIMARY KEY,
+                owner_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                storage_key text NOT NULL UNIQUE,
+                original_file_name varchar(180) NOT NULL,
+                content_type varchar(120) NOT NULL,
+                size_bytes bigint NOT NULL CHECK (size_bytes > 0),
+                sha256 char(64) NOT NULL,
+                created_at timestamptz NOT NULL
+            );
+            CREATE INDEX ix_media_assets_owner_created ON media_assets(owner_user_id, created_at DESC);
+            """;
+        await using var checkMedia = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 4)", connection, transaction);
+        var mediaApplied = (bool)(await checkMedia.ExecuteScalarAsync(cancellationToken))!;
+        if (!mediaApplied)
+        {
+            await using var mediaMigration = new NpgsqlCommand(mediaSql, connection, transaction);
+            await mediaMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordMedia = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (4)", connection, transaction);
+            await recordMedia.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }

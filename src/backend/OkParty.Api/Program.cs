@@ -8,11 +8,13 @@ using OkParty.Api.Content;
 using OkParty.Api.Games;
 using OkParty.Api.Identity;
 using OkParty.Api.Infrastructure;
+using OkParty.Api.Media;
 using OkParty.Api.Rooms;
 using OkParty.Contracts.Content;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
+using OkParty.Games.Quiz;
 using Prometheus;
 using StackExchange.Redis;
 
@@ -38,9 +40,13 @@ builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres");
 builder.Services.AddSignalR().AddStackExchangeRedis(redisConnection);
 builder.Services.AddSingleton<AliasGameModule>();
+builder.Services.AddSingleton<QuizGameModule>();
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, PostgresRoomRepository>();
 builder.Services.AddSingleton<IGameSessionRepository, PostgresGameSessionRepository>();
@@ -50,7 +56,12 @@ builder.Services.AddSingleton<IRoomLaunchCommitter, PostgresRoomLaunchCommitter>
 builder.Services.AddSingleton<GuestIdentityService>();
 builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<IContentTypeDefinition, AliasWordsContentType>();
+builder.Services.AddSingleton<IContentTypeDefinition, QuizQuestionsContentType>();
 builder.Services.AddSingleton<ContentTypeRegistry>();
+builder.Services.AddSingleton<IMediaStorage, LocalMediaStorage>();
+builder.Services.AddSingleton<MediaAccessTokenService>();
+builder.Services.AddSingleton<MediaService>();
+builder.Services.AddSingleton<MediaStateProjector>();
 builder.Services.AddSingleton<ContentService>();
 
 var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
@@ -333,6 +344,41 @@ content.MapPut("/{id:guid}", async (Guid id, UpdateContentRequest request, HttpC
     }
     catch (ContentValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
     catch (ContentConflictException) { return Results.Conflict(new { error = "content.version_conflict" }); }
+});
+
+var media = app.MapGroup("/api/v1/media");
+media.MapPost("", async (HttpContext http, MediaService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    if (!http.Request.HasFormContentType) return Results.BadRequest(new { error = "media.multipart_required" });
+    var limit = MediaService.MaxFileBytes + 1024 * 1024;
+    var sizeFeature = http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = limit;
+    var form = await http.Request.ReadFormAsync(ct);
+    var file = form.Files.GetFile("file");
+    if (file is null) return Results.BadRequest(new { error = "media.file_required" });
+    try { return Results.Created($"/api/v1/media", await service.UploadAsync(userId.Value, file, ct)); }
+    catch (MediaValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+});
+media.MapGet("", async (HttpContext http, MediaService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    return userId is null ? Results.Unauthorized() : Results.Ok(await service.ListOwnedAsync(userId.Value, ct));
+});
+media.MapGet("/{id:guid}", async (Guid id, HttpContext http, MediaService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    var asset = await service.GetOwnedAsync(userId.Value, id, ct);
+    return asset is null ? Results.NotFound() : Results.Ok(asset);
+});
+media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http, MediaService service, CancellationToken ct) =>
+{
+    var file = await service.OpenAsync(id, AccountService.GetUserId(http.User), token, ct);
+    if (file is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "private, max-age=60";
+    return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
 });
 
 var rooms = app.MapGroup("/api/v1/rooms");

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Diagnostics;
 using OkParty.Api.Rooms;
+using OkParty.Api.Media;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 
@@ -10,7 +11,7 @@ public sealed record SubmitGameCommandRequest(string CommandId, long ExpectedVer
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
-    IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers)
+    IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers, MediaStateProjector mediaProjector)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, string memberId, SubmitGameCommandRequest request, CancellationToken ct)
     {
@@ -41,7 +42,8 @@ public sealed class GameCommandService(
         if (room is null) return new(false, "room.not_found", null, null);
         if (room.Status != RoomStatus.InGame) return new(false, "room.not_in_game", null, null);
         var member = room.Members.SingleOrDefault(x => x.MemberId == memberId);
-        var isHostControl = request.CommandType.StartsWith("alias.host.", StringComparison.Ordinal);
+        var isHostControl = request.CommandType.StartsWith("alias.host.", StringComparison.Ordinal)
+            || request.CommandType.StartsWith("quiz.host.", StringComparison.Ordinal);
         var isPlayingMember = member is not null && !member.IsBigScreen &&
             (member.Role == RoomRole.Player || member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer);
         if (member is null || isHostControl && member.Role != RoomRole.Host || !isHostControl && !isPlayingMember)
@@ -135,8 +137,9 @@ public sealed class GameCommandService(
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var viewer = new GameViewer(actorMemberId, isSystem ? "system" :
             room.Members.Single(x => x.MemberId == actorMemberId).Role.ToString());
-        var response = new GameCommandResponse(true, null, next.Version,
-            module.ProjectState(next.State, viewer));
+        var projected = module.ProjectState(next.State, viewer);
+        if (!isSystem) projected = mediaProjector.Project(projected, room.Id, actorMemberId);
+        var response = new GameCommandResponse(true, null, next.Version, projected);
         var nextAction = module.GetNextScheduledAction(next.State);
         var outboxEvents = result.Events
             .Append(nextAction is null

@@ -1,4 +1,5 @@
 using OkParty.Api.Games;
+using OkParty.Api.Media;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 
@@ -6,7 +7,7 @@ namespace OkParty.Api.Rooms;
 
 public sealed class RoomLaunchService(
     IRoomRepository rooms, IRoomLock roomLock, GameCatalog games,
-    IGameSessionRepository sessions, IRoomLaunchCommitter launchCommitter)
+    IGameSessionRepository sessions, IRoomLaunchCommitter launchCommitter, MediaStateProjector mediaProjector)
 {
     public async Task<LaunchRoomResult> StartAsync(string roomCode, string requesterMemberId, CancellationToken ct)
     {
@@ -65,6 +66,7 @@ public sealed class RoomLaunchService(
         if (module is null) return null;
         var member = room.Members.Single(x => x.MemberId == memberId);
         var projected = module.ProjectState(session.State, new GameViewer(member.IsBigScreen ? "__big_screen__" : memberId, member.IsBigScreen ? "BigScreen" : member.Role.ToString()));
+        projected = mediaProjector.Project(projected, room.Id, memberId);
         return new GameSessionResponse(session.RoomId, session.GameId, session.ContractVersion, session.Version, session.StartedAt, projected);
     }
 }
