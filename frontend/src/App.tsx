@@ -779,7 +779,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           <span className="room-catalog-art pack-art"><FileText size={24}/></span><span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{pack.visibility==="public"?"Опубликованный пак":"Доступный пак"} · v{pack.currentVersion}</em></span><span className="room-catalog-card-action">{selected?"Выбрано":"Выбрать"} <ArrowRight size={15}/></span>
         </button>{account?.authenticated && !ownedPackIds.includes(pack.id) && (pack.visibility==="public" || pack.visibility==="unlisted") && <button type="button" className="room-catalog-report" onClick={()=>{setReportingPack(pack);setReportReason("inappropriate");setReportDetails("");}}><Flag size={14}/> Пожаловаться</button>}</div>;})}
         {!sortedCatalogPacks.length && <p className="room-catalog-empty">Паки не найдены. Попробуй другой фильтр или запрос.</p>}
-      </div></section>}
+      </div></section>
     </section>}
     {reportingPack && <div className="room-catalog-report-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!reportBusy)setReportingPack(null);}}>
       <section className="room-catalog-report-dialog" role="dialog" aria-modal="true" aria-labelledby="room-report-title">
