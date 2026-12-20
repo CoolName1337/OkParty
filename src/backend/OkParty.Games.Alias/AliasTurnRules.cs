@@ -6,7 +6,7 @@ namespace OkParty.Games.Alias;
 internal static class AliasTurnRules
 {
     public static int CalculateScore(int turnStartingScore, IEnumerable<int> scoreDeltas) =>
-        Math.Max(0, turnStartingScore + scoreDeltas.Sum());
+        turnStartingScore + scoreDeltas.Sum();
 
     public static bool HasReachedTargetScore(int score, int targetScore) => score >= targetScore;
 
