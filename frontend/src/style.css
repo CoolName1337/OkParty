@@ -1454,3 +1454,5 @@ body.alias-bigscreen-active .app-shell > .footer,
 .quiz-player-shell .quiz-question-media{grid-template-columns:1fr;gap:10px;margin:0 auto 12px}
 .quiz-player-shell .quiz-question-media img,.quiz-player-shell .quiz-question-media video{max-height:32vh;border-radius:12px}
 @media(max-width:760px){.media-asset-upload{width:100%;justify-content:center}.quiz-question-media{margin-bottom:12px}.quiz-question-media img,.quiz-question-media video{max-height:30vh}}
+
+.media-asset-card>audio{width:min(220px,35%);height:34px}
