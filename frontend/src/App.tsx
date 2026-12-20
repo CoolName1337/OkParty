@@ -467,7 +467,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.penalty" | "alias.host.correct" | "alias.host.skip" | "alias.host.penalty" | "alias.host.pause" | "alias.host.resume") => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume") => {
     if (!session) return;
     setBusy(true);
     try {
