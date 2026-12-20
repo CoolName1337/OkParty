@@ -321,7 +321,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         else if (pack.Words is not null)
         {
             foreach (var word in pack.Words)
-                yield return new AliasCard(word, Array.Empty<string>());
+                yield return new AliasCard(word);
         }
     }
 
