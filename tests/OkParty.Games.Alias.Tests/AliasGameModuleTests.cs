@@ -9,8 +9,8 @@ public sealed class AliasGameModuleTests
 {
     private readonly AliasGameModule _module = new();
 
-    private static JsonElement Settings(int targetScore = 2, bool skipPenalty = false) =>
-        JsonDocument.Parse(JsonSerializer.Serialize(new { roundDurationSeconds = 60, targetScore, teamCount = 2, skipPenalty })).RootElement.Clone();
+    private static JsonElement Settings(int targetScore = 2, bool skipPenalty = false, bool completeLastWordAfterTimeout = true) =>
+        JsonDocument.Parse(JsonSerializer.Serialize(new { roundDurationSeconds = 60, targetScore, teamCount = 2, skipPenalty, completeLastWordAfterTimeout })).RootElement.Clone();
 
     private static (GameStartResult Start, DateTimeOffset StartedAt) StartGame(int targetScore = 2, bool skipPenalty = false)
     {
@@ -157,6 +157,26 @@ public sealed class AliasGameModuleTests
         Assert.Equal(0, result.State.GetProperty("currentTeam").GetInt32());
         Assert.Equal("p1", result.State.GetProperty("currentTurnMemberId").GetString());
         Assert.Equal(JsonValueKind.Null, result.State.GetProperty("turnEndsAt").ValueKind);
+    }
+
+    [Fact]
+    public void ServerTimeout_SkipsFinalWordWhenRuleIsDisabled()
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var start = new AliasGameModule().Start(
+            new GameStartContext("room-1",
+            [
+                new GameParticipant("p1", "Player One", "0"),
+                new GameParticipant("p2", "Player Two", "1")
+            ], startedAt), Settings(completeLastWordAfterTimeout: false));
+        using var payload = JsonDocument.Parse("{}");
+
+        var timeout = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 1, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
+
+        Assert.True(timeout.Accepted);
+        Assert.Equal("review", timeout.State.GetProperty("phase").GetString());
     }
 
     [Fact]
