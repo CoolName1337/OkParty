@@ -454,8 +454,8 @@ function translateText(value:string):string {
    .replace(/^(\d+) доступно$/,"$1 available")
    .replace(/^(\d+) игроков для старта/,"$1 players needed to start")
    .replace(/^(\d+) участников$/,"$1 players");
- out=out.replace(/^ · для (\d+) команд нужно минимум (\d+) игрока$/," · for $1 teams, at least $2 players are needed")
-   .replace(/^ · нужно ещё (\d+) игрок(?:а|ов)$/," · need $1 more players")
+ out=out.replace(/^ · for (\d+) команд нужно минимум (\d+) игрока$/," · for $1 teams, at least $2 players are needed")
+   .replace(/^ · need (\d+) игрок(?:а|ов)$/," · need $1 more players")
    .replace(/^(\d+) карточек · минимум 2$/,"$1 cards · at least 2")
    .replace(/^(\d+) карточек$/,"$1 cards")
    .replace(/^(\d+) слов$/,"$1 words")
