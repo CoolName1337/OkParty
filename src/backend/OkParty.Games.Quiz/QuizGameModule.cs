@@ -200,7 +200,7 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         projected.Remove("questions");projected.Remove("answers");
         projected["questionCount"]=current.Questions.Length;
         projected["answeredCount"]=current.Answers.Count;
-        projected["question"]=JsonSerializer.SerializeToNode(new{current.Questions[current.QuestionIndex].Prompt,options=current.Questions[current.QuestionIndex].Options},JsonOptions);
+        projected["question"]=JsonSerializer.SerializeToNode(new{current.Questions[current.QuestionIndex].Prompt,options=current.Questions[current.QuestionIndex].Options,media=current.Questions[current.QuestionIndex].Media},JsonOptions);
         if(current.Phase=="revealed")
         {
             projected["correctOptionId"]=current.Questions[current.QuestionIndex].CorrectOptionId;
@@ -239,7 +239,8 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
                 .Select(x=>new QuizOption(x.GetProperty("id").GetString()??"",x.GetProperty("text").GetString()??"")).ToArray();
             if(parsed.Length<2||!parsed.Any(x=>x.Id==correct.GetString()))continue;
             var explanation=item.TryGetProperty("explanation",out var e)&&e.ValueKind==JsonValueKind.String?e.GetString():null;
-            yield return new QuizQuestion(prompt.GetString()!,parsed,correct.GetString()!,explanation);
+            JsonElement? media=item.TryGetProperty("media",out var mediaValue)&&mediaValue.ValueKind==JsonValueKind.Array?mediaValue.Clone():null;
+            yield return new QuizQuestion(prompt.GetString()!,parsed,correct.GetString()!,explanation,media);
         }
     }
     private static void Shuffle<T>(IList<T> items){for(var i=items.Count-1;i>0;i--){var j=RandomNumberGenerator.GetInt32(i+1);(items[i],items[j])=(items[j],items[i]);}}
@@ -253,7 +254,7 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         new(true,null,JsonSerializer.SerializeToElement(state,JsonOptions),[new GameEvent(eventType,JsonSerializer.SerializeToElement(payload,JsonOptions))]);
 
     private sealed record QuizOption(string Id,string Text);
-    private sealed record QuizQuestion(string Prompt,QuizOption[] Options,string CorrectOptionId,string? Explanation);
+    private sealed record QuizQuestion(string Prompt,QuizOption[] Options,string CorrectOptionId,string? Explanation,JsonElement? Media);
     private sealed record QuizPlayer(string MemberId,string DisplayName);
     private sealed record QuizAnswer(string OptionId,DateTimeOffset AnsweredAt,long ElapsedMilliseconds);
     private sealed record QuizState(string Phase,int Round,int QuestionIndex,QuizQuestion[] Questions,QuizPlayer[] Players,
