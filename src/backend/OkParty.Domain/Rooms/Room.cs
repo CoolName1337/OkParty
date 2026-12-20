@@ -134,7 +134,7 @@ public sealed class Room
             for (var i = 0; i < _members.Count; i++)
                 _members[i] = _members[i] with { TeamId = null };
         }
-        if (!setup.HostParticipatesAsPlayer || _members.Single(x => x.MemberId == HostMemberId).IsBigScreen)
+        if (_members.Single(x => x.MemberId == HostMemberId).IsBigScreen)
         {
             var hostIndex = _members.FindIndex(x => x.MemberId == HostMemberId);
             _members[hostIndex] = _members[hostIndex] with { TeamId = null };
