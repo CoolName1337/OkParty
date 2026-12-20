@@ -135,9 +135,8 @@ public sealed class GameCommandService(
             return new(false, result.ErrorCode ?? "game.command_rejected", session.Version, null);
 
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
-        var viewerMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
         var viewer = new GameViewer(actorMemberId, isSystem ? "system" :
-            viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString());
+            room.Members.Single(x => x.MemberId == actorMemberId).Role.ToString());
         var projected = module.ProjectState(next.State, viewer);
         if (!isSystem) projected = mediaProjector.Project(projected, room.Id, actorMemberId);
         var response = new GameCommandResponse(true, null, next.Version, projected);

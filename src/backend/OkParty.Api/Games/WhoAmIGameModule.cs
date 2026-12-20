@@ -8,7 +8,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
  private static readonly JsonElement Defaults=JsonDocument.Parse("""{"maxAttempts":5,"showHints":true}""").RootElement.Clone();
  private static readonly JsonElement Schema=JsonDocument.Parse("""{"type":"object","additionalProperties":false,"properties":{"maxAttempts":{"type":"integer","minimum":1,"maximum":20},"showHints":{"type":"boolean"}}}""").RootElement.Clone();
  public string GameId=>"whoami"; string IGamePresetProvider.GameId=>GameId; public int ContractVersion=>1;
- public GameDefinitionDescriptor Definition{get;}=new("whoami",1,"Кто я?","Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.",2,24,GameCapability.HostMayPlay|GameCapability.CustomSettings|GameCapability.ContentPacks,Array.Empty<GameRoleDefinition>(),new[]{"whoami.identities"});
+ public GameDefinitionDescriptor Definition{get;}=new("whoami",1,"Кто я?","Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.",2,24,GameCapability.HostMayPlay|GameCapability.ContentPacks,Array.Empty<GameRoleDefinition>(),new[]{"whoami.identities"});
  public IReadOnlyList<GamePresetDefinition> GetPresets()=>[new("classic","Классика","Каждый игрок угадывает свою карточку.",2,24,true,false,Defaults,Schema)];
  public GameSetupValidation ValidateSetup(GameSetupRequest request,GamePresetDefinition preset){
   if(request.PlayerCount is <2 or >24)return GameSetupValidation.Reject("whoami.player_count_out_of_range");
@@ -38,7 +38,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
   if(commandType=="whoami.host.reveal"){if(context.Role!="Host")return Reject(state,"platform.host_only");return Accept(current with{Phase="completed"},"whoami.revealed",new{});}
   if(commandType!="whoami.guess")return Reject(state,"platform.unknown_command");
   var index=Array.FindIndex(current.Players,x=>x.MemberId==context.MemberId);if(index<0)return Reject(state,"platform.not_a_participant");
-  var player=current.Players[index];if(player.Guessed)return Reject(state,"whoami.already_guessed");
+  var player=current.Players[index];if(player.Guessed)return Reject(state,"whoami.already_guessed");\n  if(player.Attempts>=current.MaxAttempts)return Reject(state,"whoami.attempts_exhausted");
   if(!payload.TryGetProperty("guess",out var guess)||guess.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(guess.GetString()))return Reject(state,"whoami.guess_required");
   var correct=string.Equals(guess.GetString()!.Trim(),player.Identity,StringComparison.OrdinalIgnoreCase);var players=current.Players.ToArray();players[index]=player with{Guessed=correct,Attempts=player.Attempts+1};
   var finished=players.All(x=>x.Guessed);var next=current with{Players=players,Phase=finished?"completed":"playing",WinnerMemberId=correct?context.MemberId:current.WinnerMemberId};
