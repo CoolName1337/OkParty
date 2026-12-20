@@ -29,8 +29,8 @@ public sealed class ContentPublishingService(
             ORDER BY published_at DESC NULLS LAST, id
             LIMIT @limit OFFSET @offset
             """);
-        command.Parameters.AddWithValue("type", (object?)NormalizeOptional(contentTypeId, 120) ?? DBNull.Value);
-        command.Parameters.AddWithValue("query", (object?)NormalizeOptional(query, 100) ?? DBNull.Value);
+        command.Parameters.AddWithValue("type", NpgsqlTypes.NpgsqlDbType.Text, (object?)NormalizeOptional(contentTypeId, 120) ?? DBNull.Value);
+        command.Parameters.AddWithValue("query", NpgsqlTypes.NpgsqlDbType.Text, (object?)NormalizeOptional(query, 100) ?? DBNull.Value);
         command.Parameters.AddWithValue("limit", safeLimit);
         command.Parameters.AddWithValue("offset", safeOffset);
         await using var reader = await command.ExecuteReaderAsync(ct);
