@@ -65,12 +65,12 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
-        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName", "skipPenalty" };
+        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName", "skipPenalty", "repeatLastWordUntilTurnEnds" };
         foreach (var property in overrides.EnumerateObject())
             if (!allowed.Contains(property.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
         var merged = JsonNode.Parse(preset.DefaultSettings.GetRawText())!.AsObject();
         foreach (var property in overrides.EnumerateObject())
-            if (!string.Equals(property.Name, "teamMode", StringComparison.Ordinal))
+            if (!string.Equals(property.Name, "teamMode", StringComparison.Ordinal) && !string.Equals(property.Name, "repeatLastWordUntilTurnEnds", StringComparison.Ordinal))
                 merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
         var settings = JsonSerializer.SerializeToElement(merged);
         if (!IsIntegerInRange(settings, "roundDurationSeconds", 30, 180) ||
