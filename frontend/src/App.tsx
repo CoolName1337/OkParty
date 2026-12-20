@@ -656,6 +656,12 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <section className="lobby-settings-modal" role="dialog" aria-modal="true" aria-labelledby="lobby-settings-title">
           <header><div><span className="eyebrow">УПРАВЛЕНИЕ КОМНАТОЙ</span><h2 id="lobby-settings-title">Настройки {selectedActivity?.definition.displayName ?? "игры"}</h2></div><button className="icon-button" onClick={()=>setSettingsOpen(false)} aria-label="Закрыть настройки"><X size={22}/></button></header>
           <div className="lobby-settings-modal-content">
+            <section className="quiz-pack-picker">
+              <div className="eyebrow">КОНТЕНТ ДЛЯ ИГРЫ</div>
+              <strong>Выбери наборы вопросов</strong>
+              {compatiblePacks.length ? compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id))}/><span>{pack.title}</span><small>v{pack.currentVersion}</small></label>) : <p>{account ? "У тебя пока нет приватных паков для этой игры. Создай их в Studio." : "Войди в аккаунт и создай набор вопросов в Studio."}</p>}
+              {draftGameId==="quiz" && draftContentPackIds.length===0 && <small className="quiz-pack-required">Для запуска квиза нужен хотя бы один набор вопросов.</small>}
+            </section>
             {draftGameId==="quiz" && <>
               <div className="lobby-settings-grid">
                 <label className="field"><span>ВРЕМЯ НА ВОПРОС · СЕК</span><input type="number" min={10} max={90} step={5} value={draftQuizSettings.questionTimeSeconds} onChange={e=>{setDraftQuizSettings(v=>({...v,questionTimeSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
