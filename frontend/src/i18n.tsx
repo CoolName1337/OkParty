@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 const translations:Record<string,string>={
   "Гость": "Guest",
@@ -431,12 +431,12 @@ function translateText(value:string):string {
  if(translations[trimmed])return value.replace(trimmed,translations[trimmed]);
  let out=value;
  for(const [from,to] of dynamicPrefixes){if(out.startsWith(from)){out=to+out.slice(from.length);break;}}
- out=out.replace(/^Ошибка запроса \\((\\d+)\\)$/,"Request failed ($1)")
-   .replace(/^Можно прикрепить не более (\\d+) файлов\\.$/,"You can attach up to $1 files.")
-   .replace(/^(\\d+) найдено$/,"$1 found")
-   .replace(/^(\\d+) доступно$/,"$1 available")
-   .replace(/^(\\d+) игроков для старта/,"$1 players needed to start")
-   .replace(/^(\\d+) участников$/,"$1 players");
+ out=out.replace(/^Ошибка запроса \((\d+)\)$/,"Request failed ($1)")
+   .replace(/^Можно прикрепить не более (\d+) файлов\.$/,"You can attach up to $1 files.")
+   .replace(/^(\d+) найдено$/,"$1 found")
+   .replace(/^(\d+) доступно$/,"$1 available")
+   .replace(/^(\d+) игроков для старта/,"$1 players needed to start")
+   .replace(/^(\d+) участников$/,"$1 players");
  return out;
 }
 const originalText=new WeakMap<Text,{original:string;translated:string}>();
