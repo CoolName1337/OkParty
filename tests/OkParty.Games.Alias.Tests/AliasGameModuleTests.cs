@@ -494,7 +494,7 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void SkipPenalty_CannotReduceScoreBelowZero()
+    public void SkipPenalty_CanReduceScoreBelowZero()
     {
         var (start, startedAt) = StartGame(skipPenalty: true);
         using var payload = JsonDocument.Parse("{}");
@@ -503,7 +503,8 @@ public sealed class AliasGameModuleTests
             "alias.skip", payload.RootElement);
 
         Assert.True(result.Accepted);
-        Assert.Equal(0, result.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(-1, result.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(-1, result.Events.Single().Payload.GetProperty("score").GetInt32());
     }
 
 
