@@ -761,3 +761,30 @@ body.tv-remote-active :is(button, a[href], select, input, textarea, [role='butto
   .big-screen-mode .players-card,
   .big-screen-mode .room-main { padding: 14px; }
 }
+
+
+/* TV lobby: keep the three-panel composition even when the browser reports a narrow CSS viewport. */
+@media (min-width: 761px) {
+  .lobby-screen.big-screen-mode {
+    height: calc(100svh - 134px);
+    width: calc(100% - 48px);
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .lobby-screen.big-screen-mode .room-lobby-layout {
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.3fr) minmax(0, .9fr);
+    grid-template-rows: minmax(0, 1fr) 62px;
+    gap: 12px;
+  }
+  .lobby-screen.big-screen-mode .room-lobby-activity {
+    grid-column: auto;
+  }
+}
+
+.alias-rule-toggles .display-mode-choice,
+.alias-rule-toggles label {
+  margin: 0;
+}
+.alias-rule-toggles .display-mode-choice {
+  padding: 12px;
+}
