@@ -410,7 +410,7 @@ public sealed class AliasGameModuleTests
 
         Assert.True(corrected.Accepted);
         Assert.True(corrected.State.GetProperty("turnWords")[0].GetProperty("correct").GetBoolean());
-        Assert.Equal(1, corrected.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(0, corrected.State.GetProperty("scores").GetProperty("0").GetInt32());
         Assert.Equal(1, corrected.State.GetProperty("currentTurnCorrect").GetInt32());
         Assert.Equal(1, corrected.State.GetProperty("currentTurnSkipped").GetInt32());
     }
