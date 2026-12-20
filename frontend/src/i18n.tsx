@@ -438,7 +438,23 @@ const translations:Record<string,string>={
   "Кто я? — карточки": "Who Am I? — cards",
   "Список персонажей, предметов или понятий для игры «Кто я?».": "A list of characters, objects, or concepts for Who Am I?",
   "Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.": "Guess the character or object on your card by asking the other players questions.",
-  "Общий экран показывает только список игроков и ход игры. Личные карточки и заметки доступны только на телефонах игроков.": "The shared screen shows only the player list and game progress. Personal cards and notes are available only on players' phones."
+  "Общий экран показывает только список игроков и ход игры. Личные карточки и заметки доступны только на телефонах игроков.": "The shared screen shows only the player list and game progress. Personal cards and notes are available only on players' phones.",
+  "whoami.already_guessed": "You've already guessed your card.",
+  "whoami.attempts_exhausted": "You've used all your attempts.",
+  "whoami.guess_required": "Enter your guess first.",
+  "whoami.completed": "This game has already ended.",
+  "whoami.requires_two_to_twenty_four_players": "Who Am I requires 2–24 players.",
+  "whoami.identities_pack_required": "Select a Who Am I card pack before starting.",
+  "whoami.not_enough_identities": "The selected pack needs at least one card per player.",
+  "whoami.settings_invalid": "The Who Am I settings are invalid.",
+  "whoami.player_count_out_of_range": "Who Am I supports 2–24 players.",
+  "platform.host_only": "Only the host can do that.",
+  "platform.not_a_participant": "You're not a player in this game.",
+  "platform.unknown_command": "This game action isn't supported.",
+  "game.settings_must_be_object": "Game settings must be an object.",
+  "game.spectators_not_supported": "Spectators aren't supported in this mode.",
+  "content.whoami.identities_invalid": "This card pack is invalid.",
+  "content.whoami.identity_invalid": "Each card must contain a unique, non-empty name."
 };
 const dynamicPrefixes:[string,string][]=[
  ["Команда ","Team "],["ВОПРОС ","QUESTION "],["Вопрос ","Question "],["Подтвердить ответ (","Submit answer ("],["ВАРИАНТЫ · ","OPTIONS · "],["ПРОВЕРКА РАУНДА · ","TURN REVIEW · "],["Ожидаем подтверждения игрока ","Waiting for player confirmation: "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["версия ","version "],["обновлён ","updated "]
