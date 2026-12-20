@@ -168,7 +168,7 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
             scores[player.MemberId]=scores.GetValueOrDefault(player.MemberId)+earned;
             pointsEarned[player.MemberId]=earned;speedEarned[player.MemberId]=speed;streakEarned[player.MemberId]=streakBonus;
         }
-        var transitionDue=current.HostConfirmsNextQuestion?null:now.AddSeconds(current.NextQuestionDelaySeconds);
+        DateTimeOffset? transitionDue=current.HostConfirmsNextQuestion?null:now.AddSeconds(current.NextQuestionDelaySeconds);
         var revealed=current with{Phase="revealed",Scores=scores,CurrentStreaks=streaks,BestStreaks=best,
             QuestionEndsAt=null,TransitionDueAt=transitionDue,TimedOut=timedOut,
             PointsEarned=pointsEarned,SpeedBonusEarned=speedEarned,StreakBonusEarned=streakEarned};
