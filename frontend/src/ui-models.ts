@@ -8,4 +8,5 @@ export type GameState = { phase: string; round: number; currentTeam: number; cur
 export type Session = { gameId: string; version: number; state: GameState };
 export type Account = { userId: string; email: string; displayName: string; authenticated: boolean };
 export type ContentItem = { id: string; contentTypeId: string; title: string; description: string | null; visibility: string; status: string; currentVersion: number; createdAt: string; updatedAt: string };
-export type ContentDocument = { item: ContentItem; schemaVersion: number; payload: { words: { text: string; difficulty?: string; category?: string }[] } };
+export type QuizQuestionContent = { prompt: string; options: { id: string; text: string }[]; correctOptionId: string; explanation?: string };
+export type ContentDocument = { item: ContentItem; schemaVersion: number; payload: { words?: { text: string; difficulty?: string; category?: string }[]; questions?: QuizQuestionContent[] } };
