@@ -11,7 +11,7 @@ export type QuizState = {
   question?: QuizQuestion;
   scores: Record<string, number>;
   players: { memberId: string; displayName: string }[];
-  answers: Record<string, string>;
+  answeredCount: number;
   myAnswer?: string | null;
   correctOptionId?: string;
   explanation?: string | null;
@@ -26,7 +26,7 @@ export default function QuizGameRenderer({ active, me, isHost, busy, send, onRet
   const remaining = active.phase === "question" && active.questionEndsAt ? Math.max(0, Math.ceil((new Date(active.questionEndsAt).getTime() - now) / 1000)) : 0;
   const progress = active.questionTimeSeconds > 0 ? Math.max(0, Math.min(100, remaining / active.questionTimeSeconds * 100)) : 0;
   const question = active.question;
-  const answered = Object.keys(active.answers ?? {}).length;
+  const answered = active.answeredCount ?? 0;
   const scores = [...(active.players ?? [])].sort((a,b)=>(active.scores[b.memberId]??0)-(active.scores[a.memberId]??0));
   const scoreBoard = <div className="quiz-scoreboard">{scores.map((player,index)=><div className="quiz-score-row" key={player.memberId}><span>{index+1}. {player.displayName}</span><strong>{active.scores[player.memberId] ?? 0}</strong></div>)}</div>;
 
