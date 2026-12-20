@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Crown, FileText, Gamepad2, Link2, LoaderCircle, LockKeyhole, LogIn, MonitorPlay, Plus, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import AliasGameRenderer from "./AliasGameRenderer";
+import QuizGameRenderer, { type QuizState } from "./QuizGameRenderer";
+import QuizContentStudio from "./QuizContentStudio";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -290,6 +292,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
 
 function ContentStudio({ account, onBack }: { account: Account | null; onBack: () => void }) {
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [quizBuilderOpen, setQuizBuilderOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [wordsText, setWordsText] = useState("");
@@ -328,9 +331,10 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
       reset(); await load();
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
+  if (quizBuilderOpen) return <QuizContentStudio account={account} onBack={() => setQuizBuilderOpen(false)}/>;
   return <main className="studio-wrap">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
-    <div className="studio-heading"><div><div className="eyebrow">CONTENT STUDIO</div><h1>Твои <em>паки.</em></h1><p>Создавай собственные наборы слов для Alias. По умолчанию они приватные.</p></div></div>
+    <div className="studio-heading"><div><div className="eyebrow">CONTENT STUDIO</div><h1>Твои <em>паки.</em></h1><p>Создавай наборы слов для Alias и собственные квизы.</p></div><button className="button primary" onClick={()=>setQuizBuilderOpen(true)}><Plus size={16}/> Создать квиз</button></div>
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Играть можно гостем, но создание и хранение собственных паков доступно только зарегистрированным пользователям.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a><span className="minimum-note">Если вход не настроен, API попросит добавить Google OAuth credentials.</span></section> :
     <div className="studio-grid">
       <section className="studio-editor">
@@ -552,7 +556,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     try {
@@ -585,6 +589,12 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
       {error && <div className="inline-error">{error}</div>}
     </main>;
+  }
+  if (active && room.gameId === "quiz") {
+    return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
+      <QuizGameRenderer active={active as unknown as QuizState} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>
+      {error && <div className="inline-error">{error}</div>}
+    </div>;
   }
 
   if (room.status === "Waiting") return <main className="room-wrap lobby-screen">
