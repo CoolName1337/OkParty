@@ -6,11 +6,11 @@ namespace OkParty.Api.Content;
 public sealed class QuizQuestionsContentType : IContentTypeDefinition
 {
     public ContentTypeDescriptor Descriptor { get; } = new("quiz.questions", "Квиз — вопросы",
-        "Вопросы с вариантами ответов, правильным вариантом, пояснением и медиа.", 2, "quiz-question-editor");
+        "Вопросы с вариантами ответов, правильным вариантом, пояснением и медиа.", 3, "quiz-question-editor");
 
     public ContentValidationResult Validate(JsonElement payload, int schemaVersion)
     {
-        if (schemaVersion is < 1 or > 2) return ContentValidationResult.Reject("content.schema_version_unsupported");
+        if (schemaVersion is < 1 or > 3) return ContentValidationResult.Reject("content.schema_version_unsupported");
         if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("questions", out var questions) ||
             questions.ValueKind != JsonValueKind.Array || questions.GetArrayLength() is < 1 or > 500)
             return ContentValidationResult.Reject("content.quiz.questions_required");
@@ -21,9 +21,16 @@ public sealed class QuizQuestionsContentType : IContentTypeDefinition
                 string.IsNullOrWhiteSpace(prompt.GetString()) || prompt.GetString()!.Length > 1000 ||
                 !question.TryGetProperty("options", out var options) || options.ValueKind != JsonValueKind.Array ||
                 options.GetArrayLength() is < 2 or > 6 ||
-                !question.TryGetProperty("correctOptionId", out var correct) || correct.ValueKind != JsonValueKind.String)
+                (!question.TryGetProperty("correctOptionIds", out var correctIds) && !question.TryGetProperty("correctOptionId", out _)) ||
+                (question.TryGetProperty("correctOptionIds", out correctIds) && (correctIds.ValueKind != JsonValueKind.Array || correctIds.GetArrayLength() is < 1 or > 6)) ||
+                (question.TryGetProperty("correctOptionId", out var legacyCorrect) && legacyCorrect.ValueKind != JsonValueKind.String))
                 return ContentValidationResult.Reject("content.quiz.question_invalid");
             var ids = new HashSet<string>(StringComparer.Ordinal);
+            var correctIdsSet = question.TryGetProperty("correctOptionIds", out correctIds)
+                ? correctIds.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToHashSet(StringComparer.Ordinal)
+                : new HashSet<string>([legacyCorrect.GetString()!], StringComparer.Ordinal);
+            if (correctIdsSet.Count == 0 || (question.TryGetProperty("answerMode", out var mode) && mode.ValueKind == JsonValueKind.String && mode.GetString() is not ("single" or "multiple")))
+                return ContentValidationResult.Reject("content.quiz.correct_option_invalid");
             var correctFound = false;
             foreach (var option in options.EnumerateArray())
             {
@@ -33,9 +40,11 @@ public sealed class QuizQuestionsContentType : IContentTypeDefinition
                     !option.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String ||
                     string.IsNullOrWhiteSpace(text.GetString()) || text.GetString()!.Length > 300)
                     return ContentValidationResult.Reject("content.quiz.option_invalid");
-                if (id.GetString() == correct.GetString()) correctFound = true;
+                if (correctIdsSet.Contains(id.GetString()!)) correctFound = true;
             }
-            if (!correctFound) return ContentValidationResult.Reject("content.quiz.correct_option_invalid");
+            if (!correctFound || correctIdsSet.Any(id => !ids.Contains(id)) ||
+                (question.TryGetProperty("answerMode", out mode) && mode.GetString() == "single" && correctIdsSet.Count != 1))
+                return ContentValidationResult.Reject("content.quiz.correct_option_invalid");
             if (question.TryGetProperty("explanation", out var explanation) &&
                 explanation.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
                 return ContentValidationResult.Reject("content.quiz.explanation_invalid");
