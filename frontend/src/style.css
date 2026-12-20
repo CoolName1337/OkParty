@@ -426,3 +426,8 @@
  .lobby-screen .lobby-settings-grid,.lobby-screen .team-name-fields{grid-template-columns:1fr}
  .lobby-screen .lobby-settings-grid .field:last-child{grid-column:auto}
 }
+
+/* Account for the fixed 76px application topbar at normal 100% browser zoom. */
+@media(min-width:1101px){
+ .lobby-screen{box-sizing:border-box;flex:0 0 auto;height:calc(100svh - 76px);max-height:calc(100svh - 76px)}
+}
