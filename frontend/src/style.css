@@ -1596,3 +1596,8 @@ body.alias-bigscreen-active .app-shell > .footer,
 .room-catalog-report-dialog .field textarea{resize:vertical}
 .room-catalog-report-dialog>footer{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
 .room-catalog-report-dialog>footer .button{min-height:42px}
+
+.activity-selected-pack-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.activity-selected-pack-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.activity-selected-pack-row>button{display:flex;align-items:center;gap:4px;flex:0 0 auto;border:0;background:transparent;color:#969987;font-size:9px;font-weight:700;cursor:pointer}
+.activity-selected-pack-row>button:hover{color:#ffb09a}
