@@ -229,10 +229,7 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const save = async () => {
-    const words = wordsText.split(/\r?\n/).map(line => {
-      const [text, forbidden = ""] = line.split("|", 2);
-      return { text: text.trim(), forbiddenWords: forbidden.split(",").map(value => value.trim()).filter(Boolean) };
-    }).filter(word => word.text);
+    const words = wordsText.split(/\r?\n/).map(line => ({ text: line.trim() })).filter(word => word.text);
     if (!title.trim()) { setError("Добавь название пака."); return; }
     if (!words.length) { setError("Добавь хотя бы одно слово."); return; }
     setBusy(true); setError("");
@@ -255,7 +252,7 @@ function ContentStudio({ account, onBack }: { account: Account | null; onBack: (
         <div className="editor-title"><div><div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ НАБОР"}</div><h2>{editingId ? "Измени свой пак" : "Создать пак слов"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> Приватный</span></div>
         <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e => setTitle(e.target.value)} placeholder="Например, Наши приколы" maxLength={100}/></label>
         <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e => setDescription(e.target.value)} placeholder="О чём этот набор?" maxLength={1000}/></label>
-        <label className="field"><span>КАРТОЧКИ · ОДНА НА СТРОКУ</span><textarea className="words-editor" value={wordsText} onChange={e => setWordsText(e.target.value)} placeholder={"Банан | фрукт, жёлтый, кожура\nШрек | огр, болото\nОтпуск\nКосмос | планеты, звёзды"} /><small className="editor-hint">Формат: слово | запретное слово 1, запретное слово 2. До 8 запретных слов на карточку.</small></label>
+        <label className="field"><span>КАРТОЧКИ · ОДНА НА СТРОКУ</span><textarea className="words-editor" value={wordsText} onChange={e => setWordsText(e.target.value)} placeholder={"Банан\nШрек\nОтпуск\nКосмос"} /><small className="editor-hint">Каждое слово или выражение — с новой строки.</small></label>
         <div className="editor-footer"><span>{wordsText.split(/\r?\n/).filter(x => x.trim()).length} слов</span><div>{editingId && <button className="button secondary" onClick={reset}>Отмена</button>}<button className="button primary" disabled={busy} onClick={save}>{busy ? <LoaderCircle className="spin" size={16}/> : <Check size={16}/>} {editingId ? "Сохранить версию" : "Создать приватный пак"}</button></div></div>
         {error && <div className="inline-error"><X size={15}/>{error}</div>}
       </section>
