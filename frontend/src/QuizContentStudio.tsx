@@ -8,8 +8,8 @@ const request = async <T,>(path:string, init?:RequestInit):Promise<T> => {
   if(!response.ok){let message="Ошибка сохранения";try{const body=await response.json();message=body.title??body.error??message;}catch{}throw new Error(message);}
   return response.json() as Promise<T>;
 };
-type QuestionDraft = {prompt:string;options:{id:string;text:string}[];correctOptionId:string;explanation:string;media:QuizMediaContent[]};
-const blankQuestion = ():QuestionDraft => ({prompt:"",options:[{id:"a",text:""},{id:"b",text:""},{id:"c",text:""},{id:"d",text:""}],correctOptionId:"a",explanation:"",media:[]});
+type QuestionDraft = {prompt:string;options:{id:string;text:string}[];answerMode:"single"|"multiple";correctOptionIds:string[];explanation:string;media:QuizMediaContent[]};
+const blankQuestion = ():QuestionDraft => ({prompt:"",options:[{id:"a",text:""},{id:"b",text:""},{id:"c",text:""},{id:"d",text:""}],answerMode:"single",correctOptionIds:["a"],explanation:"",media:[]});
 
 export default function QuizContentStudio({account,onBack,initialItemId}:{account:Account|null;onBack:()=>void;initialItemId?:string|null}) {
   const [items,setItems]=useState<ContentItem[]>([]);
@@ -28,7 +28,7 @@ export default function QuizContentStudio({account,onBack,initialItemId}:{accoun
     try{
       const doc=await request<{item:ContentItem;payload:{questions:QuizQuestionContent[]}}>("/api/v1/content/"+id);
       setEditingId(id);setExpectedVersion(doc.item.currentVersion);setTitle(doc.item.title);setDescription(doc.item.description??"");
-      setQuestions(doc.payload.questions.map(q=>({...q,explanation:q.explanation??"",media:q.media??[]})));
+      setQuestions(doc.payload.questions.map(q=>({...q,answerMode:q.answerMode==="multiple"?"multiple":"single",correctOptionIds:q.correctOptionIds?.length?q.correctOptionIds:q.correctOptionId?[q.correctOptionId]:[],explanation:q.explanation??"",media:q.media??[]})));
     }catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setBusy(false);}
   };
   const update=(index:number,patch:Partial<QuestionDraft>)=>setQuestions(current=>current.map((q,i)=>i===index?{...q,...patch}:q));
@@ -49,8 +49,8 @@ export default function QuizContentStudio({account,onBack,initialItemId}:{accoun
 
   const save=async()=>{
     if(!title.trim()){setError("Добавь название квиза.");return;}
-    if(!questions.length||questions.some(q=>!q.prompt.trim()||q.options.filter(o=>o.text.trim()).length<2||!q.options.some(o=>o.id===q.correctOptionId&&o.text.trim()))){setError("У каждого вопроса должно быть минимум два варианта и выбран правильный ответ.");return;}
-    const payload={title:title.trim(),description:description.trim()||null,payload:{questions:questions.map(q=>({...q,prompt:q.prompt.trim(),options:q.options.filter(o=>o.text.trim()),explanation:q.explanation.trim()||null}))}};
+    if(!questions.length||questions.some(q=>!q.prompt.trim()||q.options.filter(o=>o.text.trim()).length<2||!q.correctOptionIds.length||!q.correctOptionIds.every(id=>q.options.some(o=>o.id===id&&o.text.trim()))||(q.answerMode==="single"&&q.correctOptionIds.length!==1))){setError("У каждого вопроса должно быть минимум два варианта и выбран правильный ответ.");return;}
+    const payload={title:title.trim(),description:description.trim()||null,payload:{questions:questions.map(q=>({...q,prompt:q.prompt.trim(),options:q.options.filter(o=>o.text.trim()),correctOptionIds:q.correctOptionIds,correctOptionId:q.correctOptionIds[0],explanation:q.explanation.trim()||null}))}};
     setBusy(true);setError("");
     try{
       if(editingId)await request("/api/v1/content/"+editingId,{method:"PUT",body:JSON.stringify({...payload,expectedVersion})});
@@ -69,8 +69,8 @@ export default function QuizContentStudio({account,onBack,initialItemId}:{accoun
       <div className="quiz-question-builder"><div className="quiz-builder-heading"><strong>Вопросы</strong><span>{questions.length} / 500</span></div>
         {questions.map((q,index)=><article className="quiz-builder-question" key={index}>
           <div className="quiz-builder-question-head"><strong>Вопрос {index+1}</strong>{questions.length>1&&<button type="button" onClick={()=>setQuestions(current=>current.filter((_,i)=>i!==index))}><X size={15}/></button>}</div>
-          <label className="field"><span>ТЕКСТ ВОПРОСА</span><textarea rows={2} maxLength={1000} value={q.prompt} onChange={e=>update(index,{prompt:e.target.value})} placeholder="Напиши вопрос…"/></label>
-          <div className="quiz-builder-options"><div className="eyebrow">ВАРИАНТЫ · ОТМЕТЬ ПРАВИЛЬНЫЙ</div>{q.options.map((option,optionIndex)=><label className="quiz-builder-option" key={option.id}><input type="radio" name={"correct-"+index} checked={q.correctOptionId===option.id} onChange={()=>update(index,{correctOptionId:option.id})}/><span>{String.fromCharCode(65+optionIndex)}</span><input maxLength={300} value={option.text} onChange={e=>update(index,{options:q.options.map(o=>o.id===option.id?{...o,text:e.target.value}:o)})} placeholder={"Вариант "+(optionIndex+1)}/></label>)}</div>
+          <label className="field"><span>ТЕКСТ ВОПРОСА</span><textarea rows={1} maxLength={1000} value={q.prompt} onChange={e=>update(index,{prompt:e.target.value})} placeholder="Напиши вопрос…"/></label>
+          <div className="quiz-builder-options"><div className="quiz-answer-mode"><span className="eyebrow">ТИП ОТВЕТА</span><div><button type="button" className={q.answerMode==="single"?"active":""} onClick={()=>update(index,{answerMode:"single",correctOptionIds:q.correctOptionIds.slice(0,1)})}>Один вариант</button><button type="button" className={q.answerMode==="multiple"?"active":""} onClick={()=>update(index,{answerMode:"multiple",correctOptionIds:q.correctOptionIds.slice(0,1)})}>Несколько вариантов</button></div></div><div className="eyebrow">ВАРИАНТЫ · {q.answerMode==="multiple"?"ОТМЕТЬ ВСЕ ПРАВИЛЬНЫЕ":"ОТМЕТЬ ПРАВИЛЬНЫЙ"}</div>{q.options.map((option,optionIndex)=><label className="quiz-builder-option" key={option.id}><input type={q.answerMode==="multiple"?"checkbox":"radio"} name={"correct-"+index} checked={q.correctOptionIds.includes(option.id)} onChange={()=>update(index,{correctOptionIds:q.answerMode==="multiple"?(q.correctOptionIds.includes(option.id)?q.correctOptionIds.filter(id=>id!==option.id):[...q.correctOptionIds,option.id]):[option.id]})}/><span>{String.fromCharCode(65+optionIndex)}</span><input maxLength={300} value={option.text} onChange={e=>update(index,{options:q.options.map(o=>o.id===option.id?{...o,text:e.target.value}:o)})} placeholder={"Вариант "+(optionIndex+1)}/></label>)}</div>
           <MediaAssetPicker value={q.media} disabled={busy} onChange={media=>update(index,{media})}/>
           <label className="field"><span>ПОЯСНЕНИЕ · НЕОБЯЗАТЕЛЬНО</span><input maxLength={1000} value={q.explanation} onChange={e=>update(index,{explanation:e.target.value})} placeholder="Интересный факт после ответа"/></label>
         </article>)}
@@ -78,6 +78,6 @@ export default function QuizContentStudio({account,onBack,initialItemId}:{accoun
       </div>
       <div className="editor-footer"><span>{questions.length} вопросов</span><div>{editingId&&<button className="button secondary" onClick={reset}>Отмена</button>}{editingId&&<button className="button secondary" disabled={busy} onClick={()=>void togglePublication()}>{isPublished?"Снять публикацию":"Опубликовать"}</button>}<button className="button primary" disabled={busy||isPublished} onClick={()=>void save()}>{busy?<LoaderCircle className="spin" size={16}/>:<Check size={16}/>} {editingId?"Сохранить версию":"Создать квиз"}</button></div></div>{isPublished&&<p className="editor-hint">Опубликованная версия доступна в общем каталоге. Чтобы изменить содержимое, сначала сними публикацию.</p>}
       {error&&<div className="inline-error"><X size={15}/>{error}</div>}
-    </section><aside className="studio-list"><div className="eyebrow">ТВОИ КВИЗЫ</div><h2>Моя коллекция <span>{items.length}</span></h2>{items.length?items.map(item=><button className={editingId===item.id?"pack-row selected":"pack-row"} key={item.id} onClick={()=>void edit(item.id)}><span className="pack-icon"><FileText size={17}/></span><span className="pack-copy"><strong>{item.title}</strong><small>quiz.questions · v{item.currentVersion} · {item.status.toLowerCase()==="published"?"Опубликован":"Черновик"}</small></span><LockKeyhole size={13}/></button>):<div className="empty-packs"><FileText size={24}/><p>Пока нет квизов. Создай первый!</p></div>}</aside></div>}
+    </section></div>}
   </main>;
 }
