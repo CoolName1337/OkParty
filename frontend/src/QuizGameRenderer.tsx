@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Member, QuizMediaContent } from "./ui-models";
 
 type QuizOption = { id: string; text: string };
-type QuizQuestion = { prompt: string; options: QuizOption[]; media?: QuizMediaContent[] };
+type QuizQuestion = { prompt: string; options: QuizOption[]; answerMode?: "single" | "multiple"; media?: QuizMediaContent[] };
 export type QuizState = {
   phase: "question" | "revealed" | "completed";
   round: number;
