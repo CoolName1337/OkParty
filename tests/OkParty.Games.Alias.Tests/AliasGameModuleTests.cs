@@ -59,7 +59,7 @@ public sealed class AliasGameModuleTests
             new GameParticipant("p1", "Player One", "0"),
             new GameParticipant("p2", "Player Two", "1"),
             new GameParticipant("p3", "Player Three", "0"),
-            new GameParticipant("p4", "Player Four")
+            new GameParticipant("p4", "Player Four", "0")
         ], startedAt), settings.RootElement);
 
         Assert.False(result.Accepted);
@@ -358,6 +358,28 @@ public sealed class AliasGameModuleTests
         Assert.Equal(0, result.State.GetProperty("scores").GetProperty("0").GetInt32());
     }
 
+
+
+    [Fact]
+    public void RepeatLastWord_KeepsTheFinalCardUntilTheTimedTurnEnds()
+    {
+        var (start, startedAt) = StartGame(repeatLastWordUntilTurnEnds: true);
+        using var payload = JsonDocument.Parse("{}");
+        var state = start.InitialState;
+        var cardCount = state.GetProperty("cards").GetArrayLength();
+        for (var index = 0; index < cardCount + 2; index++)
+        {
+            var result = _module.HandleCommand(state,
+                new GameCommandContext("room-1", "room-1", "p1", "repeat-" + index, index + 1, startedAt.AddSeconds(index + 1)),
+                "alias.correct", payload.RootElement);
+            Assert.True(result.Accepted);
+            state = result.State;
+        }
+
+        Assert.Equal("playing", state.GetProperty("phase").GetString());
+        Assert.Equal(cardCount - 1, state.GetProperty("currentCardIndex").GetInt32());
+        Assert.Equal(cardCount + 2, state.GetProperty("currentTurnCorrect").GetInt32());
+    }
 
     [Fact]
     public void ManualTeamMode_SupportsThreeTeamsAndCustomNames()
