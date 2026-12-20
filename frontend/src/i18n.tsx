@@ -450,34 +450,44 @@ function translateText(value:string):string {
 const originalText=new WeakMap<Text,{original:string;translated:string}>();
 const originalAttributes=new WeakMap<Element,Map<string,{original:string;translated:string}>>();
 const attributes=["aria-label","aria-description","placeholder","title","alt"];
-function processDom(locale:"ru"|"en") {
- const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
- let node:Node|null;
- while((node=walker.nextNode())){
-  const textNode=node as Text;const current=textNode.nodeValue??"";
-  if(!current.trim())continue;
-  const previous=originalText.get(textNode);
-  const original=previous&&current===previous.translated?previous.original:current;
+function processTextNode(textNode:Text,locale:"ru"|"en") {
+ const current=textNode.nodeValue??"";if(!current.trim())return;
+ const previous=originalText.get(textNode);
+ const original=previous&&current===previous.translated?previous.original:current;
+ const translated=locale==="en"?translateText(original):original;
+ if(translated!==current)textNode.nodeValue=translated;
+ if(locale==="en")originalText.set(textNode,{original,translated});else originalText.delete(textNode);
+}
+function processAttributes(element:Element,locale:"ru"|"en") {
+ let records=originalAttributes.get(element);if(!records){records=new Map();originalAttributes.set(element,records);}
+ for(const name of attributes){
+  const current=element.getAttribute(name);if(current===null)continue;
+  const previous=records.get(name);const original=previous&&current===previous.translated?previous.original:current;
   const translated=locale==="en"?translateText(original):original;
-  if(translated!==current)textNode.nodeValue=translated;
-  if(locale==="en")originalText.set(textNode,{original,translated});else originalText.delete(textNode);
- }
- const elements=document.body.querySelectorAll("*");
- for(const element of elements){
-  let records=originalAttributes.get(element);if(!records){records=new Map();originalAttributes.set(element,records);}
-  for(const name of attributes){
-   const current=element.getAttribute(name);if(current===null)continue;
-   const previous=records.get(name);const original=previous&&current===previous.translated?previous.original:current;
-   const translated=locale==="en"?translateText(original):original;
-   if(translated!==current)element.setAttribute(name,translated);
-   if(locale==="en")records.set(name,{original,translated});else records.delete(name);
-  }
+  if(translated!==current)element.setAttribute(name,translated);
+  if(locale==="en")records.set(name,{original,translated});else records.delete(name);
  }
 }
+function processSubtree(root:Node,locale:"ru"|"en") {
+ if(root.nodeType===Node.TEXT_NODE){processTextNode(root as Text,locale);return;}
+ if(root.nodeType!==Node.ELEMENT_NODE&&root.nodeType!==Node.DOCUMENT_NODE)return;
+ const element=root as Element;if(element instanceof HTMLElement&&element.isContentEditable)return;
+ if(element.nodeType===Node.ELEMENT_NODE)processAttributes(element,locale);
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let node:Node|null;while((node=walker.nextNode()))processTextNode(node as Text,locale);
+ if(root instanceof Element)for(const child of root.querySelectorAll("*"))processAttributes(child,locale);
+}
+
 export function LocalizedTree({locale,children}:{locale:"ru"|"en";children:ReactNode}) {
  useEffect(()=>{
-  processDom(locale);
-  const observer=new MutationObserver(()=>processDom(locale));
+  processSubtree(document.body,locale);
+  const observer=new MutationObserver(records=>{
+   for(const record of records){
+    if(record.type==="characterData")processTextNode(record.target as Text,locale);
+    else if(record.type==="attributes")processAttributes(record.target as Element,locale);
+    else for(const node of record.addedNodes)processSubtree(node,locale);
+   }
+  });
   observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attributes});
   return()=>observer.disconnect();
  },[locale]);
