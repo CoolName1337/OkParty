@@ -22,7 +22,6 @@ export type QuizState = {
   pointsEarned?: Record<string, number>;
   speedBonusEarned?: Record<string, number>;
   streakBonusEarned?: Record<string, number>;
-  bestStreaks: Record<string, number>;
   myAnswerElapsedMilliseconds?: number | null;
   myPointsEarned?: number;
   mySpeedBonusEarned?: number;
