@@ -71,7 +71,7 @@ export default function QuizGameRenderer({ active, me, isHost, busy, send, onRet
 
 function QuestionMedia({items}:{items?:QuizMediaContent[]}){
   if(!items?.length)return null;
-  return <div className="quiz-question-media">{items.map(item=>{
+  return <div className={"quiz-question-media "+(items.length===1?"single":"multiple")}>{items.map(item=>{
     const src=item.mediaUrl??`/api/v1/media/${item.mediaAssetId}/file`;
     if(item.contentType.startsWith("image/"))return <img key={item.mediaAssetId} src={src} alt={item.altText||item.fileName} loading="eager"/>;
     if(item.contentType.startsWith("video/"))return <video key={item.mediaAssetId} src={src} controls playsInline preload="metadata"/>;
