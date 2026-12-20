@@ -5,6 +5,8 @@ import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import AliasGameRenderer from "./AliasGameRenderer";
 import QuizGameRenderer, { type QuizState } from "./QuizGameRenderer";
 import QuizContentStudio from "./QuizContentStudio";
+import WhoAmIGameRenderer from "./WhoAmIGameRenderer";
+import WhoAmIContentStudio from "./WhoAmIContentStudio";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -352,7 +354,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [sort, setSort] = useState<"updated" | "name">("updated");
-  const [builder, setBuilder] = useState<"alias" | "quiz" | null>(null);
+  const [builder, setBuilder] = useState<"alias" | "quiz" | "whoami" | null>(null);
   const [quizInitialId, setQuizInitialId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -374,6 +376,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
 
   const edit = async (item: ContentItem) => {
     setError("");
+    if (item.contentTypeId === "whoami.identities") { setQuizInitialId(item.id); setBuilder("whoami"); return; }
     if (item.contentTypeId === "quiz.questions") {
       setQuizInitialId(item.id);
       setBuilder("quiz");
@@ -455,6 +458,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
     finally { setBusy(false); }
   };
 
+  if (builder === "whoami") return <WhoAmIContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "quiz") return <QuizContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "alias") return <main className="studio-wrap studio-builder-wrap">
     <button className="back-link" onClick={() => { reset(); setBuilder(null); }}><ArrowLeft size={16}/> Назад к моим пакам</button>
@@ -478,17 +482,19 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
     <header className="studio-catalog-header"><div><span className="eyebrow">OKPARTY · STUDIO</span><h1>Твоя <em>коллекция.</em></h1><p>Все твои наборы в одном месте. Выбирай пак для игры или открывай его конструктор.</p></div></header>
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Создавать и хранить собственные паки можно после входа.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a></section> : <>
       <div className="studio-catalog-toolbar"><label className="room-catalog-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти свой пак…"/></label><button className="room-catalog-sort-button" onClick={() => setSort(value => value === "updated" ? "name" : "updated")}><Filter size={16}/>{sort === "updated" ? "Сначала новые" : "По названию"}<ChevronDown size={14}/></button></div>
-      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button></div>
+      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button><button className={typeFilter==="whoami.identities"?"active":""} onClick={()=>setTypeFilter("whoami.identities")}><Users size={15}/> Кто я?</button></div>
       <section className="studio-owned-section"><div className="room-catalog-section-title"><div><span className="eyebrow">ТВОЯ БИБЛИОТЕКА</span><h2>Мои паки</h2></div><small>{sorted.length} наборов</small></div>
         <div className="studio-owned-grid">
           {typeFilter === "alias.words" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { reset(); setBuilder("alias"); }}><div className="studio-owned-art alias"><Plus size={27}/><span>ALIAS</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать пак Alias</h3><p>Добавь слова и выражения для своей компании.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
+          {typeFilter === "whoami.identities" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("whoami"); }}><div className="studio-owned-art whoami"><Plus size={27}/><span>WHO AM I</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать набор «Кто я?»</h3><p>Добавь персонажей и понятия для угадывания.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "quiz.questions" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("quiz"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>QUIZ</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать квиз</h3><p>Составь вопросы, варианты и правильные ответы.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {sorted.map(item => {
           const quiz = item.contentTypeId === "quiz.questions";
+          const whoami = item.contentTypeId === "whoami.identities";
           const published = item.status.toLowerCase() === "published";
-          const gameName = quiz ? "Quiz" : "Alias";
+          const gameName = whoami ? "WhoAmI" : quiz ? "Quiz" : "Alias";
           return <article className="studio-owned-card" key={item.id}>
-            <div className={"studio-owned-art "+(quiz?"quiz":"alias")}>{quiz?<Brain size={27}/>:<Clapperboard size={27}/>}<span>{gameName}</span></div>
+            <div className={"studio-owned-art "+(whoami?"whoami":quiz?"quiz":"alias")}>{whoami?<Users size={27}/>:quiz?<Brain size={27}/>:<Clapperboard size={27}/>}<span>{gameName}</span></div>
             <div className="studio-owned-copy"><div className="studio-owned-meta"><span>{gameName}</span><span>v{item.currentVersion}</span><span className={published?"published":""}>{published?"Опубликован":"Приватный"}</span></div><h3>{item.title}</h3><p>{item.description || (quiz?"Набор вопросов для викторины":"Набор слов для Alias")}</p></div>
             <div className="studio-owned-actions">
               <button className="button primary" disabled={busy} onClick={() => void play(item)}><Play size={14}/> Играть</button>
@@ -824,7 +830,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.host.reveal", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     try {
@@ -852,13 +858,14 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
-  const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" || draftContentPackIds.length > 0);
+  const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && ((draftGameId !== "quiz" && draftGameId !== "whoami") || draftContentPackIds.length > 0);
   if (active && room.gameId === "alias") {
     return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
       {error && <div className="inline-error">{error}</div>}
     </main>;
   }
+  if (active && room.gameId === "whoami") { return <div className={me.isBigScreen ? "whoami-session-shell is-big-screen" : "whoami-session-shell is-player-view"}><WhoAmIGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
       <QuizGameRenderer active={{
@@ -1084,4 +1091,4 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         
       </div>)}</div><div className="room-info"><div><span>Игра</span><strong>{room.gameId.toUpperCase()}</strong></div><div><span>Твоя роль</span><strong>{me.isBigScreen ? "Big Screen" : me.role === "Host" ? "Организатор" : "Игрок"}</strong></div></div><div className="identity-note"><LockKeyhole size={15}/><span>Ты вернёшься в эту комнату, пока сохраняется cookie на этом устройстве.</span></div></aside>}</div>
   </main>;
-}\n\nfunction SettingsPage({ locale, onLocaleChange, onBack }: { locale: "ru" | "en"; onLocaleChange: (value: "ru" | "en") => void; onBack: () => void }) { return <main className="settings-page"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> {locale === "ru" ? "На главную" : "Home"}</button><section className="settings-card"><div className="eyebrow">{locale === "ru" ? "ПРЕДПОЧТЕНИЯ" : "PREFERENCES"}</div><h1>{locale === "ru" ? "Настройки" : "Settings"}</h1><label className="field"><span>{locale === "ru" ? "ЯЗЫК ИНТЕРФЕЙСА" : "INTERFACE LANGUAGE"}</span><select value={locale} onChange={event => onLocaleChange(event.target.value as "ru" | "en")}><option value="ru">Русский</option><option value="en">English</option></select></label><p className="settings-hint">{locale === "ru" ? "При первом посещении язык определяется автоматически по настройкам браузера. Здесь его можно изменить." : "On your first visit, OkParty detects your browser language. You can override it here."}</p></section></main>; }\n
+}\n\nfunction SettingsPage({ locale, onLocaleChange, onBack }: { locale: "ru" | "en"; onLocaleChange: (value: "ru" | "en") => void; onBack: () => void }) { return <main className="settings-page"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> {locale === "ru" ? "На главную" : "Home"}</button><section className="settings-card"><div className="eyebrow">{locale === "ru" ? "ПРЕДПОЧТЕНИЯ" : "PREFERENCES"}</div><h1>{locale === "ru" ? "Настройки" : "Settings"}</h1><label className="field"><span>{locale === "ru" ? "ЯЗЫК ИНТЕРФЕЙСА" : "INTERFACE LANGUAGE"}</span><select value={locale} onChange={event => onLocaleChange(event.target.value as "ru" | "en")}><option value="ru">Русский</option><option value="en">English</option></select></label><p className="settings-hint">{locale === "ru" ? "При первом посещении язык определяется автоматически по настройкам браузера. Здесь его можно изменить." : "On your first visit, OkParty detects your browser language. You can override it here."}</p></section></main>; }
