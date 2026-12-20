@@ -461,7 +461,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
 
   const manualTeamMembers = room.members.filter(x => !x.isBigScreen && (x.role === "Player" || x.role === "Host" && room.hostParticipatesAsPlayer));
   const manualTeamsReady = room.settings?.teamMode !== "manual" || manualTeamMembers.every(x => x.teamId === "0" || x.teamId === "1") && manualTeamMembers.some(x => x.teamId === "0") && manualTeamMembers.some(x => x.teamId === "1");
-  if (room.status === "Waiting") return <main className={me.isBigScreen ? "room-wrap big-screen-mode" : "room-wrap"}>
+  if (room.status === "Waiting") return <main className={`room-wrap lobby-screen${me.isBigScreen ? " big-screen-mode" : ""}`}>
     <div className="room-head room-head-compact">
       <div><div className="eyebrow"><span className="eyebrow-dot"/> КОМНАТА ОЖИДАЕТ</div><h1>Лобби</h1><p>{playerCount} игроков · {room.minimumPlayers} нужно для старта</p></div>
       <div className="room-head-actions">{me.isBigScreen && <button className="button secondary" onClick={() => document.documentElement.requestFullscreen?.()}>На весь экран</button>}<button className="button secondary" onClick={toggleDisplayMode} disabled={busy}>{me.isBigScreen ? "Режим игрока" : "Big Screen"}</button></div>
