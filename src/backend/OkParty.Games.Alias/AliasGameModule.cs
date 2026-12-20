@@ -26,7 +26,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "teamSixName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamSevenName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamEightName": { "type": "string", "minLength": 2, "maxLength": 24 },
-            "skipPenalty": { "type": "boolean" },
+            "skipPenalty": { "type": "boolean" }
           }
         }
         """).RootElement.Clone();
