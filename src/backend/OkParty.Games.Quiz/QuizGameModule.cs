@@ -132,13 +132,19 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         if(current.QuestionEndsAt is null||context.ReceivedAt>=current.QuestionEndsAt)return Reject(state,"quiz.question_expired");
         if(!current.Players.Any(x=>x.MemberId==context.MemberId))return Reject(state,"platform.not_a_participant");
         if(current.Answers.ContainsKey(context.MemberId))return Reject(state,"quiz.already_answered");
-        if(!payload.TryGetProperty("optionId",out var optionValue)||optionValue.ValueKind!=JsonValueKind.String)return Reject(state,"quiz.option_required");
-        var optionId=optionValue.GetString()!;
         var question=current.Questions[current.QuestionIndex];
-        if(!question.Options.Any(x=>x.Id==optionId))return Reject(state,"quiz.option_invalid");
+        string[] optionIds;
+        if(payload.TryGetProperty("optionIds",out var optionValues)&&optionValues.ValueKind==JsonValueKind.Array)
+            optionIds=optionValues.EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.String).Select(x=>x.GetString()!).Distinct(StringComparer.Ordinal).ToArray();
+        else if(payload.TryGetProperty("optionId",out var optionValue)&&optionValue.ValueKind==JsonValueKind.String)
+            optionIds=[optionValue.GetString()!];
+        else return Reject(state,"quiz.option_required");
+        if(optionIds.Length==0||optionIds.Length>question.Options.Length||
+            (question.AnswerMode=="single"&&optionIds.Length!=1)||
+            optionIds.Any(id=>!question.Options.Any(x=>x.Id==id)))return Reject(state,"quiz.option_invalid");
         var elapsed=Math.Clamp((long)(context.ReceivedAt-current.QuestionStartedAt).TotalMilliseconds,0,(long)current.QuestionTimeSeconds*1000);
         var answers=new Dictionary<string,QuizAnswer>(current.Answers,StringComparer.Ordinal)
-        { [context.MemberId]=new QuizAnswer(optionId,context.ReceivedAt,elapsed) };
+        { [context.MemberId]=new QuizAnswer(optionIds,context.ReceivedAt,elapsed) };
         var updated=current with{Answers=answers};
         if(answers.Count==current.Players.Length)return Reveal(updated,context.ReceivedAt,false);
         return Accepted(updated,"quiz.answer_received",new{answeredCount=answers.Count,playerCount=current.Players.Length});
@@ -155,7 +161,7 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         var streakEarned=new Dictionary<string,int>(StringComparer.Ordinal);
         foreach(var player in current.Players)
         {
-            if(!current.Answers.TryGetValue(player.MemberId,out var answer)||answer.OptionId!=question.CorrectOptionId)
+            if(!current.Answers.TryGetValue(player.MemberId,out var answer)||!answer.OptionIds.OrderBy(x=>x,StringComparer.Ordinal).SequenceEqual(question.CorrectOptionIds.OrderBy(x=>x,StringComparer.Ordinal),StringComparer.Ordinal))
             { streaks[player.MemberId]=0;pointsEarned[player.MemberId]=0;speedEarned[player.MemberId]=0;streakEarned[player.MemberId]=0;continue; }
             var streak=streaks.GetValueOrDefault(player.MemberId)+1;
             streaks[player.MemberId]=streak;
@@ -173,7 +179,7 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
             QuestionEndsAt=null,TransitionDueAt=transitionDue,TimedOut=timedOut,
             PointsEarned=pointsEarned,SpeedBonusEarned=speedEarned,StreakBonusEarned=streakEarned};
         return Accepted(revealed,"quiz.answer_revealed",new{
-            correctOptionId=question.CorrectOptionId,explanation=question.Explanation,
+            correctOptionId=question.CorrectOptionIds[0],correctOptionIds=question.CorrectOptionIds,explanation=question.Explanation,
             answeredCount=current.Answers.Count,playerCount=current.Players.Length,
             pointsEarned,speedBonusEarned=speedEarned,streakBonusEarned=streakEarned,currentStreaks=streaks
         });
@@ -200,15 +206,16 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         projected.Remove("questions");projected.Remove("answers");
         projected["questionCount"]=current.Questions.Length;
         projected["answeredCount"]=current.Answers.Count;
-        projected["question"]=JsonSerializer.SerializeToNode(new{current.Questions[current.QuestionIndex].Prompt,options=current.Questions[current.QuestionIndex].Options,media=current.Questions[current.QuestionIndex].Media},JsonOptions);
+        projected["question"]=JsonSerializer.SerializeToNode(new{current.Questions[current.QuestionIndex].Prompt,options=current.Questions[current.QuestionIndex].Options,answerMode=current.Questions[current.QuestionIndex].AnswerMode,media=current.Questions[current.QuestionIndex].Media},JsonOptions);
         if(current.Phase=="revealed")
         {
-            projected["correctOptionId"]=current.Questions[current.QuestionIndex].CorrectOptionId;
+            projected["correctOptionId"]=current.Questions[current.QuestionIndex].CorrectOptionIds[0];
+            projected["correctOptionIds"]=JsonSerializer.SerializeToNode(current.Questions[current.QuestionIndex].CorrectOptionIds,JsonOptions);
             projected["explanation"]=current.Questions[current.QuestionIndex].Explanation;
             projected["answerTimesMilliseconds"]=JsonSerializer.SerializeToNode(current.Answers.ToDictionary(x=>x.Key,x=>x.Value.ElapsedMilliseconds,StringComparer.Ordinal),JsonOptions);
         }
-        else{projected.Remove("correctOptionId");projected.Remove("explanation");projected.Remove("answerTimesMilliseconds");}
-        projected["myAnswer"]=current.Answers.TryGetValue(viewer.MemberId,out var answer)?answer.OptionId:null;
+        else{projected.Remove("correctOptionId");projected.Remove("correctOptionIds");projected.Remove("explanation");projected.Remove("answerTimesMilliseconds");}
+        projected["myAnswer"]=current.Answers.TryGetValue(viewer.MemberId,out var answer)?JsonSerializer.SerializeToNode(answer.OptionIds,JsonOptions):null;
         projected["myAnswerElapsedMilliseconds"]=current.Answers.TryGetValue(viewer.MemberId,out answer)?answer.ElapsedMilliseconds:null;
         projected["myPointsEarned"]=current.PointsEarned?.GetValueOrDefault(viewer.MemberId) ?? 0;
         projected["mySpeedBonusEarned"]=current.SpeedBonusEarned?.GetValueOrDefault(viewer.MemberId) ?? 0;
@@ -234,14 +241,17 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         foreach(var item in questions.EnumerateArray())
         {
             if(!item.TryGetProperty("prompt",out var prompt)||prompt.ValueKind!=JsonValueKind.String||
-               !item.TryGetProperty("options",out var options)||options.ValueKind!=JsonValueKind.Array||
-               !item.TryGetProperty("correctOptionId",out var correct)||correct.ValueKind!=JsonValueKind.String)continue;
+               !item.TryGetProperty("options",out var options)||options.ValueKind!=JsonValueKind.Array)continue;
             var parsed=options.EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.Object)
                 .Select(x=>new QuizOption(x.GetProperty("id").GetString()??"",x.GetProperty("text").GetString()??"")).ToArray();
-            if(parsed.Length<2||!parsed.Any(x=>x.Id==correct.GetString()))continue;
+            var correctIds=item.TryGetProperty("correctOptionIds",out var correctValues)&&correctValues.ValueKind==JsonValueKind.Array
+                ?correctValues.EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.String).Select(x=>x.GetString()!).Distinct(StringComparer.Ordinal).ToArray()
+                :item.TryGetProperty("correctOptionId",out var legacy)&&legacy.ValueKind==JsonValueKind.String?[legacy.GetString()!]:[];
+            if(parsed.Length<2||correctIds.Length==0||correctIds.Any(id=>!parsed.Any(x=>x.Id==id)))continue;
+            var answerMode=item.TryGetProperty("answerMode",out var mode)&&mode.ValueKind==JsonValueKind.String?mode.GetString()!:correctIds.Length>1?"multiple":"single";
             var explanation=item.TryGetProperty("explanation",out var e)&&e.ValueKind==JsonValueKind.String?e.GetString():null;
             JsonElement? media=item.TryGetProperty("media",out var mediaValue)&&mediaValue.ValueKind==JsonValueKind.Array?mediaValue.Clone():null;
-            yield return new QuizQuestion(prompt.GetString()!,parsed,correct.GetString()!,explanation,media);
+            yield return new QuizQuestion(prompt.GetString()!,parsed,answerMode,correctIds,explanation,media);
         }
     }
     private static void Shuffle<T>(IList<T> items){for(var i=items.Count-1;i>0;i--){var j=RandomNumberGenerator.GetInt32(i+1);(items[i],items[j])=(items[j],items[i]);}}
@@ -255,9 +265,9 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         new(true,null,JsonSerializer.SerializeToElement(state,JsonOptions),[new GameEvent(eventType,JsonSerializer.SerializeToElement(payload,JsonOptions))]);
 
     private sealed record QuizOption(string Id,string Text);
-    private sealed record QuizQuestion(string Prompt,QuizOption[] Options,string CorrectOptionId,string? Explanation,JsonElement? Media);
+    private sealed record QuizQuestion(string Prompt,QuizOption[] Options,string AnswerMode,string[] CorrectOptionIds,string? Explanation,JsonElement? Media);
     private sealed record QuizPlayer(string MemberId,string DisplayName);
-    private sealed record QuizAnswer(string OptionId,DateTimeOffset AnsweredAt,long ElapsedMilliseconds);
+    private sealed record QuizAnswer(string[] OptionIds,DateTimeOffset AnsweredAt,long ElapsedMilliseconds);
     private sealed record QuizState(string Phase,int Round,int QuestionIndex,QuizQuestion[] Questions,QuizPlayer[] Players,
         Dictionary<string,int> Scores,Dictionary<string,int> CurrentStreaks,Dictionary<string,int> BestStreaks,
         Dictionary<string,QuizAnswer> Answers,DateTimeOffset QuestionStartedAt,DateTimeOffset? QuestionEndsAt,
