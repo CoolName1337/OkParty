@@ -35,6 +35,13 @@ public sealed class PostgresGameSessionRepository(NpgsqlDataSource dataSource) :
         return json is null ? null : JsonSerializer.Deserialize<GameSession>(json, JsonOptions);
     }
 
+    public async Task DeleteAsync(string roomId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand("DELETE FROM game_sessions WHERE room_id = @room_id");
+        command.Parameters.AddWithValue("room_id", roomId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public async Task<string?> GetCommandResultAsync(string roomId, string commandId, CancellationToken cancellationToken)
     {
         const string sql = "SELECT result::text FROM game_commands WHERE room_id = @room_id AND command_id = @command_id";
