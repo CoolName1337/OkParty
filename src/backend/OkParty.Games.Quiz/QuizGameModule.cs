@@ -209,9 +209,9 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         else{projected.Remove("correctOptionId");projected.Remove("explanation");}
         projected["myAnswer"]=current.Answers.TryGetValue(viewer.MemberId,out var answer)?answer.OptionId:null;
         projected["myAnswerElapsedMilliseconds"]=current.Answers.TryGetValue(viewer.MemberId,out answer)?answer.ElapsedMilliseconds:null;
-        projected["myPointsEarned"]=current.PointsEarned.GetValueOrDefault(viewer.MemberId);
-        projected["mySpeedBonusEarned"]=current.SpeedBonusEarned.GetValueOrDefault(viewer.MemberId);
-        projected["myStreakBonusEarned"]=current.StreakBonusEarned.GetValueOrDefault(viewer.MemberId);
+        projected["myPointsEarned"]=current.PointsEarned?.GetValueOrDefault(viewer.MemberId) ?? 0;
+        projected["mySpeedBonusEarned"]=current.SpeedBonusEarned?.GetValueOrDefault(viewer.MemberId) ?? 0;
+        projected["myStreakBonusEarned"]=current.StreakBonusEarned?.GetValueOrDefault(viewer.MemberId) ?? 0;
         projected["currentStreaks"]=JsonSerializer.SerializeToNode(current.CurrentStreaks,JsonOptions);
         projected["bestStreaks"]=JsonSerializer.SerializeToNode(current.BestStreaks,JsonOptions);
         return JsonSerializer.SerializeToElement(projected,JsonOptions);
