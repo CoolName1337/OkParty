@@ -414,6 +414,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
   const [availablePacks, setAvailablePacks] = useState<ContentItem[]>([]);
+  const [ownedPackIds, setOwnedPackIds] = useState<string[]>([]);
   const refresh = useCallback(async () => {
     const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me`);
     setRoom(result.room); setMe(result.member);
@@ -460,7 +461,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     document.body.classList.toggle("alias-bigscreen-active", activeBigScreen);
     return () => document.body.classList.remove("alias-bigscreen-active");
   }, [me?.isBigScreen, session?.state]);
-  useEffect(() => { let alive = true; void Promise.all([api<ContentItem[]>("/api/v1/content").catch(() => []), api<ContentItem[]>("/api/v1/content/discover?limit=100").catch(() => [])]).then(([owned, published]) => { if (!alive) return; const merged = new Map<string, ContentItem>(); [...owned, ...published].forEach(item => merged.set(item.id, item)); setAvailablePacks([...merged.values()]); }); return () => { alive = false; }; }, []);
+  useEffect(() => { let alive = true; void Promise.all([api<ContentItem[]>("/api/v1/content").catch(() => []), api<ContentItem[]>("/api/v1/content/discover?limit=100").catch(() => [])]).then(([owned, published]) => { if (!alive) return; const merged = new Map<string, ContentItem>(); [...owned, ...published].forEach(item => merged.set(item.id, item)); setOwnedPackIds(owned.map(item => item.id)); setAvailablePacks([...merged.values()]); }); return () => { alive = false; }; }, []);
   useEffect(() => {
     if (!room || draftsDirty.current) return;
     setDraftSettings({ roundDurationSeconds: Number(room.settings?.roundDurationSeconds ?? 60), targetScore: Number(room.settings?.targetScore ?? 30), teamCount: Number(room.settings?.teamCount ?? 2), teamOneName: String(room.settings?.teamOneName ?? "Команда 1"), teamTwoName: String(room.settings?.teamTwoName ?? "Команда 2"), teamThreeName: String(room.settings?.teamThreeName ?? "Команда 3"), teamFourName: String(room.settings?.teamFourName ?? "Команда 4"), teamFiveName: String(room.settings?.teamFiveName ?? "Команда 5"), teamSixName: String(room.settings?.teamSixName ?? "Команда 6"), teamSevenName: String(room.settings?.teamSevenName ?? "Команда 7"), teamEightName: String(room.settings?.teamEightName ?? "Команда 8"), skipPenalty: Boolean(room.settings?.skipPenalty ?? false), completeLastWordAfterTimeout: Boolean(room.settings?.completeLastWordAfterTimeout ?? true) });
@@ -696,7 +697,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       {(catalogKind==="all" || catalogKind==="packs") && <section className="room-catalog-section"><div className="room-catalog-section-title"><div><span className="eyebrow">КОНТЕНТ</span><h2>Паки</h2></div><small>{sortedCatalogPacks.length} доступно</small></div><div className="room-catalog-grid pack-grid">
         {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;return <div className="room-catalog-pack-row" key={pack.id}><button type="button" className={selected?"room-catalog-card room-catalog-pack selected":"room-catalog-card room-catalog-pack"} onClick={()=>{if(!compatibleGame)return;if(draftGameId===compatibleGame.definition.gameId){setDraftContentPackIds(current=>current.includes(pack.id)?current.filter(id=>id!==pack.id):[...current,pack.id]);draftsDirty.current=true;}else chooseActivity(compatibleGame,pack.id);}}>
           <span className="room-catalog-art pack-art"><FileText size={24}/></span><span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{pack.visibility==="public"?"Опубликованный пак":"Доступный пак"} · v{pack.currentVersion}</em></span><span className="room-catalog-card-action">{selected?"Выбрано":"Выбрать"} <ArrowRight size={15}/></span>
-        </button>{account?.authenticated && (pack.visibility==="public" || pack.visibility==="unlisted") && <button type="button" className="room-catalog-report" onClick={()=>{setReportingPack(pack);setReportReason("inappropriate");setReportDetails("");}}><Flag size={14}/> Пожаловаться</button>}</div>;})}
+        </button>{account?.authenticated && !ownedPackIds.includes(pack.id) && (pack.visibility==="public" || pack.visibility==="unlisted") && <button type="button" className="room-catalog-report" onClick={()=>{setReportingPack(pack);setReportReason("inappropriate");setReportDetails("");}}><Flag size={14}/> Пожаловаться</button>}</div>;})}
         {!sortedCatalogPacks.length && <p className="room-catalog-empty">Паки не найдены. Попробуй другой фильтр или запрос.</p>}
       </div></section>}
     </section>}
