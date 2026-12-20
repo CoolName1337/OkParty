@@ -712,9 +712,10 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     <div className="room-lobby-layout">
       <section className="room-lobby-panel room-lobby-activity">
         <div className="activity-card-heading"><div className="eyebrow">ТЕКУЩИЙ РЕЖИМ</div><span className="activity-live-dot"/> <small>ГОТОВ К ИГРЕ</small></div>
-        <button type="button" className="activity-cover activity-preview-trigger" onClick={()=>{setCatalogOpen(true);setCatalogKind("all");}} aria-label="Открыть каталог игр и паков">
-          <Gamepad2 size={38}/><span>ИЗМЕНИТЬ ИГРУ <ArrowRight size={15}/></span>
-        </button>
+        <div className="activity-cover activity-preview-trigger" aria-hidden="true">
+          {selectedActivity?.definition.gameId==="quiz"?<Brain size={42}/>:<Gamepad2 size={42}/>}<span className="activity-cover-mark">{selectedActivity?.definition.displayName ?? "OKPARTY"}</span>
+        </div>
+        {isHost && <button type="button" className="activity-change-pill" onClick={openCatalog}><Search size={14}/> Изменить игру <ArrowRight size={14}/></button>}
         <div className="activity-card-copy">
           <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
           <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
@@ -723,7 +724,6 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         </div>
         {isHost && <div className="activity-card-actions">
           <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><SlidersHorizontal size={17}/> Настройки игры</button>
-          <button className="button subtle lobby-change-game" onClick={()=>{setCatalogOpen(true);setCatalogKind("all");}}><Search size={16}/> Сменить игру или пак</button>
         </div>}
       </section>
 
