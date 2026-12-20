@@ -456,3 +456,41 @@
 
 .lobby-screen .score-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
 .lobby-screen .team-rosters{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+
+/* Alias lobby and timed-turn session polish */
+.team-edit-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.team-edit-actions .button{min-height:38px;padding:8px 13px;font-size:13px}
+.member-team-select{max-width:150px;min-width:112px}
+.alias-session{width:100%;max-width:100%;display:flex;flex-direction:column;gap:18px}
+.alias-turn-heading{text-align:center;padding:14px 0 4px}
+.alias-turn-heading>span,.alias-timer>small,.alias-turn-stats span{font:11px 'DM Mono',monospace;letter-spacing:1.2px;color:var(--muted)}
+.alias-turn-heading h2{font:800 clamp(28px,4vw,46px)/1.05 Manrope,sans-serif;margin:8px 0}
+.alias-turn-heading small{color:var(--muted);font-size:14px}
+.alias-timer{width:min(560px,100%);margin:0 auto;text-align:center}
+.alias-timer>strong{display:block;font:800 clamp(54px,9vw,100px)/1 Manrope,sans-serif;letter-spacing:-4px;font-variant-numeric:tabular-nums}
+.alias-timer-track{height:9px;border-radius:99px;background:var(--panel2);overflow:hidden;margin:14px 0 8px}
+.alias-timer-track i{display:block;height:100%;border-radius:inherit;background:var(--lime);transition:width .25s linear}
+.alias-turn-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.alias-turn-stats>div{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:5px}
+.alias-turn-stats strong{font:800 clamp(22px,3vw,32px) Manrope,sans-serif;font-variant-numeric:tabular-nums}
+.alias-turn-stats span{font-size:9px}
+.alias-session .score-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.alias-session .score-row>div{min-width:100px;flex:1;max-width:190px}
+.alias-session .game-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.alias-session .game-actions .button{min-height:48px;flex:1;min-width:145px}
+.alias-session .alias-current-word{max-width:650px;width:100%;margin:0 auto}
+.alias-session .alias-host-actions{display:flex;justify-content:center}
+.alias-session .team-rosters{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}
+@media(max-width:760px){
+ .alias-session{gap:14px;padding:16px}
+ .alias-turn-heading h2{font-size:30px}
+ .alias-timer>strong{font-size:68px}
+ .alias-turn-stats{gap:6px}
+ .alias-turn-stats>div{padding:10px 5px}
+ .alias-turn-stats span{font-size:8px;letter-spacing:.5px}
+ .alias-session .game-actions{display:grid;grid-template-columns:1fr 1fr}
+ .alias-session .game-actions .button:last-child{grid-column:1/-1}
+}
+@media(min-width:1100px) and (min-height:650px){
+ .alias-session{min-height:calc(100vh - 190px);justify-content:center}
+}
