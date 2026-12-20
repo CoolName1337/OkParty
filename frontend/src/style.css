@@ -952,3 +952,124 @@ body.tv-remote-active :is(button, a[href], select, input, textarea, [role='butto
   .lobby-screen .room-lobby-general,
   .lobby-screen .room-lobby-players { grid-column: auto; }
 }
+
+
+/* Final lobby polish: compact, flat Alias settings and clear clipboard feedback. */
+.lobby-settings-modal-content {
+  display: block;
+  min-width: 0;
+}
+.lobby-settings-modal-content > .lobby-modal-section {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.lobby-settings-modal-content > .lobby-modal-section > h3 {
+  display: none;
+}
+.lobby-settings-modal-content .lobby-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 176px));
+  justify-content: start;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.lobby-settings-modal-content .lobby-settings-grid .field {
+  min-width: 0;
+}
+.lobby-settings-modal-content .lobby-settings-grid input[type="number"] {
+  width: 100%;
+  max-width: 176px;
+  min-width: 0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .lobby-settings-modal-content .lobby-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 380px) {
+  .lobby-settings-modal-content .lobby-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* QR is a conventional black-on-white tile, not a white wash over the whole panel. */
+.lobby-screen .lobby-invite-qr {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 8px;
+}
+.lobby-screen .room-lobby-qr {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: clamp(10px, 1.1vw, 16px);
+  border: 1px solid rgba(255,255,255,.7) !important;
+  border-radius: 20px;
+  background: #fff !important;
+  color: #11110f;
+  box-shadow: 0 12px 34px rgba(0,0,0,.24);
+  overflow: hidden;
+}
+.lobby-screen .room-lobby-qr svg {
+  display: block;
+  width: min(34vh, 300px, 100%);
+  height: auto;
+  max-width: 100%;
+  border-radius: 8px;
+  background: #fff;
+}
+.lobby-screen .room-lobby-code {
+  position: relative;
+  overflow: visible;
+}
+.lobby-screen .copy-feedback {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 8px 12px;
+  border: 1px solid rgba(216,243,106,.35);
+  border-radius: 999px;
+  background: rgba(24,27,18,.94);
+  color: #e8f8ae;
+  font: 600 12px/1.2 'DM Sans', sans-serif;
+  letter-spacing: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 6px) scale(.96);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.lobby-screen .copy-feedback.visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.lobby-screen .room-lobby-qr .copy-feedback {
+  bottom: 14px;
+  background: rgba(20,22,17,.94);
+  color: #f1f4e6;
+}
+.lobby-screen .room-lobby-code .copy-feedback {
+  bottom: 7px;
+}
+.lobby-screen .room-lobby-code.copied {
+  animation: room-code-pop .32s ease-out;
+}
+.lobby-screen .room-lobby-qr.copied {
+  animation: room-code-pop .32s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lobby-screen .copy-feedback { transition: none; }
+}
