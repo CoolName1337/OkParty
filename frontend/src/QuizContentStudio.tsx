@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, FileText, LoaderCircle, LockKeyhole, Plus, X } from "lucide-react";
+import { ArrowLeft, Check, LoaderCircle, LockKeyhole, Plus, X } from "lucide-react";
 import type { Account, ContentItem, QuizMediaContent, QuizQuestionContent } from "./ui-models";
 import MediaAssetPicker from "./MediaAssetPicker";
 
