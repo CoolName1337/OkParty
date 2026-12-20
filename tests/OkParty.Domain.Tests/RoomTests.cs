@@ -28,10 +28,10 @@ public sealed class RoomTests
     public void Spectators_DoNotCountTowardPlayerLimitOrLaunchMinimum()
     {
         var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2);
+        room.SetBigScreen("host-id", true);
         room.AddMember("spectator", "Spectator", RoomRole.Spectator, DateTimeOffset.UtcNow);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        var exception = room.Start("host-id");
-        Assert.Equal(RoomStatus.InGame, room.Status);
+        var exception = Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
         Assert.Contains("requires 2", exception.Message);
         Assert.Equal(RoomStatus.Waiting, room.Status);
     }
