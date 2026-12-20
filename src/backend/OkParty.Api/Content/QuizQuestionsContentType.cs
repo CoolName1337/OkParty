@@ -23,13 +23,14 @@ public sealed class QuizQuestionsContentType : IContentTypeDefinition
                 options.GetArrayLength() is < 2 or > 6 ||
                 (!question.TryGetProperty("correctOptionIds", out var correctIds) && !question.TryGetProperty("correctOptionId", out _)) ||
                 (question.TryGetProperty("correctOptionIds", out correctIds) && (correctIds.ValueKind != JsonValueKind.Array || correctIds.GetArrayLength() is < 1 or > 6 || correctIds.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(x.GetString())))) ||
-                (question.TryGetProperty("correctOptionId", out var legacyCorrect) && legacyCorrect.ValueKind != JsonValueKind.String))
+                (question.TryGetProperty("correctOptionId", out var legacyCorrect) && legacyCorrect.ValueKind != JsonValueKind.String) ||
+                (question.TryGetProperty("answerMode", out var answerMode) && (answerMode.ValueKind != JsonValueKind.String || answerMode.GetString() is not ("single" or "multiple"))))
                 return ContentValidationResult.Reject("content.quiz.question_invalid");
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var correctIdsSet = question.TryGetProperty("correctOptionIds", out correctIds)
                 ? correctIds.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToHashSet(StringComparer.Ordinal)
                 : new HashSet<string>([legacyCorrect.GetString()!], StringComparer.Ordinal);
-            if (correctIdsSet.Count == 0 || (question.TryGetProperty("answerMode", out var mode) && mode.ValueKind == JsonValueKind.String && mode.GetString() is not ("single" or "multiple")))
+            if (correctIdsSet.Count == 0)
                 return ContentValidationResult.Reject("content.quiz.correct_option_invalid");
             var correctFound = false;
             foreach (var option in options.EnumerateArray())
@@ -43,7 +44,7 @@ public sealed class QuizQuestionsContentType : IContentTypeDefinition
                 if (correctIdsSet.Contains(id.GetString()!)) correctFound = true;
             }
             if (!correctFound || correctIdsSet.Any(id => !ids.Contains(id)) ||
-                (question.TryGetProperty("answerMode", out mode) && mode.GetString() == "single" && correctIdsSet.Count != 1))
+                (question.TryGetProperty("answerMode", out answerMode) && answerMode.GetString() == "single" && correctIdsSet.Count != 1))
                 return ContentValidationResult.Reject("content.quiz.correct_option_invalid");
             if (question.TryGetProperty("explanation", out var explanation) &&
                 explanation.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
