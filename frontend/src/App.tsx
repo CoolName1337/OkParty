@@ -90,7 +90,7 @@ export default function App() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [locale, setLocale] = useState<"ru" | "en">(() => { const saved = localStorage.getItem("okparty-locale"); if (saved === "ru" || saved === "en") return saved; return navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en"; });
-  useEffect(() => { localStorage.setItem("okparty-locale", locale); document.documentElement.lang = locale; window.dispatchEvent(new Event("okparty-locale-change")); }, [locale]);
+  useEffect(() => { localStorage.setItem("okparty-locale", locale); document.documentElement.lang = locale; document.title = locale === "ru" ? "OkParty — вечер начинается здесь" : "OkParty — game night starts here"; document.querySelector('meta[name="description"]')?.setAttribute("content", locale === "ru" ? "OkParty — игры для компаний и друзей." : "OkParty — party games for friends and groups."); window.dispatchEvent(new Event("okparty-locale-change")); }, [locale]);
   const bootstrapStarted = useRef(false);
   useEffect(() => {
     const onPop = () => setRoute(window.location.pathname);

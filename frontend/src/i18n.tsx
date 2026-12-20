@@ -420,7 +420,15 @@ const translations:Record<string,string>={
   "· это ты": "· that's you",
   "· нужно ещё": "· need",
   "При первом посещении язык определяется автоматически по настройкам браузера. Здесь его можно изменить.": "On your first visit, OkParty detects your browser language. You can override it here.",
-  "обновлён": "updated"
+  "обновлён": "updated",
+  "карточек": "cards",
+  "игроков": "players",
+  "ответили": "answered",
+  "Подтвердить ответ": "Submit answer",
+  "Проверка": "Check",
+  "Заметки": "Notes",
+  "Твоя догадка": "Your guess",
+  "Игра завершена": "Game over"
 };
 const dynamicPrefixes:[string,string][]=[
  ["Команда ","Team "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["версия ","version "],["обновлён ","updated "]
