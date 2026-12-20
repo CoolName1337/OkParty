@@ -733,3 +733,33 @@
 .alias-player-word.swipe-accepted { opacity: .18; }
 .alias-player-actions .alias-player-skip { order: 0; }
 .alias-player-actions .alias-player-correct { order: 1; }
+
+
+/* TV browser / Android remote focus treatment. */
+body.tv-remote-active .big-screen-mode :is(button, a[href], select, input, [tabindex]):focus,
+body.tv-remote-active .alias-session-shell.is-big-screen :is(button, a[href], [tabindex]):focus,
+body.tv-remote-active .tv-home :is(button, a[href], input, select, [tabindex]):focus {
+  outline: 4px solid var(--lime) !important;
+  outline-offset: 5px;
+  box-shadow: 0 0 0 9px rgba(216, 243, 106, .2), 0 0 24px rgba(216, 243, 106, .22);
+  position: relative;
+  z-index: 5;
+}
+.big-screen-mode :is(button, a[href], select, input, [tabindex]),
+.alias-session-shell.is-big-screen :is(button, a[href], [tabindex]) {
+  scroll-margin: 24px;
+}
+.tv-remote-hint {
+  color: var(--muted);
+  font: 10px 'DM Mono', monospace;
+  letter-spacing: .04em;
+  text-align: center;
+  padding: 7px 12px;
+}
+@media (max-height: 620px) {
+  .big-screen-mode .room-wrap,
+  .big-screen-mode.room-wrap { padding-top: 10px; padding-bottom: 16px; }
+  .big-screen-mode .room-head { margin: 10px 0 14px; }
+  .big-screen-mode .players-card,
+  .big-screen-mode .room-main { padding: 14px; }
+}
