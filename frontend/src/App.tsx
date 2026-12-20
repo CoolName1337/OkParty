@@ -583,13 +583,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{!teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : ""}</span>
       </section>
 
-      <section className="room-lobby-panel room-lobby-activity">
-        <div className="eyebrow">ВЫБРАННАЯ ИГРА</div>
-        <div className="activity-cover"><Gamepad2 size={38}/></div>
-        <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
-        <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
-        {isHost && <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><FileText size={18}/> Настройки игры</button>}
-      </section>
+
       <section className="room-lobby-panel room-lobby-general">
         <button className={`room-lobby-code${roomCodeCopied ? " copied" : ""}`} onClick={copyRoomCode} aria-label="Скопировать код комнаты" title="Код комнаты">{code}</button>
         <div className="lobby-invite-qr">
