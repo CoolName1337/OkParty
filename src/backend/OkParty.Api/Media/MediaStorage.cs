@@ -10,8 +10,12 @@ public interface IMediaStorage
 /// <summary>Local development storage. Production can replace this provider with S3-compatible object storage.</summary>
 public sealed class LocalMediaStorage(IConfiguration configuration, IWebHostEnvironment environment) : IMediaStorage
 {
-    private readonly string _root = Path.GetFullPath(configuration["Media:LocalRoot"]
-        ?? Path.Combine(environment.ContentRootPath, "data", "media"));
+    private readonly string _root = Path.GetFullPath(
+        string.IsNullOrWhiteSpace(configuration["Media:LocalRoot"])
+            ? Path.Combine(environment.ContentRootPath, "data", "media")
+            : Path.IsPathRooted(configuration["Media:LocalRoot"]!)
+                ? configuration["Media:LocalRoot"]!
+                : Path.Combine(environment.ContentRootPath, configuration["Media:LocalRoot"]!));
 
     public async Task SaveAsync(string storageKey, Stream content, CancellationToken ct)
     {
