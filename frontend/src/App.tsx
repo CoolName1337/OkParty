@@ -472,11 +472,12 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const chooseActivity = (game: Game, contentPackId?: string) => {
     const preset = game.presets[0];
     if (!preset) return;
+    const changingGame = draftGameId !== game.definition.gameId;
     setDraftGameId(game.definition.gameId);
     setDraftPresetId(preset.presetId);
-    setDraftHostParticipates(preset.hostParticipatesAsPlayer);
+    if (changingGame) setDraftHostParticipates(preset.hostParticipatesAsPlayer);
     setDraftContentPackIds(contentPackId ? [contentPackId] : []);
-    if (game.definition.gameId === "quiz") {
+    if (changingGame && game.definition.gameId === "quiz") {
       const defaults = preset.defaultSettings ?? {};
       setDraftQuizSettings({
         questionTimeSeconds: Number(defaults.questionTimeSeconds ?? 20),
@@ -491,7 +492,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         nextQuestionDelaySeconds: Number(defaults.nextQuestionDelaySeconds ?? 5)
       });
     }
-    if (game.definition.gameId === "alias") {
+    if (changingGame && game.definition.gameId === "alias") {
       const defaults = preset.defaultSettings ?? {};
       setDraftSettings(current => ({ ...current,
         roundDurationSeconds: Number(defaults.roundDurationSeconds ?? 60),
@@ -680,7 +681,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         {!sortedCatalogGames.length && <p className="room-catalog-empty">По этому запросу игры не найдены.</p>}
       </div></section>}
       {(catalogKind==="all" || catalogKind==="packs") && <section className="room-catalog-section"><div className="room-catalog-section-title"><div><span className="eyebrow">КОНТЕНТ</span><h2>Паки</h2></div><small>{sortedCatalogPacks.length} доступно</small></div><div className="room-catalog-grid pack-grid">
-        {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;return <button type="button" className={selected?"room-catalog-card room-catalog-pack selected":"room-catalog-card room-catalog-pack"} key={pack.id} onClick={()=>compatibleGame&&chooseActivity(compatibleGame,pack.id)}>
+        {sortedCatalogPacks.map(pack=>{const compatibleGame=games.find(game=>game.definition.supportedContentTypeIds?.includes(pack.contentTypeId));const selected=draftContentPackIds.includes(pack.id)&&draftGameId===compatibleGame?.definition.gameId;return <button type="button" className={selected?"room-catalog-card room-catalog-pack selected":"room-catalog-card room-catalog-pack"} key={pack.id} onClick={()=>{if(!compatibleGame)return;if(draftGameId===compatibleGame.definition.gameId){setDraftContentPackIds(current=>current.includes(pack.id)?current.filter(id=>id!==pack.id):[...current,pack.id]);draftsDirty.current=true;}else chooseActivity(compatibleGame,pack.id);}}>
           <span className="room-catalog-art pack-art"><FileText size={24}/></span><span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{pack.visibility==="public"?"Опубликованный пак":"Доступный пак"} · v{pack.currentVersion}</em></span><span className="room-catalog-card-action">{selected?"Выбрано":"Выбрать"} <ArrowRight size={15}/></span>
         </button>;})}
         {!sortedCatalogPacks.length && <p className="room-catalog-empty">Паки не найдены. Попробуй другой фильтр или запрос.</p>}
