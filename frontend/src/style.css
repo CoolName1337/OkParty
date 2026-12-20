@@ -1839,3 +1839,5 @@ body.alias-bigscreen-active .app-shell > .footer,
   .quiz-player-shell { padding-inline:14px; }
   .alias-player-view { padding-inline:14px; }
 }
+
+.quiz-answer-hint { margin:2px 0 8px; color:var(--muted,#85847b); font-size:12px; font-weight:700; text-align:center; }
