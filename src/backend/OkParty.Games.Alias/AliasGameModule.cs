@@ -111,7 +111,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0),
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0), members,
-            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames, 0, 0, null, (settings.TryGetProperty("skipPenalty", out var skipPenalty) && skipPenalty.ValueKind == JsonValueKind.True)), StateJsonOptions);
+            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames, 0, 0, null, (settings.TryGetProperty("skipPenalty", out var skipPenalty) && skipPenalty.ValueKind == JsonValueKind.True), Array.Empty<AliasTurnWord>()), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
         {
             new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new
@@ -191,6 +191,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(current, StateJsonOptions), new[] { new GameEvent("alias.review_updated", JsonSerializer.SerializeToElement(new { wordIndex, correct })) });
         }
 
+        if (current.Phase == "review" || current.Phase == "ready") return Reject(state, "alias.turn_not_active");
         if (isTimeout)
         {
             if (context.MemberId != "__system__") return Reject(state, "platform.system_command_only");
