@@ -431,3 +431,28 @@
 @media(min-width:1101px){
  .lobby-screen{box-sizing:border-box;flex:0 0 auto;height:calc(100svh - 76px);max-height:calc(100svh - 76px)}
 }
+
+/* Final room lobby adjustments: centered BigScreen switch, no settings-save panel, transparent QR. */
+.lobby-topbar{position:relative;justify-content:center}
+.lobby-topbar-spacer{width:1px;height:1px}
+.lobby-screen .room-head-actions{position:absolute;right:0;top:0}
+.bigscreen-toggle{display:flex;align-items:center;gap:10px;border:1px solid #454536;background:#1b1b18;color:#f4f1e8;border-radius:999px;padding:8px 16px;min-height:42px;cursor:pointer;font-weight:750}
+.bigscreen-toggle i{display:block;width:36px;height:21px;border-radius:99px;background:#55554b;position:relative}
+.bigscreen-toggle i:after{content:"";position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:transform .16s}
+.bigscreen-toggle.active{border-color:#d4f36b}
+.bigscreen-toggle.active i{background:#b9df4e}
+.bigscreen-toggle.active i:after{transform:translateX(15px)}
+.bigscreen-toggle small{font-size:11px;color:#aaa99d;font-weight:500}
+.lobby-screen .room-lobby-code{font-size:clamp(48px,4vw,68px);padding:22px 10px}
+.lobby-screen .room-lobby-code small{font-size:13px}
+.lobby-screen .room-lobby-qr{background:transparent!important;border:0!important;box-shadow:none!important;padding:6px;gap:10px}
+.lobby-screen .room-lobby-qr svg{width:clamp(170px,20vh,230px);max-width:100%;background:transparent}
+.lobby-screen .room-lobby-qr span{color:#aaa99d;font-size:11px}
+.lobby-screen .lobby-room-settings{display:none!important}
+.lobby-screen .lobby-players-hint{font-size:12px;color:#858579;padding:7px 2px}
+.lobby-screen .lobby-autosave-note{font-size:11px;color:#a4a48e}
+@media(max-width:1100px){.bigscreen-toggle small{display:none}.lobby-screen .room-head-actions{position:static}}
+@media(max-width:680px){.lobby-screen .room-lobby-code{font-size:44px}.bigscreen-toggle{padding:7px 12px;min-height:38px}.bigscreen-toggle small{display:none}}
+
+.lobby-screen .score-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.lobby-screen .team-rosters{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
