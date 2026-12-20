@@ -9,7 +9,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 {
     private static readonly JsonSerializerOptions StateJsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement DefaultSettings = JsonDocument.Parse("""
-        { "roundDurationSeconds": 60, "targetScore": 30, "teamCount": 2, "skipPenalty": false }
+        { "roundDurationSeconds": 60, "targetScore": 30, "teamCount": 2, "skipPenalty": false, "completeLastWordAfterTimeout": true }
         """).RootElement.Clone();
     private static readonly JsonElement SettingsSchema = JsonDocument.Parse("""
         {
@@ -26,7 +26,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "teamSixName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamSevenName": { "type": "string", "minLength": 2, "maxLength": 24 },
             "teamEightName": { "type": "string", "minLength": 2, "maxLength": 24 },
-            "skipPenalty": { "type": "boolean" }
+            "skipPenalty": { "type": "boolean" },
+            "completeLastWordAfterTimeout": { "type": "boolean" }
           }
         }
         """).RootElement.Clone();
@@ -79,7 +80,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             !IsTeamNameValid(settings, "teamOneName") || !IsTeamNameValid(settings, "teamTwoName") ||
             !IsTeamNameValid(settings, "teamThreeName") || !IsTeamNameValid(settings, "teamFourName") ||
             !IsTeamNameValid(settings, "teamFiveName") || !IsTeamNameValid(settings, "teamSixName") ||
-            !IsTeamNameValid(settings, "teamSevenName") || !IsTeamNameValid(settings, "teamEightName") || !IsBoolean(settings, "skipPenalty"))
+            !IsTeamNameValid(settings, "teamSevenName") || !IsTeamNameValid(settings, "teamEightName") || !IsBoolean(settings, "skipPenalty") || !IsBoolean(settings, "completeLastWordAfterTimeout"))
             return GameSetupValidation.Reject("game.settings_out_of_range");
         return GameSetupValidation.Accept(preset, settings);
     }
@@ -111,7 +112,8 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0),
             Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0), members,
-            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames, 0, 0, null, (settings.TryGetProperty("skipPenalty", out var skipPenalty) && skipPenalty.ValueKind == JsonValueKind.True), Array.Empty<AliasTurnWord>()), StateJsonOptions);
+            0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames, 0, 0, null, (settings.TryGetProperty("skipPenalty", out var skipPenalty) && skipPenalty.ValueKind == JsonValueKind.True), Array.Empty<AliasTurnWord>(), 0,
+            !settings.TryGetProperty("completeLastWordAfterTimeout", out var completeLastWord) || completeLastWord.ValueKind == JsonValueKind.True), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
         {
             new GameEvent("alias.game_started", JsonSerializer.SerializeToElement(new
@@ -207,6 +209,12 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             if (context.MemberId != "__system__") return Reject(state, "platform.system_command_only");
             if (current.TurnEndsAt is null || context.ReceivedAt < current.TurnEndsAt)
                 return Reject(state, "alias.turn_not_expired");
+            if (!current.CompleteLastWordAfterTimeout)
+            {
+                var review = current with { Phase = "review", TurnEndsAt = null };
+                return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(review, StateJsonOptions),
+                    new[] { new GameEvent("alias.turn_time_expired", JsonSerializer.SerializeToElement(new { team = current.CurrentTeam })) });
+            }
             var resolving = current with { Phase = "resolving", TurnEndsAt = null };
             return new GameCommandResult(true, null, JsonSerializer.SerializeToElement(resolving, StateJsonOptions), new[] { new GameEvent("alias.last_word_pending", JsonSerializer.SerializeToElement(new { team = current.CurrentTeam, word = current.Cards.ElementAtOrDefault(current.CurrentCardIndex)?.Text })) });
         }
@@ -391,7 +399,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         int CurrentCardIndex, AliasCard[] Cards, GameContentPackSnapshot[] ContentPacks,
         DateTimeOffset? TurnEndsAt, int TargetScore, int RoundDurationSeconds, string[] TeamNames,
         int CurrentTurnCorrect = 0, int CurrentTurnSkipped = 0, int? PausedRemainingSeconds = null,
-        bool SkipPenalty = false, AliasTurnWord[]? TurnWords = null, int TurnStartingScore = 0);
+        bool SkipPenalty = false, AliasTurnWord[]? TurnWords = null, int TurnStartingScore = 0, bool CompleteLastWordAfterTimeout = true);
     private sealed record AliasTurnWord(string Text, bool Correct, int ScoreDelta);
     private sealed record AliasMember(string MemberId, string DisplayName, int Team);
     private sealed record AliasCard(string Text);
