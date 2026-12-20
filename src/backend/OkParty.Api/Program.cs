@@ -13,6 +13,7 @@ using OkParty.Contracts.Content;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
+using OkParty.Games.Quiz;
 using Prometheus;
 using StackExchange.Redis;
 
@@ -38,9 +39,13 @@ builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres");
 builder.Services.AddSignalR().AddStackExchangeRedis(redisConnection);
 builder.Services.AddSingleton<AliasGameModule>();
+builder.Services.AddSingleton<QuizGameModule>();
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
+builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, PostgresRoomRepository>();
 builder.Services.AddSingleton<IGameSessionRepository, PostgresGameSessionRepository>();
@@ -50,6 +55,7 @@ builder.Services.AddSingleton<IRoomLaunchCommitter, PostgresRoomLaunchCommitter>
 builder.Services.AddSingleton<GuestIdentityService>();
 builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<IContentTypeDefinition, AliasWordsContentType>();
+builder.Services.AddSingleton<IContentTypeDefinition, QuizQuestionsContentType>();
 builder.Services.AddSingleton<ContentTypeRegistry>();
 builder.Services.AddSingleton<ContentService>();
 
