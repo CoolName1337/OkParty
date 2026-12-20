@@ -157,6 +157,53 @@ public static class PostgresDatabase
             await using var recordMedia = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (4)", connection, transaction);
             await recordMedia.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string publishingSql = """
+            ALTER TABLE content_items
+                ADD COLUMN published_at timestamptz NULL,
+                ADD COLUMN moderation_state varchar(24) NOT NULL DEFAULT 'clear'
+                    CHECK (moderation_state IN ('clear', 'under_review', 'restricted', 'removed')),
+                ADD COLUMN moderation_reason varchar(500) NULL;
+            CREATE INDEX ix_content_public_discovery
+                ON content_items (content_type_id, published_at DESC)
+                WHERE status = 'published' AND visibility = 'public' AND moderation_state = 'clear';
+
+            CREATE TABLE content_reports (
+                id uuid PRIMARY KEY,
+                content_id uuid NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+                reporter_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                reason varchar(32) NOT NULL,
+                details varchar(1000) NULL,
+                status varchar(16) NOT NULL DEFAULT 'open'
+                    CHECK (status IN ('open', 'reviewed', 'dismissed', 'actioned')),
+                created_at timestamptz NOT NULL,
+                resolved_at timestamptz NULL,
+                resolved_by_user_id uuid NULL REFERENCES users(id),
+                UNIQUE (content_id, reporter_user_id)
+            );
+            CREATE INDEX ix_content_reports_queue ON content_reports (status, created_at);
+
+            CREATE TABLE content_moderation_events (
+                id uuid PRIMARY KEY,
+                content_id uuid NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+                actor_user_id uuid NULL REFERENCES users(id),
+                action varchar(32) NOT NULL,
+                reason varchar(1000) NULL,
+                previous_state varchar(24) NULL,
+                new_state varchar(24) NULL,
+                created_at timestamptz NOT NULL
+            );
+            CREATE INDEX ix_content_moderation_events_content
+                ON content_moderation_events (content_id, created_at DESC);
+            """;
+        await using var checkPublishing = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 5)", connection, transaction);
+        var publishingApplied = (bool)(await checkPublishing.ExecuteScalarAsync(cancellationToken))!;
+        if (!publishingApplied)
+        {
+            await using var publishingMigration = new NpgsqlCommand(publishingSql, connection, transaction);
+            await publishingMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordPublishing = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (5)", connection, transaction);
+            await recordPublishing.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }

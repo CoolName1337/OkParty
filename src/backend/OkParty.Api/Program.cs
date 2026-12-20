@@ -63,6 +63,7 @@ builder.Services.AddSingleton<MediaAccessTokenService>();
 builder.Services.AddSingleton<MediaService>();
 builder.Services.AddSingleton<MediaStateProjector>();
 builder.Services.AddSingleton<ContentService>();
+builder.Services.AddSingleton<ContentPublishingService>();
 
 var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
 var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
@@ -345,6 +346,8 @@ content.MapPut("/{id:guid}", async (Guid id, UpdateContentRequest request, HttpC
     catch (ContentValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
     catch (ContentConflictException) { return Results.Conflict(new { error = "content.version_conflict" }); }
 });
+
+content.MapPublishingEndpoints();
 
 var media = app.MapGroup("/api/v1/media");
 media.MapPost("", async (HttpContext http, MediaService service, CancellationToken ct) =>

@@ -32,6 +32,19 @@ export default function QuizContentStudio({account,onBack}:{account:Account|null
     }catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setBusy(false);}
   };
   const update=(index:number,patch:Partial<QuestionDraft>)=>setQuestions(current=>current.map((q,i)=>i===index?{...q,...patch}:q));
+  const selectedItem=items.find(item=>item.id===editingId);
+  const isPublished=selectedItem?.status.toLowerCase()==="published";
+  const togglePublication=async()=>{
+    if(!editingId)return;
+    setBusy(true);setError("");
+    try{
+      await request("/api/v1/content/"+editingId+(isPublished?"/unpublish":"/publish"),{
+        method:"POST",body:isPublished?undefined:JSON.stringify({visibility:"public"})
+      });
+      await load();
+    }catch(e){setError(e instanceof Error?e.message:"Не удалось изменить публикацию");}
+    finally{setBusy(false);}
+  };
 
   const save=async()=>{
     if(!title.trim()){setError("Добавь название квиза.");return;}
@@ -49,7 +62,7 @@ export default function QuizContentStudio({account,onBack}:{account:Account|null
     <div className="studio-heading"><div><div className="eyebrow">QUIZ BUILDER</div><h1>Конструктор <em>квизов.</em></h1><p>Собирай собственные викторины: вопросы, варианты ответа, правильный ответ и пояснение.</p></div></div>
     {!account?<section className="studio-login"><LockKeyhole size={24}/><h2>Нужен аккаунт OkParty</h2><p>Сохранять собственные квизы можно после входа.</p></section>:
     <div className="studio-grid"><section className="studio-editor">
-      <div className="editor-title"><div><div className="eyebrow">{editingId?"РЕДАКТИРОВАНИЕ":"НОВЫЙ КВИЗ"}</div><h2>{editingId?"Изменить квиз":"Создать квиз"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> Приватный</span></div>
+      <div className="editor-title"><div><div className="eyebrow">{editingId?"РЕДАКТИРОВАНИЕ":"НОВЫЙ КВИЗ"}</div><h2>{editingId?"Изменить квиз":"Создать квиз"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> {isPublished?"Опубликован":"Приватный"}</span></div>
       <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Например, Большой киноквиз" maxLength={100}/></label>
       <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e=>setDescription(e.target.value)} placeholder="О чём этот квиз?" maxLength={1000}/></label>
       <div className="quiz-question-builder"><div className="quiz-builder-heading"><strong>Вопросы</strong><span>{questions.length} / 500</span></div>
@@ -62,8 +75,8 @@ export default function QuizContentStudio({account,onBack}:{account:Account|null
         </article>)}
         <button className="button secondary wide" disabled={questions.length>=500} onClick={()=>setQuestions(current=>[...current,blankQuestion()])}><Plus size={16}/> Добавить вопрос</button>
       </div>
-      <div className="editor-footer"><span>{questions.length} вопросов</span><div>{editingId&&<button className="button secondary" onClick={reset}>Отмена</button>}<button className="button primary" disabled={busy} onClick={()=>void save()}>{busy?<LoaderCircle className="spin" size={16}/>:<Check size={16}/>} {editingId?"Сохранить версию":"Создать квиз"}</button></div></div>
+      <div className="editor-footer"><span>{questions.length} вопросов</span><div>{editingId&&<button className="button secondary" onClick={reset}>Отмена</button>}{editingId&&<button className="button secondary" disabled={busy} onClick={()=>void togglePublication()}>{isPublished?"Снять публикацию":"Опубликовать"}</button>}<button className="button primary" disabled={busy||isPublished} onClick={()=>void save()}>{busy?<LoaderCircle className="spin" size={16}/>:<Check size={16}/>} {editingId?"Сохранить версию":"Создать квиз"}</button></div></div>{isPublished&&<p className="editor-hint">Опубликованная версия доступна в общем каталоге. Чтобы изменить содержимое, сначала сними публикацию.</p>}
       {error&&<div className="inline-error"><X size={15}/>{error}</div>}
-    </section><aside className="studio-list"><div className="eyebrow">ТВОИ КВИЗЫ</div><h2>Моя коллекция <span>{items.length}</span></h2>{items.length?items.map(item=><button className={editingId===item.id?"pack-row selected":"pack-row"} key={item.id} onClick={()=>void edit(item.id)}><span className="pack-icon"><FileText size={17}/></span><span className="pack-copy"><strong>{item.title}</strong><small>quiz.questions · v{item.currentVersion}</small></span><LockKeyhole size={13}/></button>):<div className="empty-packs"><FileText size={24}/><p>Пока нет квизов. Создай первый!</p></div>}</aside></div>}
+    </section><aside className="studio-list"><div className="eyebrow">ТВОИ КВИЗЫ</div><h2>Моя коллекция <span>{items.length}</span></h2>{items.length?items.map(item=><button className={editingId===item.id?"pack-row selected":"pack-row"} key={item.id} onClick={()=>void edit(item.id)}><span className="pack-icon"><FileText size={17}/></span><span className="pack-copy"><strong>{item.title}</strong><small>quiz.questions · v{item.currentVersion} · {item.status.toLowerCase()==="published"?"Опубликован":"Черновик"}</small></span><LockKeyhole size={13}/></button>):<div className="empty-packs"><FileText size={24}/><p>Пока нет квизов. Создай первый!</p></div>}</aside></div>}
   </main>;
 }
