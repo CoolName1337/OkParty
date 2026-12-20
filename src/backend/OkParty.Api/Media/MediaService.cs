@@ -157,4 +157,4 @@ public sealed class MediaService(
     private static MediaAssetResponse Read(NpgsqlDataReader reader)=>new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetInt64(3),reader.GetString(4),reader.GetFieldValue<DateTimeOffset>(5));
 }
 
-public sealed class MediaValidationException(string errorCode):ContentValidationException(errorCode);
+public sealed class MediaValidationException(string errorCode):ContentValidationException(errorCode) { }
