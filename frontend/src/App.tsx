@@ -510,7 +510,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     && (pack.title + " " + (pack.description ?? "")).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
   const sortedCatalogGames = [...catalogGames].sort((a,b) => catalogSort === "name" ? a.definition.displayName.localeCompare(b.definition.displayName, "ru") : 0);
   const sortedCatalogPacks = [...catalogPacks].sort((a,b) => catalogSort === "name" ? a.title.localeCompare(b.title, "ru") : catalogSort === "newest" ? b.updatedAt.localeCompare(a.updatedAt) : 0);
-  const currentPackTitles = room.contentPacks?.map(pack => pack.title) ?? [];
+  const currentPackTitles = room?.contentPacks?.map(pack => pack.title) ?? [];
   const copyText = async (value: string) => {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
