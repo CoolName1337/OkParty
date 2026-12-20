@@ -361,7 +361,6 @@ public sealed class AliasGameModuleTests
         Assert.Equal(0, result.State.GetProperty("scores").GetProperty("0").GetInt32());
     }
 
-}
 
     [Fact]
     public void ManualTeamMode_SupportsThreeTeamsAndCustomNames()
@@ -382,3 +381,4 @@ public sealed class AliasGameModuleTests
         Assert.Equal(3, result.InitialState.GetProperty("scores").EnumerateObject().Count());
         Assert.Equal("Gold", result.InitialState.GetProperty("teamNames")[2].GetString());
     }
+}
