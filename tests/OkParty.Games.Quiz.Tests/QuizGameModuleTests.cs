@@ -36,7 +36,7 @@ public sealed class QuizGameModuleTests
         var projection=_module.ProjectState(first.State,new("p2","Player"));
         Assert.False(projection.TryGetProperty("correctOptionId",out _));
         Assert.False(projection.TryGetProperty("answers",out _));
-        Assert.Equal("a",_module.ProjectState(first.State,new("p1","Player")).GetProperty("myAnswer").GetString());
+        Assert.Equal("a",_module.ProjectState(first.State,new("p1","Player")).GetProperty("myAnswer")[0].GetString());
 
         var second=_module.HandleCommand(first.State,new("room","room","p2","c2",2,now.AddSeconds(2)),"quiz.answer",payload.RootElement);
         Assert.True(second.Accepted);
@@ -47,6 +47,27 @@ public sealed class QuizGameModuleTests
         Assert.Equal("a",revealedProjection.GetProperty("correctOptionId").GetString());
         Assert.Equal(1000L,revealedProjection.GetProperty("answerTimesMilliseconds").GetProperty("p1").GetInt64());
         Assert.Equal(2000L,revealedProjection.GetProperty("answerTimesMilliseconds").GetProperty("p2").GetInt64());
+    }
+
+    [Fact]
+    public void MultipleCorrectOptionsRequireAnExactSetMatch()
+    {
+        var pack = new GameContentPackSnapshot(Guid.NewGuid(),"quiz.questions",1,3,"Multi",
+            JsonDocument.Parse("""{"questions":[{"prompt":"Выбери все верные варианты","answerMode":"multiple","options":[{"id":"a","text":"A"},{"id":"b","text":"B"},{"id":"c","text":"C"}],"correctOptionIds":["a","c"]}]}""").RootElement.Clone());
+        var now=DateTimeOffset.UtcNow;
+        var started=_module.Start(new GameStartContext("room",[new("p1","A"),new("p2","B")],now,[pack]),Settings);
+        Assert.True(started.Accepted);
+        using var both=JsonDocument.Parse("""{"optionIds":["c","a"]}""");
+        using var one=JsonDocument.Parse("""{"optionIds":["a"]}""");
+        var first=_module.HandleCommand(started.InitialState,new("room","room","p1","m1",1,now.AddSeconds(1)),"quiz.answer",both.RootElement);
+        Assert.True(first.Accepted);
+        var second=_module.HandleCommand(first.State,new("room","room","p2","m2",2,now.AddSeconds(2)),"quiz.answer",one.RootElement);
+        Assert.True(second.Accepted);
+        Assert.Equal(500,second.State.GetProperty("scores").GetProperty("p1").GetInt32());
+        Assert.Equal(0,second.State.GetProperty("scores").GetProperty("p2").GetInt32());
+        var projection=_module.ProjectState(second.State,new("p1","Player"));
+        Assert.Equal(2,projection.GetProperty("correctOptionIds").GetArrayLength());
+        Assert.Equal(2,projection.GetProperty("myAnswer").GetArrayLength());
     }
 
     [Fact]
