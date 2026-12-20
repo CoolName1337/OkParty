@@ -939,3 +939,16 @@ body.tv-remote-active :is(button, a[href], select, input, textarea, [role='butto
   .lobby-screen .room-lobby-code,
   .lobby-screen .room-lobby-qr { transition: none; }
 }
+
+
+/* Compact landscape screens (including TV browsers) keep the full three-panel lobby
+   without relying on BigScreen state or keyboard events from the browser. */
+@media (min-width: 761px) and (max-width: 1200px) and (orientation: landscape) {
+  .lobby-screen .room-lobby-layout {
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.3fr) minmax(0, .9fr);
+    grid-template-rows: minmax(0, 1fr) 62px;
+  }
+  .lobby-screen .room-lobby-activity,
+  .lobby-screen .room-lobby-general,
+  .lobby-screen .room-lobby-players { grid-column: auto; }
+}
