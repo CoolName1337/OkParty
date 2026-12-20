@@ -66,7 +66,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
-        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName", "skipPenalty", "repeatLastWordUntilTurnEnds" };
+        var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName", "skipPenalty", "completeLastWordAfterTimeout", "repeatLastWordUntilTurnEnds" };
         foreach (var property in overrides.EnumerateObject())
             if (!allowed.Contains(property.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
         var merged = JsonNode.Parse(preset.DefaultSettings.GetRawText())!.AsObject();
