@@ -428,7 +428,16 @@ const translations:Record<string,string>={
   "Проверка": "Check",
   "Заметки": "Notes",
   "Твоя догадка": "Your guess",
-  "Игра завершена": "Game over"
+  "Игра завершена": "Game over",
+  "Квиз": "Quiz",
+  "Классика": "Classic",
+  "Каждый игрок угадывает свою карточку.": "Each player guesses their own card.",
+  "Отвечайте на вопросы, собирайте серии и зарабатывайте бонусы за скорость.": "Answer questions, build streaks, and earn speed bonuses.",
+  "Правила настраиваются в комнате.": "Rules are configured in the room.",
+  "Командная игра с ходами по таймеру.": "A team game with timed turns.",
+  "Кто я? — карточки": "Who Am I? — cards",
+  "Список персонажей, предметов или понятий для игры «Кто я?».": "A list of characters, objects, or concepts for Who Am I?",
+  "Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.": "Guess the character or object on your card by asking the other players questions."
 };
 const dynamicPrefixes:[string,string][]=[
  ["Команда ","Team "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["версия ","version "],["обновлён ","updated "]
