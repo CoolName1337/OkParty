@@ -29,7 +29,7 @@ export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles
     <label className="button secondary media-asset-upload"><Plus size={15}/>{busy?<><LoaderCircle size={15} className="spin"/> Загружаем…</>:"Добавить фото, GIF, видео или аудио"}
       <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,image/bmp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/flac" disabled={disabled||busy||value.length>=maxFiles} onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.currentTarget.value="";}} hidden/>
     </label>
-    <button type="button" className="button secondary media-library-toggle" disabled={disabled||busy||library.length===0} onClick={()=>setLibraryOpen(open=>!open)}>Медиатека · {library.length}</button>
+    <button type="button" className="button secondary media-library-toggle" disabled={disabled||busy||library.length===0} onClick={()=>setLibraryOpen(open=>!open)}>Выбрать из медиатеки · {library.length}</button>
     {libraryOpen&&<div className="media-library-list">{library.filter(asset=>!value.some(selected=>selected.mediaAssetId===asset.mediaAssetId)).map(asset=><div className="media-library-row" key={asset.mediaAssetId}><span>{asset.contentType.startsWith("image/")?"Изображение":asset.contentType.startsWith("video/")?"Видео":"Аудио"}</span><strong>{asset.fileName}</strong><button type="button" disabled={value.length>=maxFiles} onClick={()=>onChange([...value,asset])}>Добавить</button></div>)}</div>}
     {value.map(asset=>{
       const src=asset.mediaUrl??`/api/v1/media/${asset.mediaAssetId}/file`;
