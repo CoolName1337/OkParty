@@ -606,3 +606,93 @@
 .team-name-field{min-width:0}
 .alias-rule-toggle{margin:12px 0 4px}
 @media(max-width:560px){.member-actions{width:100%;margin-left:45px;justify-content:flex-start}.member-actions .member-assignment-select{flex:1;max-width:none}.team-names-heading{margin-top:8px}}
+
+
+/* TV browser: visible focus and layouts tuned for common 720p/1080p viewports. */
+.big-screen-mode :is(button, a[href], select, input):focus-visible,
+.alias-session-shell.is-big-screen :is(button, a[href]):focus-visible {
+  outline: 3px solid var(--lime, #d7f66d);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 7px rgba(215,246,109,.18);
+  position: relative;
+  z-index: 2;
+}
+.big-screen-mode :is(button, a[href], select, input),
+.alias-session-shell.is-big-screen :is(button, a[href]) {
+  scroll-margin: 28px;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-view {
+  padding: clamp(14px, 2.4vw, 38px) clamp(18px, 4vw, 64px);
+  gap: clamp(10px, 2vh, 24px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-header {
+  font-size: clamp(12px, 1vw, 17px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-main {
+  gap: 2vh 4vw;
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-team h1 {
+  font-size: clamp(42px, 7vw, 112px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-clock strong {
+  font-size: clamp(88px, 17vw, 250px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-word-feed {
+  min-height: clamp(48px, 8vh, 88px);
+}
+.alias-session-shell.is-big-screen .alias-bigscreen-word-feed > div {
+  font-size: clamp(15px, 1.7vw, 24px);
+}
+@media (min-width: 900px) and (max-height: 800px) {
+  .alias-session-shell.is-big-screen .alias-bigscreen-view {
+    padding: 12px 3vw;
+    gap: 8px;
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-team h1 {
+    font-size: clamp(38px, 5.8vw, 76px);
+    margin: 8px 0;
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-team p {
+    font-size: clamp(15px, 1.5vw, 22px);
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-clock strong {
+    font-size: clamp(76px, 12vw, 156px);
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-clock .alias-timer-track {
+    margin: 10px 0 6px;
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-word-feed > div {
+    padding: 8px 12px;
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-footer {
+    gap: 10px;
+  }
+  .big-screen-mode.lobby-screen {
+    padding-top: 10px;
+    padding-bottom: 16px;
+  }
+  .big-screen-mode.lobby-screen .room-head {
+    margin-bottom: 10px;
+  }
+}
+@media (min-width: 900px) and (max-height: 620px) {
+  .alias-session-shell.is-big-screen .alias-bigscreen-view {
+    padding: 8px 2vw;
+    gap: 5px;
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-header {
+    font-size: 11px;
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-team h1 {
+    font-size: clamp(32px, 5vw, 60px);
+  }
+  .alias-session-shell.is-big-screen .alias-bigscreen-clock strong {
+    font-size: clamp(64px, 10vw, 118px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .big-screen-mode :is(button, a[href], select, input):focus-visible,
+  .alias-session-shell.is-big-screen :is(button, a[href]):focus-visible {
+    transition: outline-offset .12s ease, box-shadow .12s ease;
+  }
+}
