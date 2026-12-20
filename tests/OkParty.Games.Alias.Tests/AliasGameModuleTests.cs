@@ -373,7 +373,7 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
-    public void ForbiddenWordPenalty_DecrementsCurrentTeamScoreAndAdvancesCard()
+    public void SkipPenalty_DecrementsCurrentTeamScoreAndAdvancesCard()
     {
         var (start, startedAt) = StartGame(skipPenalty: true);
         using var payload = JsonDocument.Parse("{}");
@@ -387,6 +387,32 @@ public sealed class AliasGameModuleTests
         Assert.Equal(0, second.State.GetProperty("scores").GetProperty("0").GetInt32());
         Assert.Equal(2, second.State.GetProperty("currentCardIndex").GetInt32());
         Assert.Equal("alias.card_skipped", Assert.Single(second.Events).EventType);
+    }
+
+    [Fact]
+    public void HostCanCorrectWordResultDuringRoundReviewAndScoreIsReconciled()
+    {
+        var (start, startedAt) = StartGame(skipPenalty: true);
+        using var payload = JsonDocument.Parse("{}");
+        var skipped = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "skip-1", 1, startedAt.AddSeconds(1)),
+            "alias.skip", payload.RootElement);
+        var timeout = _module.HandleCommand(skipped.State,
+            new GameCommandContext("room-1", "room-1", "__system__", "timer-1", 2, startedAt.AddSeconds(61)),
+            "alias.timeout", payload.RootElement);
+        var resolved = _module.HandleCommand(timeout.State,
+            new GameCommandContext("room-1", "room-1", "p1", "resolve-1", 3, startedAt.AddSeconds(62)),
+            "alias.skip", payload.RootElement);
+        var reviewPayload = JsonDocument.Parse("{\"wordIndex\":0,\"correct\":true}");
+        var corrected = _module.HandleCommand(resolved.State,
+            new GameCommandContext("room-1", "room-1", "host", "review-1", 4, startedAt.AddSeconds(63), "Host"),
+            "alias.host.review-word", reviewPayload.RootElement);
+
+        Assert.True(corrected.Accepted);
+        Assert.True(corrected.State.GetProperty("turnWords")[0].GetProperty("correct").GetBoolean());
+        Assert.Equal(1, corrected.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(1, corrected.State.GetProperty("currentTurnCorrect").GetInt32());
+        Assert.Equal(1, corrected.State.GetProperty("currentTurnSkipped").GetInt32());
     }
 
     [Fact]
