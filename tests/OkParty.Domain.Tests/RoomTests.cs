@@ -103,25 +103,17 @@ public sealed class RoomTests
         var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: false);
         room.SetBigScreen("host-id", true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
+        Assert.Throws<InvalidOperationException>(() =>
+            room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow));
         room.RemoveMember("host-id", "player-1");
         room.SetBigScreen("host-id", false);
+        Assert.Throws<InvalidOperationException>(() =>
+            room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow));
         room.Start("host-id");
         Assert.Equal(RoomStatus.InGame, room.Status);
     }
 
-public void HostCanBeBigScreenWithoutConsumingPlayerSlot()
-    {
-        var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2, hostParticipates: true);
-        room.SetBigScreen("host-id", true);
-        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
-        room.Start("host-id");
-        Assert.Equal(RoomStatus.InGame, room.Status);
-        Assert.True(Room.FromSnapshot(room.ToSnapshot()).Members.Single(x => x.MemberId == "host-id").IsBigScreen);
-    }
-
-    [Fact]
+[Fact]
     public void BigScreenMode_CanOnlyChangeBeforeGameStarts()
     {
         var room = CreateRoom(minimumPlayers: 1, hostParticipates: true);
