@@ -156,7 +156,7 @@ public sealed class AliasGameModuleTests
         Assert.Equal("resolving", result.State.GetProperty("phase").GetString());
         Assert.Equal(0, result.State.GetProperty("currentTeam").GetInt32());
         Assert.Equal("p1", result.State.GetProperty("currentTurnMemberId").GetString());
-        Assert.Null(result.State.GetProperty("turnEndsAt").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, result.State.GetProperty("turnEndsAt").ValueKind);
     }
 
     [Fact]
