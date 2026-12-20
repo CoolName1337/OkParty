@@ -31,4 +31,4 @@ The module owns question order, answer acceptance, server-time scoring, streaks,
 
 ## Content constructor
 
-Content Studio registers `quiz.questions` with schema version 1. A pack contains 1–500 questions; each question has a prompt, 2–6 options with unique IDs, a correct option ID, an optional explanation, and up to 10 reusable media asset references. Media binaries are not embedded in content JSON.
+Content Studio registers `quiz.questions` with schema version 2 (with backward validation for version 1). A pack contains 1–500 questions; each question has a prompt, 2–6 options with unique IDs, a correct option ID, an optional explanation, and up to 10 reusable media asset references. Media binaries are not embedded in content JSON.
