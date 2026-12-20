@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import type { Member, GameState } from "./ui-models";
+import type { Member } from "./ui-models";
 
 type QuizOption = { id: string; text: string };
 type QuizQuestion = { prompt: string; options: QuizOption[] };
-type QuizState = GameState & {
+export type QuizState = {
   phase: "question" | "revealed" | "completed";
   round: number;
   questionIndex: number;
