@@ -494,3 +494,4 @@
 @media(min-width:1100px) and (min-height:650px){
  .alias-session{min-height:calc(100vh - 190px);justify-content:center}
 }
+.game-session-grid{display:block;width:min(1120px,calc(100% - 40px));margin:18px auto 40px}.game-session-grid .room-main{width:100%;max-width:100%}.game-session-grid .game-board{width:100%;max-width:1000px;margin:0 auto}
