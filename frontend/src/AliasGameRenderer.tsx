@@ -1,5 +1,5 @@
 import { useEffect, useRef, type PointerEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, RotateCcw, Play, Clock3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, RotateCcw, Play, Clock3 } from "lucide-react";
 import type { GameState, Member } from "./ui-models";
 
 type Command = "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review";
