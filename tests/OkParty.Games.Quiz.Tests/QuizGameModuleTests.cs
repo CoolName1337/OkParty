@@ -43,7 +43,10 @@ public sealed class QuizGameModuleTests
         Assert.Equal("revealed",second.State.GetProperty("phase").GetString());
         Assert.Equal(500,second.State.GetProperty("scores").GetProperty("p1").GetInt32());
         Assert.Equal(500,second.State.GetProperty("scores").GetProperty("p2").GetInt32());
-        Assert.Equal("a",_module.ProjectState(second.State,new("__big_screen__","BigScreen")).GetProperty("correctOptionId").GetString());
+        var revealedProjection=_module.ProjectState(second.State,new("__big_screen__","BigScreen"));
+        Assert.Equal("a",revealedProjection.GetProperty("correctOptionId").GetString());
+        Assert.Equal(1000,revealedProjection.GetProperty("answerTimesMilliseconds").GetProperty("p1").GetInt64());
+        Assert.Equal(2000,revealedProjection.GetProperty("answerTimesMilliseconds").GetProperty("p2").GetInt64());
     }
 
     [Fact]
