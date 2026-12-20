@@ -468,6 +468,20 @@ public sealed class AliasGameModuleTests
     }
 
     [Fact]
+    public void SkipPenalty_CanReduceTeamScoreBelowZero()
+    {
+        var (start, startedAt) = StartGame(skipPenalty: true);
+        using var payload = JsonDocument.Parse("{}");
+        var skipped = _module.HandleCommand(start.InitialState,
+            new GameCommandContext("room-1", "room-1", "p1", "skip-negative", 1, startedAt.AddSeconds(1)),
+            "alias.skip", payload.RootElement);
+
+        Assert.True(skipped.Accepted);
+        Assert.Equal(-1, skipped.State.GetProperty("scores").GetProperty("0").GetInt32());
+        Assert.Equal(-1, skipped.Events.Single().Payload.GetProperty("score").GetInt32());
+    }
+
+    [Fact]
     public void HostCanCorrectWordResultDuringRoundReviewAndScoreIsReconciled()
     {
         var (start, startedAt) = StartGame(skipPenalty: true);
