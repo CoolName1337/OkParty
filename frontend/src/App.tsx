@@ -586,7 +586,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
-  const launchRequirementsMet = playerCount >= room.minimumPlayers && (room.gameId !== "alias" || teamsReady) && (room.gameId !== "quiz" || draftContentPackIds.length > 0);
+  const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" || draftContentPackIds.length > 0);
   if (active && room.gameId === "alias") {
     return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
@@ -659,7 +659,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
             <section className="quiz-pack-picker">
               <div className="eyebrow">КОНТЕНТ ДЛЯ ИГРЫ</div>
               <strong>Выбери наборы вопросов</strong>
-              {compatiblePacks.length ? compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id))}/><span>{pack.title}</span><small>v{pack.currentVersion}</small></label>) : <p>Нет доступных паков этого типа. Создай набор вопросов в Studio.</p>}
+              {compatiblePacks.length ? compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/><span>{pack.title}</span><small>v{pack.currentVersion}</small></label>) : <p>Нет доступных паков этого типа. Создай набор вопросов в Studio.</p>}
               {draftGameId==="quiz" && draftContentPackIds.length===0 && <small className="quiz-pack-required">Для запуска квиза нужен хотя бы один набор вопросов.</small>}
             </section>
             {draftGameId==="quiz" && <>
