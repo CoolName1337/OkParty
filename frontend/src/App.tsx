@@ -99,7 +99,7 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
           contentPackIds,
           hostIsBigScreen: false,
           hostParticipatesAsPlayer: preset.hostParticipatesAsPlayer,
-          allowSpectators: false,
+          
           settings: game.definition.gameId === "alias" ? aliasSettings : preset.defaultSettings
         })
       });
@@ -187,7 +187,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
     if(!name.trim()) return setError("Укажи имя игрока перед созданием комнаты.");
     setBusy(true);setError("");
     try {
-      const result=await api<{room:Room}>("/api/v1/rooms",{method:"POST",body:JSON.stringify({gameId:game.definition.gameId,hostDisplayName:name.trim(),presetId:preset.presetId,contentPackIds,hostIsBigScreen:false,hostParticipatesAsPlayer:preset.hostParticipatesAsPlayer,allowSpectators:false,settings:game.definition.gameId==="alias"?{roundDurationSeconds:60,targetScore:30,teamOneName:"Команда 1",teamTwoName:"Команда 2",completeLastWordAfterTimeout:true}:preset.defaultSettings})});
+      const result=await api<{room:Room}>("/api/v1/rooms",{method:"POST",body:JSON.stringify({gameId:game.definition.gameId,hostDisplayName:name.trim(),presetId:preset.presetId,contentPackIds,hostIsBigScreen:false,hostParticipatesAsPlayer:preset.hostParticipatesAsPlayer,settings:game.definition.gameId==="alias"?{roundDurationSeconds:60,targetScore:30,teamOneName:"Команда 1",teamTwoName:"Команда 2",completeLastWordAfterTimeout:true}:preset.defaultSettings})});
       localStorage.setItem("okparty-name",name.trim());onOpen("/room/"+result.room.code);
     } catch(e){setError(prettyError(e));} finally{setBusy(false);}
   };
@@ -420,11 +420,6 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
       setRoom(await api<Room>(path, { method: "POST", body: JSON.stringify({ teamId: teamId || null }) }));
     } catch (e) { setError(prettyError(e)); }
   };
-  const assignMemberClassification = async (memberId: string, value: string) => {
-    if (value.startsWith("team:")) return assignTeam(memberId, value.slice(5));
-    if (value.startsWith("role:")) return changeMemberRole(memberId, value.slice(5));
-    return assignTeam(memberId, "");
-  };
   const removeTeam = async (teamIndex: number) => {
     if (!isHost || !room || teamCount <= 2) return;
     setBusy(true); setError("");
@@ -520,9 +515,10 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <div className="players-list">{room.members.filter(member=>!member.isBigScreen).map((member,index) => <div className="player player-managed" key={member.memberId}>
           <div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div>
           <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : "Игрок"}{member.teamId != null ? ` · ${teamNames[Number(member.teamId)] ?? "Команда"}` : ""}</span></div>
-          {!member.isBigScreen && (isHost || member.memberId === me.memberId) && <select className="member-assignment-select" aria-label={`Назначение участника ${member.displayName}`} value={member.teamId != null ? "team:"+member.teamId : member.role === "Player" ? "role:Player" : member.role === "Host" ? "role:Host" : ""} disabled={busy} onChange={e=>void assignMemberClassification(member.memberId,e.target.value)}><option value="">Без назначения</option>{room.gameId === "alias" && (member.role === "Player" || member.role === "Host") && <optgroup label="Команда">{teamNames.slice(0,teamCount).map((name,index)=><option key={index} value={"team:"+index}>{name}</option>)}</optgroup>}</select>}
-          {member.role === "Host" && <Crown size={16} className="crown"/>}<span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>
-          {isHost && member.memberId !== me.memberId && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
+          {member.role === "Host" && <Crown size={16} className="crown"/>}
+          {room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId) && <div className="member-actions"><select className="member-assignment-select" aria-label={`Команда участника ${member.displayName}`} value={member.teamId ?? ""} disabled={busy} onChange={e=>void assignTeam(member.memberId,e.target.value)}><option value="">Выбрать команду</option>{teamNames.slice(0,teamCount).map((name,index)=><option key={index} value={String(index)}>{name}</option>)}</select><span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>{isHost && member.memberId !== me.memberId && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}</div>}
+          {!(room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId)) && <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>}
+          {isHost && member.memberId !== me.memberId && room.gameId !== "alias" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
         </div>)}</div>
         <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{!teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : ""}</span>
       </section>
@@ -533,7 +529,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
         <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
         {isHost && <div className="activity-selector">
-          <label className="field"><span>ИГРА</span><select value={draftGameId} disabled={busy} onChange={e=>{const next=games.find(game=>game.definition.gameId===e.target.value);setDraftGameId(e.target.value);setDraftPresetId(next?.presets[0]?.presetId ?? "");setDraftContentPackIds([]);if(next?.presets[0]){setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer);setDraftAllowSpectators(next.presets[0].allowSpectators);}draftsDirty.current=true;}}>{games.map(game=><option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)}</select></label>
+          <label className="field"><span>ИГРА</span><select value={draftGameId} disabled={busy} onChange={e=>{const next=games.find(game=>game.definition.gameId===e.target.value);setDraftGameId(e.target.value);setDraftPresetId(next?.presets[0]?.presetId ?? "");setDraftContentPackIds([]);if(next?.presets[0]){setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer);}draftsDirty.current=true;}}>{games.map(game=><option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)}</select></label>
             {compatiblePacks.length>0 && <div className="activity-pack-options"><span>ПАКИ</span>{compatiblePacks.map(pack=><label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e=>{setDraftContentPackIds(current=>e.target.checked?[...current,pack.id]:current.filter(id=>id!==pack.id));draftsDirty.current=true;}}/>{pack.title}</label>)}</div>}
         </div>}
         <button className="room-lobby-qr" onClick={copy} title="Скопировать ссылку подключения"><QRCodeSVG value={window.location.origin + "/join/" + code} size={190} level="M" bgColor="transparent" fgColor="#f4f1e8" includeMargin/><span>{inviteCopied ? "ССЫЛКА СКОПИРОВАНА" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ ССЫЛКУ"}</span></button>
@@ -552,7 +548,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     </section>{!active && <aside className="players-card"><div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ</div><h3>Свои люди <span>{room.members.length}</span></h3></div></div>
       {isHost && room.status === "Waiting" && <section className="lobby-settings"><div className="eyebrow">УПРАВЛЕНИЕ ЛОББИ</div><h3>Настройки комнаты</h3>
         <div className="activity-editor">
-          <label className="field"><span>АКТИВНОСТЬ</span><select value={draftGameId} disabled={busy} onChange={e => { const next = games.find(game => game.definition.gameId === e.target.value); setDraftGameId(e.target.value); setDraftPresetId(next?.presets[0]?.presetId ?? ""); setDraftContentPackIds([]); if (next?.presets[0]) { setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer); setDraftAllowSpectators(next.presets[0].allowSpectators); } }}>{
+          <label className="field"><span>АКТИВНОСТЬ</span><select value={draftGameId} disabled={busy} onChange={e => { const next = games.find(game => game.definition.gameId === e.target.value); setDraftGameId(e.target.value); setDraftPresetId(next?.presets[0]?.presetId ?? ""); setDraftContentPackIds([]); if (next?.presets[0]) { setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer); } }}>{
             games.map(game => <option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)
           }</select></label>
           {compatiblePacks.length > 0 && <div className="activity-pack-options"><span>ПАКИ КОНТЕНТА</span>{compatiblePacks.map(pack => <label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e => setDraftContentPackIds(current => e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>{pack.title}</label>)}</div>}
