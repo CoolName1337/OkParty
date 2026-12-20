@@ -4,7 +4,7 @@ using OkParty.Contracts.Content;
 
 namespace OkParty.Api.Content;
 
-public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegistry types, OkParty.Api.Media.MediaService media)
+public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegistry types, OkParty.Api.Media.MediaService? media = null)
 {
     public async Task<IReadOnlyList<ContentItemResponse>> ListOwnedAsync(Guid ownerUserId, CancellationToken ct)
     {
@@ -57,7 +57,7 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
             var validation = definition.Validate(document.Payload, document.SchemaVersion);
             if (!validation.IsValid)
                 throw new ContentValidationException(validation.ErrorCode ?? "content.payload_invalid");
-            await media.EnsureOwnedReferencesAsync(ownerUserId, document.Payload, ct);
+            if (media is not null) await media.EnsureOwnedReferencesAsync(ownerUserId, document.Payload, ct);
 
             totalPayloadCharacters += document.Payload.GetRawText().Length;
             if (totalPayloadCharacters > 5_000_000)
@@ -76,7 +76,7 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
         var definition = types.Find(request.ContentTypeId) ?? throw new ContentValidationException("content.type_not_supported");
         var validation = definition.Validate(request.Payload, definition.Descriptor.CurrentSchemaVersion);
         if (!validation.IsValid) throw new ContentValidationException(validation.ErrorCode!);
-        await media.EnsureOwnedReferencesAsync(ownerUserId, request.Payload, ct);
+        if (media is not null) await media.EnsureOwnedReferencesAsync(ownerUserId, request.Payload, ct);
 
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
