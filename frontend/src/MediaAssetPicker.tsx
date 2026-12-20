@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileAudio, FileImage, FileVideo, LoaderCircle, Plus, X } from "lucide-react";
+import { FileAudio, FileImage, LoaderCircle, Plus, X } from "lucide-react";
 import type { MediaAssetReference } from "./ui-models";
 
 type Props = { value: MediaAssetReference[]; onChange: (next: MediaAssetReference[]) => void; disabled?: boolean; maxFiles?: number };
