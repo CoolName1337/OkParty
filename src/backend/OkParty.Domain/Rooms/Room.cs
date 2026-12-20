@@ -65,7 +65,7 @@ public sealed class Room
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
-        if (!isBigScreen && (member.Role == RoomRole.Player || member.Role == RoomRole.Host && GameSetup.HostParticipatesAsPlayer) && PlayerCount >= GameSetup.MaximumPlayers)
+        if (!isBigScreen && (member.Role == RoomRole.Player || member.Role == RoomRole.Host) && PlayerCount >= GameSetup.MaximumPlayers)
             throw new InvalidOperationException("The room has reached its player limit.");
         _members[index] = member with { IsBigScreen = isBigScreen };
     }
@@ -111,7 +111,7 @@ public sealed class Room
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
-        var isPlayingHost = member.Role == RoomRole.Host && GameSetup.HostParticipatesAsPlayer;
+        var isPlayingHost = member.Role == RoomRole.Host && !member.IsBigScreen;
         if ((member.Role != RoomRole.Player && !isPlayingHost) || member.IsBigScreen)
             throw new InvalidOperationException("Only participating players can be assigned to a team.");
         _members[index] = member with { TeamId = teamId };
@@ -124,7 +124,7 @@ public sealed class Room
         if (!setup.AllowSpectators && _members.Any(x => x.Role == RoomRole.Spectator))
             throw new InvalidOperationException("Move or remove spectators before disabling spectators.");
         var players = _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+            + (!_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
         if (players > setup.MaximumPlayers)
             throw new InvalidOperationException("The new settings would exceed the player limit.");
         var activityChanged = !string.Equals(GameSetup.GameId, setup.GameId, StringComparison.OrdinalIgnoreCase);
@@ -134,7 +134,7 @@ public sealed class Room
             for (var i = 0; i < _members.Count; i++)
                 _members[i] = _members[i] with { TeamId = null };
         }
-        if (!setup.HostParticipatesAsPlayer || _members.Single(x => x.MemberId == HostMemberId).IsBigScreen)
+        if (_members.Single(x => x.MemberId == HostMemberId).IsBigScreen)
         {
             var hostIndex = _members.FindIndex(x => x.MemberId == HostMemberId);
             _members[hostIndex] = _members[hostIndex] with { TeamId = null };
@@ -157,7 +157,7 @@ public sealed class Room
     }
 
     private int PlayerCount => _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-        + (GameSetup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+        + (!_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
 
     private void EnsureHost(string requesterMemberId)
     {

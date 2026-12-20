@@ -28,6 +28,7 @@ public sealed class RoomTests
     public void Spectators_DoNotCountTowardPlayerLimitOrLaunchMinimum()
     {
         var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2);
+        room.SetBigScreen("host-id", true);
         room.AddMember("spectator", "Spectator", RoomRole.Spectator, DateTimeOffset.UtcNow);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
         var exception = Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
@@ -45,11 +46,12 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void HostDoesNotCountWhenConfiguredAsNonPlayingHost()
+    public void HostCountsAsPlayerWhenItsDeviceIsNotBigScreenEvenIfPresetDoesNotOptIn()
     {
         var room = CreateRoom(minimumPlayers: 2, hostParticipates: false);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
+        room.Start("host-id");
+        Assert.Equal(RoomStatus.InGame, room.Status);
     }
 
     [Fact]
@@ -86,6 +88,7 @@ public sealed class RoomTests
     public void BigScreenMember_DoesNotCountTowardPlayerMinimumOrMaximum()
     {
         var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2);
+        room.SetBigScreen("host-id", true);
         room.AddMember("screen", "Living room TV", RoomRole.Player, DateTimeOffset.UtcNow, isBigScreen: true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
         Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
@@ -95,18 +98,22 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void HostCanBeBigScreenWithoutConsumingPlayerSlot()
+    public void SwitchingHostToBigScreenReleasesItsPlayerSlotAndSwitchingBackConsumesIt()
     {
-        var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2, hostParticipates: true);
+        var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: false);
         room.SetBigScreen("host-id", true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(() =>
+            room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow));
+        room.RemoveMember("host-id", "player-1");
+        room.SetBigScreen("host-id", false);
+        Assert.Throws<InvalidOperationException>(() =>
+            room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow));
         room.Start("host-id");
         Assert.Equal(RoomStatus.InGame, room.Status);
-        Assert.True(Room.FromSnapshot(room.ToSnapshot()).Members.Single(x => x.MemberId == "host-id").IsBigScreen);
     }
 
-    [Fact]
+[Fact]
     public void BigScreenMode_CanOnlyChangeBeforeGameStarts()
     {
         var room = CreateRoom(minimumPlayers: 1, hostParticipates: true);
