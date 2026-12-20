@@ -471,7 +471,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <button className="room-lobby-code" onClick={copyRoomCode} title="Скопировать код комнаты">{code}<small>{copied ? "СКОПИРОВАНО" : "НАЖМИ, ЧТОБЫ СКОПИРОВАТЬ КОД"}</small></button>
         <div className="lobby-game-settings">
           <div className="lobby-panel-heading"><span className="eyebrow">ПРАВИЛА ИГРЫ</span><strong>{selectedActivity?.definition.displayName ?? room.gameId}</strong></div>
-          {isHost && room.gameId === "alias" ? <>
+          {isHost && draftGameId === "alias" ? <>
             <div className="lobby-settings-grid">
               <label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}))}/></label>
               <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}))}/></label>
