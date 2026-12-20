@@ -506,7 +506,6 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       }));
     }
     draftsDirty.current = true;
-    setCatalogOpen(false);
     setError("");
   };
   const catalogGames = games.filter(game => catalogKind !== "packs" && (game.definition.displayName + " " + game.definition.description).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
