@@ -105,7 +105,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         Shuffle(cards);
         var state = JsonSerializer.SerializeToElement(new AliasState(
             "playing", 1, 0, members.First(x => x.Team == 0).MemberId,
-            teamNames.ToDictionary((_, index) => index.ToString(), _ => 0),
+            Enumerable.Range(0, teamNames.Length).ToDictionary(index => index.ToString(), _ => 0),
             teamNames.ToDictionary((_, index) => index.ToString(), _ => 0), members,
             0, cards, packs, context.StartedAt.AddSeconds(duration), targetScore, duration, teamNames), StateJsonOptions);
         return new GameStartResult(true, null, state, new[]
