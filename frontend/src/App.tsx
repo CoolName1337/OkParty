@@ -5,6 +5,17 @@ import AliasGameRenderer from "./AliasGameRenderer";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
 
+const createCommandId = (): string => {
+  // randomUUID() is only exposed in secure contexts (HTTPS/localhost).
+  // getRandomValues() also works on ordinary HTTP LAN origins in modern browsers.
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+  return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
+};
 const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(path, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers } });
   if (!response.ok) {
@@ -354,23 +365,43 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   }, [room?.code, room?.gameId, room?.presetId]);
   useEffect(() => {
     if (!me?.isBigScreen) return;
+    const selector = [
+      ".big-screen-mode button:not(:disabled)", ".big-screen-mode select:not(:disabled)",
+      ".big-screen-mode input:not(:disabled)", ".big-screen-mode a[href]",
+      ".alias-session-shell.is-big-screen button:not(:disabled)",
+      ".alias-session-shell.is-big-screen a[href]"
+    ].join(", ");
     const onRemoteKey = (event: KeyboardEvent) => {
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
-      const buttons = Array.from(document.querySelectorAll< HTMLElement >(".big-screen-mode button:not(:disabled), .big-screen-mode select:not(:disabled), .big-screen-mode input:not(:disabled), .big-screen-mode a[href]"));
-      if (!buttons.length) return;
       const current = document.activeElement as HTMLElement | null;
       if (current && ["INPUT", "SELECT", "TEXTAREA"].includes(current.tagName)) return;
-      const currentRect = current?.getBoundingClientRect();
-      if (!currentRect) { buttons[0].focus(); event.preventDefault(); return; }
-      const cx = currentRect.left + currentRect.width / 2, cy = currentRect.top + currentRect.height / 2;
-      const candidates = buttons.map(button => { const rect = button.getBoundingClientRect(); return { button, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }; }).filter(item => item.button !== current && (event.key === "ArrowRight" ? item.x > cx : event.key === "ArrowLeft" ? item.x < cx : event.key === "ArrowDown" ? item.y > cy : item.y < cy));
-      candidates.sort((a,b) => Math.hypot(a.x-cx,a.y-cy)-Math.hypot(b.x-cx,b.y-cy));
-      if (candidates[0]) { candidates[0].button.focus(); event.preventDefault(); }
+      const controls = Array.from(document.querySelectorAll<HTMLElement>(selector))
+        .filter(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden");
+      if (!controls.length) return;
+      if (!current || current === document.body || !controls.includes(current)) {
+        controls[0].focus();
+        controls[0].scrollIntoView({ block: "nearest", inline: "nearest" });
+        event.preventDefault();
+        return;
+      }
+      const rect = current.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const candidates = controls.map(element => {
+        const target = element.getBoundingClientRect();
+        const dx = target.left + target.width / 2 - cx;
+        const dy = target.top + target.height / 2 - cy;
+        const primary = event.key === "ArrowRight" ? dx : event.key === "ArrowLeft" ? -dx : event.key === "ArrowDown" ? dy : -dy;
+        const cross = event.key === "ArrowLeft" || event.key === "ArrowRight" ? Math.abs(dy) : Math.abs(dx);
+        return { element, primary, score: primary + cross * 1.8 };
+      }).filter(item => item.element !== current && item.primary > 2);
+      candidates.sort((left, right) => left.score - right.score);
+      const next = candidates[0]?.element;
+      if (next) { next.focus(); next.scrollIntoView({ block: "nearest", inline: "nearest" }); event.preventDefault(); }
     };
     window.addEventListener("keydown", onRemoteKey);
     return () => window.removeEventListener("keydown", onRemoteKey);
-  }, [me?.isBigScreen]);
-  const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
+  }, [me?.isBigScreen]);  const selectedActivity = games.find(game => game.definition.gameId === draftGameId);
   const selectedActivityPreset = selectedActivity?.presets.find(preset => preset.presetId === draftPresetId) ?? selectedActivity?.presets[0];
   const compatiblePacks = availablePacks.filter(pack => selectedActivity?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
   const copy = async () => {
@@ -460,7 +491,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
     if (!session) return;
     setBusy(true);
     try {
-      await api(`/api/v1/rooms/${code}/commands`, { method: "POST", body: JSON.stringify({ commandId: crypto.randomUUID(), expectedVersion: session.version, commandType, payload }) });
+      await api(`/api/v1/rooms/${code}/commands`, { method: "POST", body: JSON.stringify({ commandId: createCommandId(), expectedVersion: session.version, commandType, payload }) });
       await refresh();
     } catch (e) { setError(prettyError(e)); await refresh().catch(() => undefined); } finally { setBusy(false); }
   };
@@ -483,7 +514,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
   if (active && room.gameId === "alias") {
-    return <main className={me.isBigScreen ? "alias-session-shell is-big-screen" : "alias-session-shell is-player-view"}>
+    return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
       {error && <div className="inline-error">{error}</div>}
     </main>;
