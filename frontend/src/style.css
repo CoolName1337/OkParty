@@ -763,21 +763,49 @@ body.tv-remote-active :is(button, a[href], select, input, textarea, [role='butto
 }
 
 
-/* TV lobby: keep the three-panel composition even when the browser reports a narrow CSS viewport. */
-@media (min-width: 761px) {
-  .lobby-screen.big-screen-mode {
-    height: calc(100svh - 134px);
+/* TV layout is a display characteristic, not the BigScreen player-role toggle.
+   The global remote handler adds tv-remote-active to body as soon as a TV remote is used. */
+@media (min-width: 681px) {
+  :is(.lobby-screen.big-screen-mode, body.tv-remote-active .lobby-screen) {
+    box-sizing: border-box;
+    height: calc(100svh - 76px);
+    max-height: calc(100svh - 76px);
+    min-height: 0;
     width: calc(100% - 48px);
-    padding-top: 8px;
-    padding-bottom: 8px;
+    padding: 8px 0;
+    overflow: hidden;
   }
-  .lobby-screen.big-screen-mode .room-lobby-layout {
+  :is(.lobby-screen.big-screen-mode, body.tv-remote-active .lobby-screen) .lobby-topbar {
+    flex: 0 0 40px;
+    min-height: 40px;
+  }
+  :is(.lobby-screen.big-screen-mode, body.tv-remote-active .lobby-screen) .room-lobby-layout {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
     grid-template-columns: minmax(0, .92fr) minmax(0, 1.3fr) minmax(0, .9fr);
     grid-template-rows: minmax(0, 1fr) 62px;
     gap: 12px;
   }
-  .lobby-screen.big-screen-mode .room-lobby-activity {
+  :is(.lobby-screen.big-screen-mode, body.tv-remote-active .lobby-screen) .room-lobby-panel {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  :is(.lobby-screen.big-screen-mode, body.tv-remote-active .lobby-screen) .room-lobby-activity {
     grid-column: auto;
+  }
+  :is(.lobby-screen.big-screen-mode, body.tv-remote-active .lobby-screen) .lobby-game-settings {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 680px) {
+  .lobby-screen.big-screen-mode,
+  body.tv-remote-active .lobby-screen {
+    height: auto;
+    max-height: none;
+    overflow: visible;
   }
 }
 
