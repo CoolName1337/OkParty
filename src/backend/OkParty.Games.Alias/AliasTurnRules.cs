@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace OkParty.Games.Alias;
 
-/// <summary>Small, deterministic game-rule operations shared by Alias turn transitions.</summary>
+/// <summary>Shared scoring and deck operations used by Alias turn transitions.</summary>
 internal static class AliasTurnRules
 {
     public static int CalculateScore(int turnStartingScore, IEnumerable<int> scoreDeltas) =>
