@@ -88,6 +88,7 @@ public sealed class RoomTests
     public void BigScreenMember_DoesNotCountTowardPlayerMinimumOrMaximum()
     {
         var room = CreateRoom(minimumPlayers: 2, maximumPlayers: 2);
+        room.SetBigScreen("host-id", true);
         room.AddMember("screen", "Living room TV", RoomRole.Player, DateTimeOffset.UtcNow, isBigScreen: true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
         Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
