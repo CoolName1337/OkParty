@@ -16,5 +16,6 @@
     <ProjectReference Include="../OkParty.Contracts/OkParty.Contracts.csproj" />
     <ProjectReference Include="../OkParty.Domain/OkParty.Domain.csproj" />
     <ProjectReference Include="../OkParty.Games.Alias/OkParty.Games.Alias.csproj" />
+    <ProjectReference Include="../OkParty.Games.Quiz/OkParty.Games.Quiz.csproj" />
   </ItemGroup>
 </Project>

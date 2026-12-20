@@ -48,6 +48,8 @@ jobs:
         run: dotnet test tests/OkParty.Domain.Tests/OkParty.Domain.Tests.csproj --configuration Release
       - name: Test Alias game module
         run: dotnet test tests/OkParty.Games.Alias.Tests/OkParty.Games.Alias.Tests.csproj --configuration Release
+      - name: Test Quiz game module
+        run: dotnet test tests/OkParty.Games.Quiz.Tests/OkParty.Games.Quiz.Tests.csproj --configuration Release
       - name: Test persistence and infrastructure
         run: dotnet test tests/OkParty.Infrastructure.Tests/OkParty.Infrastructure.Tests.csproj --configuration Release
 

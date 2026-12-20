@@ -1,6 +1,6 @@
 export type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean; teamId?: string | null };
 export type AliasSettings = { roundDurationSeconds: number; targetScore: number; teamCount: number; teamOneName: string; teamTwoName: string; teamThreeName: string; teamFourName: string; teamFiveName: string; teamSixName: string; teamSevenName: string; teamEightName: string; skipPenalty: boolean; completeLastWordAfterTimeout: boolean; };
-export type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; defaultSettings?: { roundDurationSeconds: number; targetScore: number }; settingsSchema?: Record<string, unknown> };
+export type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; defaultSettings?: Record<string, unknown>; settingsSchema?: Record<string, unknown> };
 export type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; capabilities?: number; supportedContentTypeIds?: string[] }; presets: Preset[] };
 export type RoomSettings = Record<string, unknown>;
 export type Room = { id: string; code: string; joinUrl: string; gameId: string; presetId: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; settings: RoomSettings; status: string; members: Member[]; contentPacks?: { contentId: string; contentTypeId: string; version: number; title: string }[] };
@@ -8,4 +8,7 @@ export type GameState = { phase: string; round: number; currentTeam: number; cur
 export type Session = { gameId: string; version: number; state: GameState };
 export type Account = { userId: string; email: string; displayName: string; authenticated: boolean };
 export type ContentItem = { id: string; contentTypeId: string; title: string; description: string | null; visibility: string; status: string; currentVersion: number; createdAt: string; updatedAt: string };
-export type ContentDocument = { item: ContentItem; schemaVersion: number; payload: { words: { text: string; difficulty?: string; category?: string }[] } };
+export type MediaAssetReference = { mediaAssetId: string; contentType: string; fileName: string; altText?: string; mediaUrl?: string };
+export type QuizMediaContent = MediaAssetReference;
+export type QuizQuestionContent = { prompt: string; options: { id: string; text: string }[]; correctOptionId: string; explanation?: string; media?: QuizMediaContent[] };
+export type ContentDocument = { item: ContentItem; schemaVersion: number; payload: { words?: { text: string; difficulty?: string; category?: string }[]; questions?: QuizQuestionContent[] } };

@@ -17,3 +17,6 @@ frontend/.vite/
 
 # Local load-test results
 tests/load/results-*.json
+
+# Local media object storage
+src/backend/OkParty.Api/data/media/
