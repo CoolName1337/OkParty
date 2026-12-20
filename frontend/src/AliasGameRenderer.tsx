@@ -75,7 +75,8 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
     pointer.current = null;
     resetWordCard(event.currentTarget);
   };
-  const scoreboard = <div className="alias-player-scores">{scores.map(key=><div className={Number(key)===active.currentTeam?"active":""} key={key}><span>{aliasTeamNames[Number(key)] ?? ("Команда "+(Number(key)+1))}</span><strong>{active.scores[key] ?? 0}</strong></div>)}</div>;
+  const formatScore = (value: number) => value < 0 ? `-${Math.abs(value)}` : String(value);
+  const scoreboard = <div className="alias-player-scores">{scores.map(key => { const score = active.scores[key] ?? 0; return <div className={Number(key) === active.currentTeam ? "active" : ""} key={key}><span>{aliasTeamNames[Number(key)] ?? ("Команда " + (Number(key) + 1))}</span><strong className={score < 0 ? "is-negative" : undefined} aria-label={`Счёт: ${score}`}>{formatScore(score)}</strong></div>; })}</div>;
   const reviewPanel = <section className="alias-review-panel">
     <div className="eyebrow">ПРОВЕРКА РАУНДА · {aliasTeamNames[active.currentTeam] ?? "Команда"}</div>
     <h2>Результаты хода</h2>
@@ -92,7 +93,7 @@ export default function AliasGameRenderer({ active, me, isHost, myTurn, busy, se
   if (active.phase === "completed") return <div className="alias-completed-view">
     <div className="eyebrow">ALIAS · МАТЧ ЗАВЕРШЁН</div>
     <h1>{tied ? "Ничья!" : "Победила " + (aliasTeamNames[Number(winner)] ?? "команда") + "!"}</h1>
-    <div className="alias-final-scores">{scores.map(key=><div key={key}><span>{aliasTeamNames[Number(key)] ?? ("Команда " + (Number(key)+1))}</span><strong>{active.scores[key]}</strong></div>)}</div>
+    <div className="alias-final-scores">{scores.map(key => { const score = active.scores[key] ?? 0; return <div key={key}><span>{aliasTeamNames[Number(key)] ?? ("Команда " + (Number(key) + 1))}</span><strong className={score < 0 ? "is-negative" : undefined}>{formatScore(score)}</strong></div>; })}</div>
     {isHost && <button className="button primary" disabled={busy} onClick={onReturnToLobby}><RotateCcw size={18}/> Вернуться в комнату</button>}
     {!isHost && <p>Ожидаем организатора — он вернёт всех в комнату.</p>}
   </div>;
