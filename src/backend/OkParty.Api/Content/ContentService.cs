@@ -147,6 +147,41 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
             request.Description?.Trim(), "Private", "Draft", nextVersion, now, now);
     }
 
+    public async Task<bool> DeleteOwnedAsync(Guid ownerUserId, Guid contentId, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var find = new NpgsqlCommand(
+            "SELECT 1 FROM content_items WHERE id = @id AND owner_user_id = @owner_id FOR UPDATE",
+            connection, transaction))
+        {
+            find.Parameters.AddWithValue("id", contentId);
+            find.Parameters.AddWithValue("owner_id", ownerUserId);
+            if (await find.ExecuteScalarAsync(ct) is null) return false;
+        }
+
+        // Remove dependent audit/report/version rows explicitly so deletion works
+        // independently of database FK cascade configuration.
+        foreach (var table in new[] { "content_reports", "content_moderation_events", "content_versions" })
+        {
+            await using var dependent = new NpgsqlCommand(
+                $"DELETE FROM {table} WHERE content_id = @id", connection, transaction);
+            dependent.Parameters.AddWithValue("id", contentId);
+            await dependent.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var delete = new NpgsqlCommand(
+            "DELETE FROM content_items WHERE id = @id AND owner_user_id = @owner_id",
+            connection, transaction))
+        {
+            delete.Parameters.AddWithValue("id", contentId);
+            delete.Parameters.AddWithValue("owner_id", ownerUserId);
+            var deleted = await delete.ExecuteNonQueryAsync(ct) > 0;
+            await transaction.CommitAsync(ct);
+            return deleted;
+        }
+    }
+
     private static void ValidateMetadata(string title, string? description)
     {
         if (string.IsNullOrWhiteSpace(title) || title.Trim().Length is < 3 or > 100)
