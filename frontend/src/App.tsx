@@ -300,6 +300,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const draftsDirty = useRef(false);
   const saveInFlight = useRef(false);
   const saveAgain = useRef(false);
+  const saveActivityRef = useRef<() => Promise<void>>(async () => undefined);
   const [clockNow, setClockNow] = useState(Date.now());
   const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4", teamFiveName: "Команда 5", teamSixName: "Команда 6", teamSevenName: "Команда 7", teamEightName: "Команда 8" });
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
@@ -411,8 +412,9 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         })
       });
       setRoom(updated);
-    } catch (e) { setError(prettyError(e)); } finally { saveInFlight.current = false; if (saveAgain.current) { saveAgain.current = false; window.setTimeout(() => void saveActivity(), 0); } }
+    } catch (e) { setError(prettyError(e)); } finally { saveInFlight.current = false; if (saveAgain.current) { saveAgain.current = false; window.setTimeout(() => void saveActivityRef.current(), 0); } }
   };
+  saveActivityRef.current = saveActivity;
   useEffect(() => {
     if (!room || !me || me.role !== "Host" || room.status !== "Waiting" || !draftsDirty.current) return;
     const timer = window.setTimeout(() => { void saveActivity(); }, 650);
@@ -497,7 +499,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
         <div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ КОМНАТЫ</div><h3>Игроки <span>{playerCount} / {room.maximumPlayers}</span></h3></div></div>
         <div className="players-list">{room.members.filter(member=>!member.isBigScreen).map((member,index) => <div className="player player-managed" key={member.memberId}>
           <div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div>
-          <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : member.role === "Spectator" ? "Зритель" : "Игрок"}{member.teamId != null ? ` · ${member.teamId}` : ""}</span></div>
+          <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : member.role === "Spectator" ? "Зритель" : "Игрок"}{member.teamId != null ? ` · ${teamNames[Number(member.teamId)] ?? "Команда"}` : ""}</span></div>
           {member.role === "Host" && <Crown size={16} className="crown"/>}<span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>
           {isHost && member.memberId !== me.memberId && <div className="member-admin"><select aria-label={`Роль игрока ${member.displayName}`} value={member.role} disabled={busy} onChange={e=>void changeMemberRole(member.memberId,e.target.value)}><option value="Player">Игрок</option>{room.allowSpectators && <option value="Spectator">Зритель</option>}</select><button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button></div>}
 {room.gameId === "alias" && !member.isBigScreen && (member.role === "Player" || member.role === "Host") && <select className="member-team-select" aria-label={`Команда игрока ${member.displayName}`} value={member.teamId ?? ""} onChange={e=>void assignTeam(member.memberId,e.target.value)}><option value="">Автораспределение</option>{teamNames.slice(0,teamCount).map((name,index)=><option key={index} value={String(index)}>{name}</option>)}</select>}
