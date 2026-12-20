@@ -301,7 +301,7 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
   const [inviteCopied, setInviteCopied] = useState(false);
   const draftsDirty = useRef(false);
   const [clockNow, setClockNow] = useState(Date.now());
-  const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamOneName: "Команда 1", teamTwoName: "Команда 2" });
+  const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamMode: "balanced", teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4" });
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
   const [draftAllowSpectators, setDraftAllowSpectators] = useState(false);
   const [draftGameId, setDraftGameId] = useState("");
@@ -481,14 +481,12 @@ function RoomPage({ code, games, onBack }: { code: string; games: Game[]; onBack
           <div className="lobby-panel-heading"><span className="eyebrow">ПРАВИЛА ИГРЫ</span><strong>{selectedActivity?.definition.displayName ?? room.gameId}</strong></div>
           {isHost && draftGameId === "alias" ? <>
             <div className="lobby-settings-grid">
-              <label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}));draftsDirty.current=true}/></label>
-              <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}));draftsDirty.current=true}/></label>
-              <label className="field"><span>КОМАНДЫ</span><select value={draftSettings.teamMode} onChange={e=>setDraftSettings(v=>({...v,teamMode:e.target.value}));draftsDirty.current=true}><option value="balanced">Автоматически</option><option value="manual">Вручную</option></select></label>
+              <label className="field"><span>ВРЕМЯ РАУНДА · СЕК</span><input type="number" min={30} max={180} step={15} value={draftSettings.roundDurationSeconds} onChange={e=>{setDraftSettings(v=>({...v,roundDurationSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
+              <label className="field"><span>ЦЕЛЬ · ОЧКОВ</span><input type="number" min={5} max={200} value={draftSettings.targetScore} onChange={e=>{setDraftSettings(v=>({...v,targetScore:Number(e.target.value)}));draftsDirty.current=true;}}/></label>
+              <label className="field"><span>РАСПРЕДЕЛЕНИЕ</span><select value={draftSettings.teamMode} onChange={e=>{setDraftSettings(v=>({...v,teamMode:e.target.value}));draftsDirty.current=true;}}><option value="balanced">Автоматически</option><option value="manual">Вручную</option></select></label>
+              <label className="field"><span>КОЛИЧЕСТВО КОМАНД</span><select value={teamCount} onChange={e=>{setDraftSettings(v=>({...v,teamCount:Number(e.target.value)}));draftsDirty.current=true;}}>{[2,3,4].map(count=><option key={count} value={count}>{count}</option>)}</select></label>
             </div>
-            <div className="team-name-fields">
-              <label className="field"><span>КОМАНДА 1</span><input value={draftSettings.teamOneName} onChange={e=>setDraftSettings(v=>({...v,teamOneName:e.target.value}));draftsDirty.current=true}/></label>
-              <label className="field"><span>КОМАНДА 2</span><input value={draftSettings.teamTwoName} onChange={e=>setDraftSettings(v=>({...v,teamTwoName:e.target.value}));draftsDirty.current=true}/></label>
-            </div>
+            <div className="team-name-fields">{teamNames.slice(0,teamCount).map((teamName,index)=><label className="field" key={index}><span>КОМАНДА {index+1}</span><input value={teamName} onChange={e=>{const key=["teamOneName","teamTwoName","teamThreeName","teamFourName"][index] as keyof AliasSettings;setDraftSettings(v=>({...v,[key]:e.target.value}));draftsDirty.current=true;}}/></label>)}</div>
           </> : <p className="lobby-settings-placeholder">{isHost ? "Для этого режима пока нет дополнительных правил." : "Настройки игры доступны организатору."}</p>}
           {isHost && <small className="lobby-autosave-note">Изменения сохраняются автоматически</small>}
         </div>
