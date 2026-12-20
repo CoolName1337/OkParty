@@ -1818,19 +1818,24 @@ body.alias-bigscreen-active .app-shell > .footer,
 }
 
 /* Consistent safe margins for controllers and shared screens, including device safe areas. */
-.quiz-session-shell { box-sizing:border-box; width:100%; min-height:calc(100dvh - 76px); padding:clamp(12px,2vw,28px); }
-.quiz-session-shell.is-player-view { min-height:calc(100dvh - 76px); padding:12px 14px calc(18px + env(safe-area-inset-bottom)); }
-.quiz-session-shell.is-big-screen { min-height:calc(100dvh - 76px); padding:clamp(18px,2.5vw,36px); }
+.quiz-session-shell { box-sizing:border-box; width:100%; min-height:calc(100dvh - 76px); padding:0; }
+.quiz-session-shell.is-player-view { min-height:calc(100dvh - 76px); padding:0; }
+.quiz-session-shell.is-big-screen { min-height:calc(100dvh - 76px); padding:0; }
 .quiz-screen-shell { box-sizing:border-box; width:100%; height:auto; min-height:calc(100dvh - 76px); padding:clamp(18px,2.5vw,36px); }
 .quiz-screen-shell.is-big-screen { min-height:calc(100dvh - 76px); }
 .quiz-player-shell { box-sizing:border-box; width:min(720px,100%); min-height:calc(100dvh - 76px); margin:0 auto; padding:16px 14px calc(24px + env(safe-area-inset-bottom)); }
-.alias-session-shell { box-sizing:border-box; width:100%; min-height:calc(100dvh - 76px); padding:clamp(12px,2vw,28px); }
-.alias-session-shell.is-player-view { padding:12px 14px calc(22px + env(safe-area-inset-bottom)); }
-.alias-session-shell.is-big-screen { padding:clamp(18px,2.5vw,36px); }
+.alias-session-shell { box-sizing:border-box; width:100%; min-height:calc(100dvh - 76px); padding:0; }
+.alias-session-shell.is-player-view { padding:0; }
+.alias-session-shell.is-big-screen { padding:0; }
 .alias-player-view { box-sizing:border-box; min-height:calc(100dvh - 76px); padding:14px 12px calc(22px + env(safe-area-inset-bottom)); }
 .alias-bigscreen-view { box-sizing:border-box; min-height:calc(100dvh - 76px); padding:clamp(18px,2.5vw,36px); }
 @media(max-width:640px) {
   .quiz-session-shell.is-player-view { padding-inline:12px; }
   .quiz-player-shell { padding-inline:12px; }
   .alias-session-shell.is-player-view { padding-inline:12px; }
+}
+
+@media(max-width:640px) {
+  .quiz-player-shell { padding-inline:14px; }
+  .alias-player-view { padding-inline:14px; }
 }
