@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, FileText, LoaderCircle, LockKeyhole, Plus, X } from "lucide-react";
 import type { Account, ContentItem, QuizMediaContent, QuizQuestionContent } from "./ui-models";
+import MediaAssetPicker from "./MediaAssetPicker";
 
 const request = async <T,>(path:string, init?:RequestInit):Promise<T> => {
   const response = await fetch(path,{...init,credentials:"include",headers:{"Content-Type":"application/json",...init?.headers}});
@@ -31,18 +32,7 @@ export default function QuizContentStudio({account,onBack}:{account:Account|null
     }catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setBusy(false);}
   };
   const update=(index:number,patch:Partial<QuestionDraft>)=>setQuestions(current=>current.map((q,i)=>i===index?{...q,...patch}:q));
-  const uploadMedia=async(index:number,file:File)=>{
-    if(file.size>100*1024*1024){setError("Файл больше 100 МБ.");return;}
-    setBusy(true);setError("");
-    try{
-      const form=new FormData();form.append("file",file);
-      const response=await fetch("/api/v1/media",{method:"POST",credentials:"include",body:form});
-      if(!response.ok){let message="Не удалось загрузить медиа";try{const body=await response.json();message=body.error??message;}catch{}throw new Error(message);}
-      const asset=await response.json() as {id:string;fileName:string;contentType:string};
-      setQuestions(current=>current.map((q,i)=>i===index?{...q,media:[...q.media,{mediaAssetId:asset.id,fileName:asset.fileName,contentType:asset.contentType,altText:""}]}:q));
-    }catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки медиа");}finally{setBusy(false);}
-  };
-  const removeMedia=(index:number,assetId:string)=>setQuestions(current=>current.map((q,i)=>i===index?{...q,media:q.media.filter(x=>x.mediaAssetId!==assetId)}:q));
+
   const save=async()=>{
     if(!title.trim()){setError("Добавь название квиза.");return;}
     if(!questions.length||questions.some(q=>!q.prompt.trim()||q.options.filter(o=>o.text.trim()).length<2||!q.options.some(o=>o.id===q.correctOptionId&&o.text.trim()))){setError("У каждого вопроса должно быть минимум два варианта и выбран правильный ответ.");return;}
@@ -67,7 +57,7 @@ export default function QuizContentStudio({account,onBack}:{account:Account|null
           <div className="quiz-builder-question-head"><strong>Вопрос {index+1}</strong>{questions.length>1&&<button type="button" onClick={()=>setQuestions(current=>current.filter((_,i)=>i!==index))}><X size={15}/></button>}</div>
           <label className="field"><span>ТЕКСТ ВОПРОСА</span><textarea rows={2} maxLength={1000} value={q.prompt} onChange={e=>update(index,{prompt:e.target.value})} placeholder="Напиши вопрос…"/></label>
           <div className="quiz-builder-options"><div className="eyebrow">ВАРИАНТЫ · ОТМЕТЬ ПРАВИЛЬНЫЙ</div>{q.options.map((option,optionIndex)=><label className="quiz-builder-option" key={option.id}><input type="radio" name={"correct-"+index} checked={q.correctOptionId===option.id} onChange={()=>update(index,{correctOptionId:option.id})}/><span>{String.fromCharCode(65+optionIndex)}</span><input maxLength={300} value={option.text} onChange={e=>update(index,{options:q.options.map(o=>o.id===option.id?{...o,text:e.target.value}:o)})} placeholder={"Вариант "+(optionIndex+1)}/></label>)}</div>
-          <div className="quiz-media-editor"><div className="eyebrow">МЕДИА К ВОПРОСУ</div><label className="button secondary quiz-media-upload"><Plus size={15}/> Добавить фото, GIF, видео или аудио<input type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg,audio/mp4" disabled={busy} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadMedia(index,file);e.currentTarget.value="";}} hidden/></label>{q.media.map(asset=><div className="quiz-media-asset" key={asset.mediaAssetId}><span>{asset.contentType.startsWith("image/")?"Изображение":asset.contentType.startsWith("video/")?"Видео":"Аудио"}</span><strong>{asset.fileName}</strong><button type="button" onClick={()=>removeMedia(index,asset.mediaAssetId)} aria-label="Удалить медиа"><X size={14}/></button></div>)}</div>
+          <MediaAssetPicker value={q.media} disabled={busy} onChange={media=>update(index,{media})}/>
           <label className="field"><span>ПОЯСНЕНИЕ · НЕОБЯЗАТЕЛЬНО</span><input maxLength={1000} value={q.explanation} onChange={e=>update(index,{explanation:e.target.value})} placeholder="Интересный факт после ответа"/></label>
         </article>)}
         <button className="button secondary wide" disabled={questions.length>=500} onClick={()=>setQuestions(current=>[...current,blankQuestion()])}><Plus size={16}/> Добавить вопрос</button>
