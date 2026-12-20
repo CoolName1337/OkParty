@@ -342,10 +342,10 @@ public sealed class AliasGameModuleTests
             new GameCommandContext("room-1", "room-1", "p1", "correct-1", 1, startedAt.AddSeconds(1)),
             "alias.correct", payload.RootElement);
         var second = _module.HandleCommand(first.State,
-            new GameCommandContext("room-1", "room-1", "p2", "skip-1", 2, startedAt.AddSeconds(2)),
+            new GameCommandContext("room-1", "room-1", "p1", "skip-1", 2, startedAt.AddSeconds(2)),
             "alias.skip", payload.RootElement);
         var penalty = _module.HandleCommand(second.State,
-            new GameCommandContext("room-1", "room-1", "p3", "penalty-1", 3, startedAt.AddSeconds(3)),
+            new GameCommandContext("room-1", "room-1", "p1", "penalty-1", 3, startedAt.AddSeconds(3)),
             "alias.penalty", payload.RootElement);
 
         Assert.True(penalty.Accepted);
