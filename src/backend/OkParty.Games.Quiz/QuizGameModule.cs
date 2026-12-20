@@ -205,8 +205,9 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
         {
             projected["correctOptionId"]=current.Questions[current.QuestionIndex].CorrectOptionId;
             projected["explanation"]=current.Questions[current.QuestionIndex].Explanation;
+            projected["answerTimesMilliseconds"]=JsonSerializer.SerializeToNode(current.Answers.ToDictionary(x=>x.Key,x=>x.Value.ElapsedMilliseconds,StringComparer.Ordinal),JsonOptions);
         }
-        else{projected.Remove("correctOptionId");projected.Remove("explanation");}
+        else{projected.Remove("correctOptionId");projected.Remove("explanation");projected.Remove("answerTimesMilliseconds");}
         projected["myAnswer"]=current.Answers.TryGetValue(viewer.MemberId,out var answer)?answer.OptionId:null;
         projected["myAnswerElapsedMilliseconds"]=current.Answers.TryGetValue(viewer.MemberId,out answer)?answer.ElapsedMilliseconds:null;
         projected["myPointsEarned"]=current.PointsEarned?.GetValueOrDefault(viewer.MemberId) ?? 0;
