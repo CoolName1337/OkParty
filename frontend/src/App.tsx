@@ -418,12 +418,15 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
   const sorted = [...filtered].sort((a,b) => sort === "name" ? a.title.localeCompare(b.title, "ru") : b.updatedAt.localeCompare(a.updatedAt));
   return <main className="studio-wrap studio-catalog-wrap">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
-    <header className="studio-catalog-header"><div><span className="eyebrow">OKPARTY · STUDIO</span><h1>Твоя <em>коллекция.</em></h1><p>Все твои наборы в одном месте. Выбирай пак для игры или открывай его конструктор.</p></div><div className="studio-create-actions"><button className="button secondary" onClick={() => { reset(); setBuilder("alias"); }}><Plus size={16}/> Пак Alias</button><button className="button primary" onClick={() => { setQuizInitialId(null); setBuilder("quiz"); }}><Plus size={16}/> Квиз</button></div></header>
+    <header className="studio-catalog-header"><div><span className="eyebrow">OKPARTY · STUDIO</span><h1>Твоя <em>коллекция.</em></h1><p>Все твои наборы в одном месте. Выбирай пак для игры или открывай его конструктор.</p></div></header>
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Создавать и хранить собственные паки можно после входа.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a></section> : <>
       <div className="studio-catalog-toolbar"><label className="room-catalog-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти свой пак…"/></label><button className="room-catalog-sort-button" onClick={() => setSort(value => value === "updated" ? "name" : "updated")}><Filter size={16}/>{sort === "updated" ? "Сначала новые" : "По названию"}<ChevronDown size={14}/></button></div>
       <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button></div>
       <section className="studio-owned-section"><div className="room-catalog-section-title"><div><span className="eyebrow">ТВОЯ БИБЛИОТЕКА</span><h2>Мои паки</h2></div><small>{sorted.length} наборов</small></div>
-        <div className="studio-owned-grid">{sorted.map(item => {
+        <div className="studio-owned-grid">
+          {typeFilter === "alias.words" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { reset(); setBuilder("alias"); }}><div className="studio-owned-art alias"><Plus size={27}/><span>ALIAS</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать пак Alias</h3><p>Добавь слова и выражения для своей компании.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
+          {typeFilter === "quiz.questions" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("quiz"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>QUIZ</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать квиз</h3><p>Составь вопросы, варианты и правильные ответы.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
+          {sorted.map(item => {
           const quiz = item.contentTypeId === "quiz.questions";
           const published = item.status.toLowerCase() === "published";
           const gameName = quiz ? "Quiz" : "Alias";
@@ -489,6 +492,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const saveInFlight = useRef(false);
   const saveAgain = useRef(false);
   const saveActivityRef = useRef<() => Promise<void>>(async () => undefined);
+  const refreshSequence = useRef(0);
   const [clockNow, setClockNow] = useState(Date.now());
   const [draftSettings, setDraftSettings] = useState<AliasSettings>({ roundDurationSeconds: 60, targetScore: 30, teamCount: 2, teamOneName: "Команда 1", teamTwoName: "Команда 2", teamThreeName: "Команда 3", teamFourName: "Команда 4", teamFiveName: "Команда 5", teamSixName: "Команда 6", teamSevenName: "Команда 7", teamEightName: "Команда 8", skipPenalty: false, completeLastWordAfterTimeout: true });
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
@@ -499,10 +503,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [availablePacks, setAvailablePacks] = useState<ContentItem[]>([]);
   const [ownedPackIds, setOwnedPackIds] = useState<string[]>([]);
   const refresh = useCallback(async () => {
+    const requestSequence = ++refreshSequence.current;
     const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me`);
+    if (requestSequence !== refreshSequence.current) return;
     setRoom(result.room); setMe(result.member);
     if (result.room.status === "InGame") {
       const current = await api<Session>(`/api/v1/rooms/${code}/game`);
+      if (requestSequence !== refreshSequence.current) return;
       setSession(current);
     } else setSession(null);
   }, [code]);
@@ -701,7 +708,11 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const kickMember = async (memberId: string) => {
     // Native confirm dialogs are unreliable or invisible in TV browsers.
     setBusy(true); setError("");
-    try { setRoom(await api<Room>(`/api/v1/rooms/${code}/members/${memberId}`, { method: "DELETE" })); }
+    try {
+      const updated = await api<Room>(`/api/v1/rooms/${code}/members/${memberId}`, { method: "DELETE" });
+      refreshSequence.current++;
+      setRoom(updated);
+    }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const returnToLobby = async () => {
@@ -751,7 +762,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
-      <QuizGameRenderer active={active as unknown as QuizState} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>
+      <QuizGameRenderer active={{
+        ...(active as unknown as QuizState),
+        players: (active as unknown as QuizState).players.filter(player => room.members.some(member => member.memberId === player.memberId)),
+        scores: Object.fromEntries(Object.entries((active as unknown as QuizState).scores).filter(([memberId]) => room.members.some(member => member.memberId === memberId))),
+        currentStreaks: Object.fromEntries(Object.entries((active as unknown as QuizState).currentStreaks ?? {}).filter(([memberId]) => room.members.some(member => member.memberId === memberId))),
+        bestStreaks: Object.fromEntries(Object.entries((active as unknown as QuizState).bestStreaks ?? {}).filter(([memberId]) => room.members.some(member => member.memberId === memberId)))
+      }} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>
       {error && <div className="inline-error">{error}</div>}
     </div>;
   }
