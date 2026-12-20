@@ -176,7 +176,7 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
             reader.GetFieldValue<DateTimeOffset>(8));
 }
 
-public sealed class ContentValidationException(string errorCode) : Exception(errorCode)
+public class ContentValidationException(string errorCode) : Exception(errorCode)
 {
     public string ErrorCode { get; } = errorCode;
 }
