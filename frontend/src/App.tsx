@@ -538,6 +538,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [leaveArmed, setLeaveArmed] = useState(false);
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -558,6 +559,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [previewPackId, setPreviewPackId] = useState<string | null>(null);
   const [sheetTop, setSheetTop] = useState(76);
   const sheetRef = useRef<HTMLElement | null>(null);
+  const onBackRef = useRef(onBack);
+  useEffect(() => { onBackRef.current = onBack; }, [onBack]);
   useEffect(() => {
     if (sheetMode !== "full") { setCatalogRender(true); return; }
     const t = window.setTimeout(() => setCatalogRender(false), 640);
@@ -574,11 +577,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     return () => window.removeEventListener("keydown", onKey);
   }, [sheetMode]);
   useEffect(() => {
-    const measure = () => { const el = sheetRef.current; if (el) setSheetTop(el.offsetTop); };
+    if (sheetMode !== "full") return;
+    const measure = () => { const el = sheetRef.current; if (el) setSheetTop(el.getBoundingClientRect().top); };
     measure();
+    const settled = window.setTimeout(measure, 520);
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [room?.status]);
+    return () => { window.clearTimeout(settled); window.removeEventListener("resize", measure); };
+  }, [room?.status, sheetMode]);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [catalogGameFilter, setCatalogGameFilter] = useState("all");
   const [catalogSort, setCatalogSort] = useState<"popular" | "name" | "newest">("popular");
@@ -624,6 +629,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     let disposed = false;
     const connection = new HubConnectionBuilder().withUrl("/hubs/rooms").withAutomaticReconnect().configureLogging(LogLevel.Warning).build();
     const sync = () => { if (!disposed) void refresh().catch(e => setError(prettyError(e))); };
+    const closed = () => { if (!disposed) onBackRef.current(); };
+    connection.on("RoomClosed", closed);
     connection.on("RoomChanged", sync);
     connection.on("RoomGameStarted", sync);
     connection.on("GameVersionAdvanced", sync);
@@ -637,6 +644,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       .catch(e => { if (!disposed) console.warn("SignalR connection unavailable; REST fallback remains active.", e); });
     return () => {
       disposed = true;
+      connection.off("RoomClosed", closed);
       connection.off("RoomChanged", sync);
       connection.off("RoomGameStarted", sync);
       connection.off("GameVersionAdvanced", sync);
@@ -821,6 +829,14 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
+  const leaveRoom = async () => {
+    setBusy(true); setError("");
+    try {
+      await api(`/api/v1/rooms/${code}/leave`, { method: "POST", body: "{}" });
+      onBack();
+    } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); setLeaveArmed(false); }
+  };
   const returnToLobby = async () => {
     setBusy(true); setError("");
     try { const updated = await api<Room>(`/api/v1/rooms/${code}/return-to-lobby`, { method: "POST", body: "{}" }); setRoom(updated); setSession(null); }
@@ -904,7 +920,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       </div>
     </div>
     <div className="lobby-topbar">
-      <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}<div className="room-head-actions"/>
+      <div className="lobby-topbar-spacer"/>{isHost && <button className={me.isBigScreen ? "bigscreen-toggle active" : "bigscreen-toggle"} onClick={toggleDisplayMode}><MonitorPlay size={17}/><span>BigScreen</span><i/><small>{me.isBigScreen ? "Общий экран · не занимает место игрока" : "Ты участвуешь как игрок"}</small></button>}
+      <div className="room-head-actions"><button className="button secondary" disabled={busy} onClick={() => { if (!leaveArmed) { setLeaveArmed(true); window.setTimeout(() => setLeaveArmed(false), 3500); return; } void leaveRoom(); }}>{leaveArmed ? "Подтвердить" : isHost ? "Закрыть комнату" : "Выйти из комнаты"}</button></div>
     </div>
     <div className="room-lobby-layout">
       <section className="room-lobby-panel room-lobby-activity">
@@ -919,7 +936,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           <div className="activity-facts"><span>{room.minimumPlayers}–{room.maximumPlayers} игроков</span><span>{selectedActivityPreset?.displayName ?? "Стандартные правила"}</span></div>
           {currentPackTitles.length > 0 && <div className="activity-selected-packs"><small>ВЫБРАННЫЕ ПАКИ</small>{room.contentPacks?.map(pack=>{const item=availablePacks.find(value=>value.id===pack.contentId);return <div className="activity-selected-pack-row" key={pack.contentId}><span>{pack.title}</span>{account?.authenticated && item && !ownedPackIds.includes(item.id) && <button type="button" onClick={()=>{setReportingPack(item);setReportReason("inappropriate");setReportDetails("");}}><Flag size={12}/> Пожаловаться</button>}</div>;})}</div>}
         </div>
-        {isHost && <div className="activity-card-actions">
+        {isHost && (draftGameId === "alias" || draftGameId === "quiz") && <div className="activity-card-actions">
           <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><SlidersHorizontal size={17}/> Настройки игры</button>
         </div>}
       </section>

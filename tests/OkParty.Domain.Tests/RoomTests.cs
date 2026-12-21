@@ -222,6 +222,30 @@ public sealed class RoomTests
         Assert.Throws<InvalidOperationException>(() => room.UpdateGameSetup("host-id", nextSetup));
     }
 
+
+    [Fact]
+    public void MemberCanLeaveWaitingRoom_ButHostMustCloseIt()
+    {
+        var room = CreateRoom();
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+
+        room.Leave("player-1");
+
+        Assert.DoesNotContain(room.Members, member => member.MemberId == "player-1");
+        Assert.Throws<InvalidOperationException>(() => room.Leave("host-id"));
+    }
+
+    [Fact]
+    public void MemberCannotLeaveRoomWhileGameIsRunning()
+    {
+        var room = CreateRoom(minimumPlayers: 2);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.Start("host-id");
+
+        Assert.Throws<InvalidOperationException>(() => room.Leave("player-1"));
+        Assert.Contains(room.Members, member => member.MemberId == "player-1");
+    }
+
     [Fact]
     public void OnlyHostCanStartAndCloseRoom()
     {

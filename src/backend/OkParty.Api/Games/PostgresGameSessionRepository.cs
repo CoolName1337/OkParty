@@ -37,9 +37,22 @@ public sealed class PostgresGameSessionRepository(NpgsqlDataSource dataSource) :
 
     public async Task DeleteAsync(string roomId, CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand("DELETE FROM game_sessions WHERE room_id = @room_id");
-        command.Parameters.AddWithValue("room_id", roomId);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        await using (var outbox = new NpgsqlCommand("DELETE FROM outbox_events WHERE room_id = @room_id", connection, transaction))
+        {
+            outbox.Parameters.AddWithValue("room_id", roomId);
+            await outbox.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var session = new NpgsqlCommand("DELETE FROM game_sessions WHERE room_id = @room_id", connection, transaction))
+        {
+            session.Parameters.AddWithValue("room_id", roomId);
+            await session.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<string?> GetCommandResultAsync(string roomId, string commandId, CancellationToken cancellationToken)

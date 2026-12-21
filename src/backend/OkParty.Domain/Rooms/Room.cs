@@ -85,6 +85,15 @@ public sealed class Room
         _members.RemoveAll(x => x.MemberId == memberId);
     }
 
+    public void Leave(string memberId)
+    {
+        EnsureWaiting();
+        if (memberId == HostMemberId)
+            throw new InvalidOperationException("The host must close the room instead of leaving it.");
+        if (_members.RemoveAll(member => member.MemberId == memberId) == 0)
+            throw new InvalidOperationException("Room member was not found.");
+    }
+
     public void SetMemberRole(string requesterMemberId, string memberId, RoomRole role)
     {
         EnsureWaiting();

@@ -1,10 +1,107 @@
-import {useEffect,useState} from "react";import {BookOpen,Check,Eye,Flag,RotateCcw} from "lucide-react";import type {Member} from "./ui-models";
-type Player={memberId:string;displayName:string;identity:string|null;guessed:boolean;attempts:number};export type WhoAmIState={phase:"playing"|"completed";players:Player[];maxAttempts:number;showHints:boolean;winnerMemberId?:string|null};
-export default function WhoAmIGameRenderer({active,me,isHost,busy,send,onReturnToLobby}:{active:WhoAmIState;me:Member;isHost:boolean;busy:boolean;send:(command:"whoami.guess"|"whoami.host.reveal",payload?:Record<string,unknown>)=>void;onReturnToLobby:()=>void}){
- const [guess,setGuess]=useState("");const noteKey="okparty:whoami-notes:"+me.memberId;const[notes,setNotes]=useState(()=>{try{return localStorage.getItem(noteKey)??"";}catch{return "";}});useEffect(()=>{try{localStorage.setItem(noteKey,notes);}catch{}},[noteKey,notes]);const own=active.players.find(p=>p.memberId===me.memberId);const big=me.isBigScreen;const done=active.phase==="completed";
- return <main className={big?"whoami-shell whoami-big-screen":"whoami-shell whoami-player"}><header className="whoami-header"><div><span className="eyebrow">OKPARTY · WHO AM I?</span><h1>Кто я?</h1></div><span className="whoami-progress">{active.players.filter(p=>p.guessed).length} / {active.players.length} угадали</span></header>
- <section className="whoami-grid">{active.players.map(p=><article className={"whoami-card "+(p.guessed?"guessed":"")} key={p.memberId}><strong>{p.displayName}{p.memberId===me.memberId&&!big?" · это ты":""}</strong>{!big&&<span>{p.identity??"Твоя карточка скрыта"}</span>}{p.guessed&&<small><Check size={13}/> Угадал(а)</small>}</article>)}</section>
- {done?<section className="whoami-finish"><Flag size={28}/><h2>Игра завершена!</h2><p>{active.players.map(p=>p.displayName+(big?"":": "+(p.identity??""))).join(" · ")}</p>{isHost&&<button className="button primary" onClick={onReturnToLobby}><RotateCcw size={16}/> Вернуться в комнату</button>}</section>:big?<section className="whoami-screen-note"><Eye size={18}/> Общий экран показывает только список игроков и ход игры. Личные карточки и заметки доступны только на телефонах игроков.</section>:own&&!own.guessed&&own.attempts<active.maxAttempts?<section className="whoami-guess-panel"><div className="eyebrow">ТВОЙ ХОД</div><h2>Как думаешь, кто ты?</h2><p>Задавай вопросы другим игрокам и введи догадку. Остальные видят твою карточку, а ты — нет.</p><form onSubmit={e=>{e.preventDefault();if(guess.trim())send("whoami.guess",{guess:guess.trim()});setGuess("");}}><input value={guess} onChange={e=>setGuess(e.target.value)} placeholder="Твоя догадка…" maxLength={100}/><button className="button primary" disabled={busy||!guess.trim()}><Check size={16}/> Проверить</button></form><small>Попыток: {own.attempts} · Лимит: {active.maxAttempts}</small></section>:!big&&<section className="whoami-guess-panel"><h2>{own?.guessed?"Карточка угадана!":"Попытки закончились"}</h2><p>Ожидай остальных игроков или попроси ведущего раскрыть карточки.</p></section>}
- {!big&&<section className="whoami-notes"><div className="whoami-notes-heading"><BookOpen size={18}/><h3>Мои заметки</h3></div><textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={4} maxLength={3000} placeholder="Записывай подсказки и свои версии о том, кто ты…"/><small>Заметки видны только тебе и сохраняются на этом устройстве.</small></section>}
- {isHost&&!done&&<div className="whoami-host-actions"><button className="button secondary" disabled={busy} onClick={()=>send("whoami.host.reveal")}>Раскрыть все карточки</button></div>}</main>;
+import { useEffect, useState } from "react";
+import { BookOpen, Check, Flag, RotateCcw } from "lucide-react";
+import type { Member } from "./ui-models";
+
+type Player = { memberId: string; displayName: string; identity: string | null; guessed: boolean; attempts: number; lastGuess?: string | null; guessOrder?: number | null };
+type GuessEntry = { memberId: string; displayName: string; guess: string; correct: boolean; attempt: number; order?: number | null };
+export type WhoAmIState = {
+  phase: "playing" | "completed";
+  players: Player[];
+  maxAttempts: number;
+  showHints: boolean;
+  winnerMemberId?: string | null;
+  guessHistory?: GuessEntry[] | null;
+};
+
+export default function WhoAmIGameRenderer({
+  active, me, isHost, busy, send, onReturnToLobby
+}: {
+  active: WhoAmIState;
+  me: Member;
+  isHost: boolean;
+  busy: boolean;
+  send: (command: "whoami.guess" | "whoami.host.reveal", payload?: Record<string, unknown>) => void;
+  onReturnToLobby: () => void;
+}) {
+  const [guess, setGuess] = useState("");
+  const noteKey = "okparty:whoami-notes:" + me.memberId;
+  const [notes, setNotes] = useState(() => {
+    try { return localStorage.getItem(noteKey) ?? ""; } catch { return ""; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(noteKey, notes); } catch { /* local storage can be unavailable */ }
+  }, [noteKey, notes]);
+
+  const own = active.players.find(player => player.memberId === me.memberId);
+  const big = me.isBigScreen;
+  const done = active.phase === "completed";
+
+  return (
+    <main className={big ? "whoami-shell whoami-big-screen" : "whoami-shell whoami-player"}>
+      <header className="whoami-header">
+        <div><span className="eyebrow">OKPARTY · WHO AM I?</span><h1>Кто я?</h1></div>
+        <span className="whoami-progress">{active.players.filter(player => player.guessed).length} / {active.players.length} угадали</span>
+      </header>
+
+      <section className="whoami-grid">
+        {active.players.map(player => (
+          <article className={"whoami-card " + (player.guessed ? "guessed" : "")} key={player.memberId}>
+            <strong>{player.displayName}{player.memberId === me.memberId && !big ? " · это ты" : ""}</strong>
+            {!big && <span>{player.identity ?? "Твоя карточка скрыта"}</span>}
+            {big && player.guessed && <span className="whoami-revealed-word">{player.identity ?? "Слово раскрыто"}</span>}
+            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? <><span>Место</span> {player.guessOrder}</> : "Угадал(а)"}</small>}
+          </article>
+        ))}
+      </section>
+
+      {big && (
+        <section className="whoami-bigscreen-feed" aria-live="polite">
+          <div className="whoami-feed-heading"><div><span className="eyebrow">LIVE · ДОГАДКИ</span><h2>Кто уже угадал?</h2></div><span>{active.guessHistory?.length ?? 0} <small>попыток</small></span></div>
+          {!active.guessHistory?.length ? <p className="whoami-feed-empty">Пока никто не сделал первую догадку…</p> : (
+            <ol className="whoami-guess-history">{active.guessHistory.map((entry,index)=>(
+              <li className={entry.correct ? "is-correct" : "is-wrong"} key={`${entry.memberId}-${entry.attempt}-${index}`}>
+                <span className="whoami-guess-sequence">{index+1}</span>
+                <div className="whoami-guess-copy"><strong>{entry.displayName}</strong><span>предположил(а): <b>{entry.guess}</b></span></div>
+                <em>{entry.correct ? <>Угадал(а) · <span>Место</span> {entry.order}</> : "Не угадал(а)"}</em>
+              </li>
+            ))}</ol>
+          )}
+        </section>
+      )}
+
+      {done ? (
+        <section className="whoami-finish">
+          <Flag size={28}/>
+          <h2>Игра завершена!</h2>
+          <p>{active.players.map(player => player.displayName + (big ? "" : ": " + (player.identity ?? ""))).join(" · ")}</p>
+          {isHost && <button className="button primary" onClick={onReturnToLobby}><RotateCcw size={16}/> Вернуться в комнату</button>}
+        </section>
+      ) : !big && own && !own.guessed && own.attempts < active.maxAttempts ? (
+        <section className="whoami-guess">
+          <div className="eyebrow">ТВОЙ ХОД</div>
+          <h2>Как думаешь, кто ты?</h2>
+          <p>Задавай вопросы другим игрокам и введи догадку. Остальные видят твою карточку, а ты — нет.</p>
+          <form onSubmit={event => {
+            event.preventDefault();
+            if (guess.trim()) send("whoami.guess", { guess: guess.trim() });
+            setGuess("");
+          }}>
+            <input value={guess} onChange={event => setGuess(event.target.value)} placeholder="Твоя догадка…" maxLength={100}/>
+            <button className="button primary" disabled={busy || !guess.trim()}><Check size={16}/> Проверить</button>
+          </form>
+          <small>Попыток: {own.attempts} · Лимит: {active.maxAttempts}</small>
+        </section>
+      ) : !big && (
+        <p className="whoami-waiting">Ожидай остальных игроков или попроси ведущего раскрыть карточки.</p>
+      )}
+
+      {!big && (
+        <section className="whoami-notes">
+          <div className="whoami-notes-heading"><BookOpen size={18}/><h3>Мои заметки</h3></div>
+          <textarea value={notes} onChange={event => setNotes(event.target.value)} rows={4} maxLength={3000} placeholder="Записывай подсказки и свои версии о том, кто ты…"/>
+          <small>Заметки видны только тебе и сохраняются на этом устройстве.</small>
+        </section>
+      )}
+    </main>
+  );
 }

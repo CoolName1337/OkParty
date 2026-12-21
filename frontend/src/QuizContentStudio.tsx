@@ -62,7 +62,7 @@ export default function QuizContentStudio({account,onBack,initialItemId}:{accoun
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Назад в Studio</button>
     <div className="studio-heading"><div><div className="eyebrow">QUIZ BUILDER</div><h1>Конструктор <em>квизов.</em></h1><p>Собирай собственные викторины: вопросы, варианты ответа, правильный ответ и пояснение.</p></div></div>
     {!account?<section className="studio-login"><LockKeyhole size={24}/><h2>Нужен аккаунт OkParty</h2><p>Сохранять собственные квизы можно после входа.</p></section>:
-    <div className="studio-grid"><section className="studio-editor">
+    <section className="studio-editor studio-editor-single">
       <div className="editor-title"><div><div className="eyebrow">{editingId?"РЕДАКТИРОВАНИЕ":"НОВЫЙ КВИЗ"}</div><h2>{editingId?"Изменить квиз":"Создать квиз"}</h2></div><span className="private-pill"><LockKeyhole size={12}/> {isPublished?"Опубликован":"Приватный"}</span></div>
       <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Например, Большой киноквиз" maxLength={100}/></label>
       <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e=>setDescription(e.target.value)} placeholder="О чём этот квиз?" maxLength={1000}/></label>
@@ -78,6 +78,6 @@ export default function QuizContentStudio({account,onBack,initialItemId}:{accoun
       </div>
       <div className="editor-footer"><span>{questions.length} вопросов</span><div>{editingId&&<button className="button secondary" onClick={reset}>Отмена</button>}{editingId&&<button className="button secondary" disabled={busy} onClick={()=>void togglePublication()}>{isPublished?"Снять публикацию":"Опубликовать"}</button>}<button className="button primary" disabled={busy||isPublished} onClick={()=>void save()}>{busy?<LoaderCircle className="spin" size={16}/>:<Check size={16}/>} {editingId?"Сохранить версию":"Создать квиз"}</button></div></div>{isPublished&&<p className="editor-hint">Опубликованная версия доступна в общем каталоге. Чтобы изменить содержимое, сначала сними публикацию.</p>}
       {error&&<div className="inline-error"><X size={15}/>{error}</div>}
-    </section></div>}
+    </section>}
   </main>;
 }

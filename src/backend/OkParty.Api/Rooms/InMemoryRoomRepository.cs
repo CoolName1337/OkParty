@@ -29,6 +29,14 @@ public sealed class InMemoryRoomRepository : IRoomRepository
         return Task.CompletedTask;
     }
 
+    public Task DeleteAsync(Room room, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _byId.TryRemove(room.Id, out _);
+        _idByCode.TryRemove(room.Code, out _);
+        return Task.CompletedTask;
+    }
+
     public Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
