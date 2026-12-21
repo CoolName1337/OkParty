@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using OkParty.Api.Games;
+using OkParty.Api.Billing;
 using OkParty.Domain.Rooms;
 using OkParty.Api.Identity;
 using OkParty.Api.Content;
@@ -15,6 +16,8 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         if (string.IsNullOrWhiteSpace(request.GameId) || string.IsNullOrWhiteSpace(request.HostDisplayName))
             throw new ArgumentException("GameId and host display name are required.");
 
+        var ownerEntitlements = await entitlements.ResolveForIdentityAsync(identity.Id, ct);
+        var platformMaximumPlayers = ReadPlayerLimit(ownerEntitlements);
         var game = games.Find(request.GameId.Trim());
         if (game is null) throw new ArgumentException("Unknown game.");
         var presetId = string.IsNullOrWhiteSpace(request.PresetId)
@@ -24,6 +27,10 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         var preset = game.Presets.FirstOrDefault(x =>
             string.Equals(x.PresetId, presetId, StringComparison.OrdinalIgnoreCase));
         if (preset is null) throw new ArgumentException("Unknown game preset.");
+        if (preset.MinimumPlayers > platformMaximumPlayers)
+            throw new ArgumentException("billing.room_player_limit_game_minimum");
+        if (preset.MinimumPlayers > platformMaximumPlayers)
+            throw new ArgumentException("billing.room_player_limit_game_minimum");
 
         var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
         var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
