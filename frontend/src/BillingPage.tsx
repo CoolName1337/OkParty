@@ -175,6 +175,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
   const detailName = detailsPlan === "holidaypass" ? t.holidayName : detailsPlan === "pro" ? t.proName : detailsPlan === "plus" ? t.plusName : t.freeName;
   const detailPrice = plans.find(plan => plan.code === detailsPlan)?.price ?? "$0";
   const detailSuffix = detailsPlan === "holidaypass" ? t.oneTime : detailsPlan === "free" ? "" : t.monthly;
+  const detailIsCurrent = detailsPlan === active;
 
   return <main className="billing-page">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/>{t.back}</button>
@@ -252,7 +253,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
         <p className="billing-modal-note">{t.noPaymentNote}</p>{purchaseNotice && <p className="billing-success"><ShieldCheck size={15}/>{t.purchaseSoon}</p>}
         <div className="billing-modal-actions">
           <button className="button secondary" onClick={() => setDetailsPlan(null)}>{t.close}</button>
-          <button className="button primary" onClick={() => setPurchaseNotice(true)}>{t.purchase}</button>
+          <button className="button primary" disabled={detailIsCurrent} onClick={() => setPurchaseNotice(true)}>{detailIsCurrent ? t.currentPlan : t.purchase}</button>
         </div>
       </section>
     </div>}
