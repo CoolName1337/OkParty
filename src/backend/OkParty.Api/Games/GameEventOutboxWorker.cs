@@ -13,6 +13,7 @@ public sealed class GameEventOutboxWorker(
     IConnectionMultiplexer redis,
     IHubContext<RoomHub> hub,
     IGameTimerQueue timers,
+    IRoomRepository rooms,
     ILogger<GameEventOutboxWorker> logger) : BackgroundService
 {
     private static readonly RedisKey StreamKey = "okparty:outbox:game-events";
@@ -80,7 +81,14 @@ public sealed class GameEventOutboxWorker(
             if (string.IsNullOrWhiteSpace(roomId) || string.IsNullOrWhiteSpace(eventType))
             {
                 logger.LogWarning("Discarding malformed outbox entry {EntryId}.", entry.Id);
-                await db.StreamAcknowledgeAsync(StreamKey, GroupName, entry.Id);
+                await AcknowledgeAndDeleteAsync(db, entry.Id);
+                continue;
+            }
+
+            var room = await rooms.GetByIdAsync(roomId, ct);
+            if (room is null || room.Status == OkParty.Domain.Rooms.RoomStatus.Closed)
+            {
+                await AcknowledgeAndDeleteAsync(db, entry.Id);
                 continue;
             }
 
@@ -121,7 +129,13 @@ public sealed class GameEventOutboxWorker(
                     new { roomId, version, type = eventType, payload = document.RootElement.Clone() }, ct);
             }
 
-            await db.StreamAcknowledgeAsync(StreamKey, GroupName, entry.Id);
+            await AcknowledgeAndDeleteAsync(db, entry.Id);
         }
+    }
+
+    private static async Task AcknowledgeAndDeleteAsync(IDatabase db, RedisValue entryId)
+    {
+        await db.StreamAcknowledgeAsync(StreamKey, GroupName, entryId);
+        await db.StreamDeleteAsync(StreamKey, entryId);
     }
 }
