@@ -348,6 +348,42 @@ public static class PostgresDatabase
                 PRIMARY KEY (user_id, meter_key, period_start)
             );
 
+            CREATE UNIQUE INDEX ux_subscriptions_one_current_per_user
+                ON subscriptions (user_id)
+                WHERE status IN ('trialing', 'active', 'grace_period');
+
+            CREATE TABLE billing_transactions (
+                id uuid PRIMARY KEY,
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                subscription_id uuid NULL REFERENCES subscriptions(id) ON DELETE SET NULL,
+                purchase_id uuid NULL REFERENCES billing_purchases(id) ON DELETE SET NULL,
+                provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL DEFAULT 'default',
+                provider_transaction_id text NOT NULL,
+                transaction_type varchar(16) NOT NULL
+                    CHECK (transaction_type IN ('charge', 'refund', 'dispute', 'adjustment')),
+                status varchar(16) NOT NULL
+                    CHECK (status IN ('pending', 'succeeded', 'failed', 'reversed')),
+                presentment_currency_code char(3) NOT NULL,
+                gross_amount_minor bigint NOT NULL CHECK (gross_amount_minor >= 0),
+                tax_amount_minor bigint NOT NULL DEFAULT 0 CHECK (tax_amount_minor >= 0),
+                net_amount_minor bigint NOT NULL CHECK (net_amount_minor >= 0),
+                settlement_currency_code char(3) NULL,
+                settlement_amount_minor bigint NULL CHECK (settlement_amount_minor >= 0),
+                fx_rate numeric(24, 12) NULL CHECK (fx_rate IS NULL OR fx_rate > 0),
+                tax_country_code char(2) NULL,
+                tax_behavior varchar(16) NOT NULL DEFAULT 'unspecified'
+                    CHECK (tax_behavior IN ('unspecified', 'inclusive', 'exclusive')),
+                invoice_reference text NULL,
+                occurred_at timestamptz NOT NULL,
+                recorded_at timestamptz NOT NULL DEFAULT now(),
+                UNIQUE (provider_code, provider_account_code, provider_transaction_id),
+                CHECK (gross_amount_minor >= tax_amount_minor),
+                CHECK (net_amount_minor = gross_amount_minor - tax_amount_minor)
+            );
+            CREATE INDEX ix_billing_transactions_user_date
+                ON billing_transactions (user_id, occurred_at DESC);
+
             CREATE TABLE billing_webhook_events (
                 id uuid PRIMARY KEY,
                 provider_code varchar(40) NOT NULL,
