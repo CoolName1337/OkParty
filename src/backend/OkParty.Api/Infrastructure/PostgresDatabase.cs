@@ -485,7 +485,6 @@ public static class PostgresDatabase
         }
         const string billingLimitsSql = """
             DELETE FROM plan_entitlements WHERE entitlement_key = 'content.max_packs';
-            DELETE FROM entitlement_definitions WHERE entitlement_key = 'content.max_packs';
             UPDATE plan_entitlements SET value = '10737418240'
               WHERE plan_code = 'plus' AND entitlement_key = 'media.storage_bytes';
             UPDATE plan_entitlements SET value = '21474836480'
