@@ -322,7 +322,21 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         {
             current.Phase, current.RoundIndex, current.RoundTitle, current.IsFinalRound,
             Rounds = current.Rounds.Select(r => new { r.Title, r.IsFinal }).ToArray(),
-            Categories = current.Categories.Select(c => new { Title = !isHost && !current.Revealed && c.Questions.Any(q => NormalizeType(q.Type) == "secret") ? "__SECRET__" : c.Title, Questions = c.Questions.Select(q => new { Points = !isHost && !current.Revealed && NormalizeType(q.Type) == "secret" ? (int?)null : q.Points, q.Used, q.Type }).ToArray() }).ToArray(),
+            Categories = current.Categories.Select((c, categoryIndex) => new
+            {
+                Title = !isHost && c.Questions.Select((q, questionIndex) => new { q, questionIndex }).Any(x =>
+                    NormalizeType(x.q.Type) == "secret" && !(current.ActiveCategoryIndex == categoryIndex &&
+                    current.ActiveQuestionIndex == x.questionIndex && (current.Revealed ||
+                    current.Phase == "answering" && current.BuzzedMemberId == viewer.MemberId))) ? "__SECRET__" : c.Title,
+                Questions = c.Questions.Select((q, questionIndex) => new
+                {
+                    Points = !isHost && NormalizeType(q.Type) == "secret" &&
+                        !(current.ActiveCategoryIndex == categoryIndex && current.ActiveQuestionIndex == questionIndex &&
+                        (current.Revealed || current.Phase == "answering" && current.BuzzedMemberId == viewer.MemberId))
+                        ? (int?)null : q.Points,
+                    q.Used, q.Type
+                }).ToArray()
+            }).ToArray(),
             current.Contestants, current.ActiveCategoryIndex, current.ActiveQuestionIndex, Question = projectedQuestion,
             current.BuzzedMemberId, current.SecretHolderMemberId, current.HighBidderMemberId, current.CurrentWager,
             current.LockedOutMemberIds, current.DueAt, current.BuzzWindowSeconds, current.AnswerWindowSeconds,
@@ -331,7 +345,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 !current.LockedOutMemberIds.Contains(viewer.MemberId, StringComparer.Ordinal),
             CanPassSecret = !isHost && current.Phase == "secret-passing" && current.SecretHolderMemberId == viewer.MemberId,
             MySubmission = current.Submissions.FirstOrDefault(s => s.MemberId == viewer.MemberId) is { } own
-                ? new { own.Wager, own.Correct, submitted = true } : null,
+                ? new { own.Wager, own.Correct, submitted = own.Reserved is null } : null,
             Submissions = submissions, current.Revealed
         };
         return JsonSerializer.SerializeToElement(projected, Json);
