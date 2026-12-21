@@ -137,7 +137,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         return new RoomResponse(room.Id, room.Code, joinUrl, joinUrl, room.GameSetup.GameId, room.GameSetup.PresetId,
             room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.HostParticipatesAsPlayer,
             room.GameSetup.AllowSpectators, room.GameSetup.Settings, room.Status.ToString(),
-            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId)).ToArray(),
+            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId, m.GameRole)).ToArray(),
             room.CreatedAt,
             room.GameSetup.ContentPacks?.Select(pack => new RoomContentPackResponse(
                 pack.ContentId, pack.ContentTypeId ?? "alias.words", pack.Version, pack.Title)).ToArray());
