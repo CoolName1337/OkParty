@@ -1,10 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "status": "draft",
-  "currency": "GBP",
+  "referenceMarket": "US",
+  "referenceCurrency": "USD",
   "plans": {
     "free": {
-      "price": { "amountMinor": 0, "interval": null },
+      "prices": [{ "country": "US", "currency": "USD", "amountMinor": 0, "interval": null }],
       "entitlements": {
         "room.max_players": 6,
         "content.max_packs": 3,
@@ -20,29 +21,13 @@
       }
     },
     "plus": {
-      "price": { "amountMinor": 499, "interval": "month" },
-      "entitlements": {
-        "room.max_players": 10,
-        "content.max_packs": 25,
-        "media.storage_bytes": 5368709120,
-        "media.max_upload_bytes": 104857600,
-        "media.download.quality": "high",
-        "room.theme.custom": true,
-        "room.theme.premium_catalog": true,
-        "social.effects.extended": true,
-        "social.host_tools.advanced": false,
-        "ads.removal": true,
-        "big_screen.host_tools": true
-      }
-    },
-    "pro": {
-      "price": { "amountMinor": 999, "interval": "month" },
+      "prices": [{ "country": "US", "currency": "USD", "amountMinor": 499, "interval": "month" }],
       "entitlements": {
         "room.max_players": 16,
         "content.max_packs": 100,
         "media.storage_bytes": 21474836480,
         "media.max_upload_bytes": 104857600,
-        "media.download.quality": "original",
+        "media.download.quality": "high",
         "room.theme.custom": true,
         "room.theme.premium_catalog": true,
         "social.effects.extended": true,
@@ -51,8 +36,8 @@
         "big_screen.host_tools": true
       }
     },
-    "ultra": {
-      "price": { "amountMinor": null, "interval": null },
+    "pro": {
+      "prices": [{ "country": "US", "currency": "USD", "amountMinor": 999, "interval": "month" }],
       "entitlements": {
         "room.max_players": 99,
         "content.max_packs": 500,
@@ -70,17 +55,23 @@
   },
   "oneTimeProducts": {
     "holiday_pass": {
-      "price": { "amountMinor": 100, "currency": "GBP" },
+      "prices": [{ "country": "US", "currency": "USD", "amountMinor": 100 }],
       "grantPlan": "pro",
       "durationSeconds": 86400,
       "autoRenew": false,
       "activation": "on_confirmed_payment"
     }
   },
+  "localPrices": {
+    "status": "not_configured",
+    "marketsToReview": ["EU", "GB", "BY", "CIS", "US", "CA", "LATAM"],
+    "rule": "Create explicit approved market prices; never calculate checkout amounts from live FX."
+  },
   "notes": [
-    "All prices and quotas are launch hypotheses and must be approved before checkout is enabled.",
-    "room.max_players is a platform cap; the selected game can impose a lower maximum.",
-    "99 is a target cap, not a guarantee that every game supports 99 participants.",
-    "Media quotas are illustrative; align with actual storage and egress cost before launch."
+    "USD amounts are reference prices requested by the product owner; all local market prices require approval.",
+    "Quotas are provisional and must be matched to storage, bandwidth and operational costs.",
+    "room.max_players is a platform ceiling; each game may impose a lower maximum.",
+    "99 is a target platform cap, not a guarantee that every game supports 99 participants.",
+    "HolidayPass grants the Pro entitlement bundle for 86400 seconds after verified payment; it is not recurring."
   ]
 }
