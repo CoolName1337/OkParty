@@ -327,6 +327,12 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
   }, [account]);
 
   const selectedGame = games.find(game => game.definition.gameId === gameFilter) ?? null;
+  const selectGameFilter = (value: string) => {
+    setGameFilter(value);
+    setCategory("all");
+    setError("");
+    onOpen(value === "all" ? "/catalog" : "/catalog?mode=" + encodeURIComponent(value));
+  };
   const compatible = packs.map(pack => ({ pack, game: games.find(game => game.definition.supportedContentTypeIds?.includes(pack.contentTypeId)) }))
     .filter(item => item.game && (gameFilter === "all" || item.game.definition.gameId === gameFilter));
   const categories = Array.from(new Set(compatible.map(item => item.pack.contentTypeId)));
@@ -393,8 +399,8 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
       <section className="catalog-results">
         <div className="section-heading"><div><div className="eyebrow">ВЫБЕРИ РЕЖИМ</div><h2>Паки и наборы</h2></div><span>{sorted.length} найдено</span></div>
         <div className="room-catalog-mode-chips catalog-page-mode-chips">
-          <button type="button" className={gameFilter === "all" ? "active" : ""} onClick={() => { setGameFilter("all"); setCategory("all"); setError(""); }}><Layers size={15}/> Все режимы</button>
-          {games.map(game => <button type="button" key={game.definition.gameId} className={gameFilter === game.definition.gameId ? "active" : ""} onClick={() => { setGameFilter(game.definition.gameId); setCategory("all"); setError(""); }}>
+          <button type="button" className={gameFilter === "all" ? "active" : ""} onClick={() => selectGameFilter("all")}><Layers size={15}/> Все режимы</button>
+          {games.map(game => <button type="button" key={game.definition.gameId} className={gameFilter === game.definition.gameId ? "active" : ""} onClick={() => selectGameFilter(game.definition.gameId)}>
             {game.definition.gameId === "quiz" ? <Brain size={15}/> : game.definition.gameId === "alias" ? <Clapperboard size={15}/> : game.definition.gameId === "whoami" ? <Users size={15}/> : <Gamepad2 size={15}/>}
             <span>{game.definition.displayName}</span>
           </button>)}
