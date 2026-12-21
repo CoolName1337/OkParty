@@ -65,14 +65,14 @@ const copy = {
   }
 } as const;
 
-const plans: { code: PlanCode; price: string; features: string[]; featured?: boolean }[] = [
-  { code: "free", price: "$0", features: ["6 players", "3 packs", "120 MB media", "Standard downloads"] },
-  { code: "plus", price: "$4.99", features: ["16 players", "100 packs", "20 GB media", "High-quality downloads", "Custom room themes", "Player effects", "Ad-free"], featured: true },
-  { code: "pro", price: "$9.99", features: ["99 players*", "500 packs", "100 GB media", "Original-quality downloads", "All Plus benefits"] },
-  { code: "holidaypass", price: "$1", features: ["Pro benefits", "24-hour access", "No auto-renewal"] }
+const plans: { code: PlanCode; price: string; featured?: boolean }[] = [
+  { code: "free", price: "$0" },
+  { code: "plus", price: "$4.99", featured: true },
+  { code: "pro", price: "$9.99" },
+  { code: "holidaypass", price: "$1" }
 ];
 
-function formatBytes(value: number, locale: Locale) {
+function formatBytes(value: number) {
   if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(value % (1024 ** 3) === 0 ? 0 : 1)} GB`;
   return `${Math.round(value / 1024 ** 2)} MB`;
 }
@@ -104,7 +104,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
 
   useEffect(() => { if (account) void load(); else setLoading(false); }, [account, load]);
 
-  const applyTestPlan = async () => {
+  const applyTestPlan = async (planCode: PlanCode = selected) => {
     if (!billing?.developmentToolsAvailable || !account) return;
     setSaving(true);
     setError("");
@@ -114,7 +114,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planCode: selected })
+        body: JSON.stringify({ planCode })
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
@@ -137,6 +137,12 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
   const quality = String(e["media.download.quality"] ?? "standard");
   const active = billing?.planCode ?? "free";
   const planName = active === "holidaypass" ? t.holidayName : active === "pro" ? t.proName : active === "plus" ? t.plusName : t.freeName;
+  const planFeatures: Record<PlanCode, string[]> = {
+    free: [`6 · ${t.players}`, `3 ${t.packs}`, `120 MB · ${t.storage}`, t.standard],
+    plus: [`16 · ${t.players}`, `100 ${t.packs}`, `20 GB · ${t.storage}`, t.high, t.themes, t.effects, t.ads],
+    pro: [`99* · ${t.players}`, `500 ${t.packs}`, `100 GB · ${t.storage}`, t.original, t.themes, t.effects, t.ads],
+    holidaypass: [t.proName, t.hours24, locale === "ru" ? "Без автопродления" : "No auto-renewal"]
+  };
 
   return <main className="billing-page">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/>{t.back}</button>
@@ -168,9 +174,9 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
             <div className="billing-plan-title"><h2>{name}</h2>{plan.code === "pro" && <Crown size={19}/>}</div>
             <div className="billing-price">{plan.price}<small>{priceSuffix}</small></div>
             <p>{description}</p>
-            <ul>{plan.features.map(feature => <li key={feature}><Check size={14}/>{feature}</li>)}</ul>
+            <ul>{planFeatures[plan.code].map(feature => <li key={feature}><Check size={14}/>{feature}</li>)}</ul>
             {billing?.developmentToolsAvailable
-              ? <button className={isCurrent ? "button secondary wide" : "button primary wide"} onClick={() => { setSelected(plan.code); void (async () => { setSelected(plan.code); })(); }}>{isCurrent ? t.currentPlan : t.choose}</button>
+              ? <button className={isCurrent ? "button secondary wide" : "button primary wide"} onClick={() => { setSelected(plan.code); void applyTestPlan(plan.code); }}>{isCurrent ? t.currentPlan : t.choose}</button>
               : <button className="button secondary wide" disabled>{isCurrent ? t.currentPlan : t.unavailable}</button>}
           </article>;
         })}
@@ -181,8 +187,8 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
         <div className="billing-benefit-grid">
           <div><span>{t.players}</span><strong>{players}</strong></div>
           <div><span>{t.packs}</span><strong>{packCount} {t.packs}</strong></div>
-          <div><span>{t.storage}</span><strong>{formatBytes(storage, locale)}</strong></div>
-          <div><span>{t.upload}</span><strong>{formatBytes(upload, locale)}</strong></div>
+          <div><span>{t.storage}</span><strong>{formatBytes(storage)}</strong></div>
+          <div><span>{t.upload}</span><strong>{formatBytes(upload)}</strong></div>
           <div><span>{t.quality}</span><strong>{quality === "original" ? t.original : quality === "high" ? t.high : t.standard}</strong></div>
           <div><span>{t.themes}</span><strong>{e["room.theme.custom"] ? t.yes : t.no}</strong></div>
           <div><span>{t.effects}</span><strong>{e["social.effects.extended"] ? t.yes : t.no}</strong></div>
