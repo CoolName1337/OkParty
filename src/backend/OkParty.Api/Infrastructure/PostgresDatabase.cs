@@ -204,6 +204,216 @@ public static class PostgresDatabase
             await using var recordPublishing = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (5)", connection, transaction);
             await recordPublishing.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string billingSql = """
+            CREATE TABLE billing_plans (
+                code varchar(32) PRIMARY KEY,
+                display_name varchar(80) NOT NULL,
+                is_active boolean NOT NULL DEFAULT true,
+                created_at timestamptz NOT NULL DEFAULT now()
+            );
+
+            CREATE TABLE billing_prices (
+                id uuid PRIMARY KEY,
+                plan_code varchar(32) NULL REFERENCES billing_plans(code),
+                product_code varchar(64) NULL,
+                country_code char(2) NULL,
+                currency_code char(3) NOT NULL,
+                amount_minor bigint NOT NULL CHECK (amount_minor >= 0),
+                billing_interval varchar(16) NOT NULL CHECK (billing_interval IN ('month', 'year', 'one_time')),
+                provider_code varchar(40) NOT NULL,
+                provider_price_reference text NULL,
+                valid_from timestamptz NOT NULL DEFAULT now(),
+                valid_until timestamptz NULL,
+                is_active boolean NOT NULL DEFAULT true,
+                CHECK ((plan_code IS NOT NULL) <> (product_code IS NOT NULL))
+            );
+            CREATE INDEX ix_billing_prices_lookup
+                ON billing_prices (plan_code, country_code, currency_code, valid_from DESC)
+                WHERE is_active = true;
+
+            CREATE TABLE billing_customers (
+                id uuid PRIMARY KEY,
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL DEFAULT 'default',
+                provider_customer_id text NOT NULL,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                UNIQUE (provider_code, provider_account_code, provider_customer_id),
+                UNIQUE (user_id, provider_code, provider_account_code)
+            );
+
+            CREATE TABLE subscriptions (
+                id uuid PRIMARY KEY,
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                plan_code varchar(32) NOT NULL REFERENCES billing_plans(code),
+                price_id uuid NOT NULL REFERENCES billing_prices(id),
+                provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL DEFAULT 'default',
+                provider_subscription_id text NOT NULL,
+                status varchar(24) NOT NULL CHECK (status IN ('pending', 'trialing', 'active', 'grace_period', 'past_due', 'canceled', 'expired', 'incomplete')),
+                current_period_start timestamptz NULL,
+                current_period_end timestamptz NULL,
+                cancel_at_period_end boolean NOT NULL DEFAULT false,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                UNIQUE (provider_code, provider_account_code, provider_subscription_id)
+            );
+            CREATE INDEX ix_subscriptions_user_status
+                ON subscriptions (user_id, status, current_period_end DESC);
+
+            CREATE TABLE billing_purchases (
+                id uuid PRIMARY KEY,
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                product_code varchar(64) NOT NULL,
+                price_id uuid NOT NULL REFERENCES billing_prices(id),
+                provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL DEFAULT 'default',
+                provider_payment_id text NULL,
+                status varchar(24) NOT NULL CHECK (status IN ('pending', 'paid', 'failed', 'refunded', 'disputed')),
+                purchased_at timestamptz NULL,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                UNIQUE (provider_code, provider_account_code, provider_payment_id)
+            );
+
+            CREATE TABLE entitlement_definitions (
+                entitlement_key varchar(120) PRIMARY KEY,
+                value_type varchar(16) NOT NULL CHECK (value_type IN ('boolean', 'integer', 'number', 'string')),
+                description varchar(300) NOT NULL
+            );
+
+            CREATE TABLE plan_entitlements (
+                plan_code varchar(32) NOT NULL REFERENCES billing_plans(code) ON DELETE CASCADE,
+                entitlement_key varchar(120) NOT NULL REFERENCES entitlement_definitions(entitlement_key),
+                value jsonb NOT NULL,
+                PRIMARY KEY (plan_code, entitlement_key)
+            );
+
+            CREATE TABLE entitlement_grants (
+                id uuid PRIMARY KEY,
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                entitlement_key varchar(120) NOT NULL REFERENCES entitlement_definitions(entitlement_key),
+                value jsonb NOT NULL,
+                source_type varchar(24) NOT NULL CHECK (source_type IN ('subscription', 'purchase', 'promotion', 'admin')),
+                source_id uuid NULL,
+                starts_at timestamptz NOT NULL,
+                expires_at timestamptz NULL,
+                revoked_at timestamptz NULL,
+                created_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE INDEX ix_entitlement_grants_user_active
+                ON entitlement_grants (user_id, starts_at, expires_at)
+                WHERE revoked_at IS NULL;
+
+            CREATE TABLE usage_counters (
+                user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                meter_key varchar(120) NOT NULL,
+                period_start timestamptz NOT NULL,
+                period_end timestamptz NOT NULL,
+                quantity bigint NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (user_id, meter_key, period_start)
+            );
+
+            CREATE TABLE billing_webhook_events (
+                id uuid PRIMARY KEY,
+                provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL DEFAULT 'default',
+                provider_event_id text NOT NULL,
+                payload_hash char(64) NOT NULL,
+                event_type varchar(120) NOT NULL,
+                processing_status varchar(16) NOT NULL DEFAULT 'received'
+                    CHECK (processing_status IN ('received', 'processing', 'processed', 'failed', 'ignored')),
+                received_at timestamptz NOT NULL DEFAULT now(),
+                processed_at timestamptz NULL,
+                last_error varchar(1000) NULL,
+                UNIQUE (provider_code, provider_account_code, provider_event_id)
+            );
+
+            CREATE TABLE billing_price_books (
+                id uuid PRIMARY KEY,
+                market_code varchar(32) NOT NULL,
+                country_code char(2) NULL,
+                currency_code char(3) NOT NULL,
+                display_locale varchar(16) NOT NULL,
+                is_default boolean NOT NULL DEFAULT false,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                UNIQUE (market_code, currency_code, display_locale)
+            );
+
+            INSERT INTO billing_plans (code, display_name) VALUES
+                ('free', 'Free'), ('plus', 'Plus'), ('pro', 'Pro');
+
+            INSERT INTO entitlement_definitions (entitlement_key, value_type, description) VALUES
+                ('room.max_players', 'integer', 'Maximum human players in a room, before game-specific caps'),
+                ('content.max_packs', 'integer', 'Maximum owned content packs'),
+                ('media.storage_bytes', 'integer', 'Maximum media storage in bytes'),
+                ('media.max_upload_bytes', 'integer', 'Maximum size of a single media upload in bytes'),
+                ('media.download.quality', 'string', 'Maximum media download quality: standard, high, original'),
+                ('room.theme.custom', 'boolean', 'Can use custom room backgrounds and themes'),
+                ('room.theme.premium_catalog', 'boolean', 'Can use premium room theme catalog'),
+                ('social.effects.extended', 'boolean', 'Can use extended player interaction effects'),
+                ('social.host_tools.advanced', 'boolean', 'Can use advanced host controls'),
+                ('ads.removal', 'boolean', 'Suppresses OkParty-served advertising placements'),
+                ('big_screen.host_tools', 'boolean', 'Can use extended Big Screen host tools');
+
+            INSERT INTO plan_entitlements (plan_code, entitlement_key, value) VALUES
+                ('free', 'room.max_players', '6'),
+                ('free', 'content.max_packs', '3'),
+                ('free', 'media.storage_bytes', '125829120'),
+                ('free', 'media.max_upload_bytes', '10485760'),
+                ('free', 'media.download.quality', '"standard"'),
+                ('free', 'room.theme.custom', 'false'),
+                ('free', 'room.theme.premium_catalog', 'false'),
+                ('free', 'social.effects.extended', 'false'),
+                ('free', 'social.host_tools.advanced', 'false'),
+                ('free', 'ads.removal', 'false'),
+                ('free', 'big_screen.host_tools', 'false'),
+                ('plus', 'room.max_players', '16'),
+                ('plus', 'content.max_packs', '100'),
+                ('plus', 'media.storage_bytes', '21474836480'),
+                ('plus', 'media.max_upload_bytes', '104857600'),
+                ('plus', 'media.download.quality', '"high"'),
+                ('plus', 'room.theme.custom', 'true'),
+                ('plus', 'room.theme.premium_catalog', 'true'),
+                ('plus', 'social.effects.extended', 'true'),
+                ('plus', 'social.host_tools.advanced', 'true'),
+                ('plus', 'ads.removal', 'true'),
+                ('plus', 'big_screen.host_tools', 'true'),
+                ('pro', 'room.max_players', '99'),
+                ('pro', 'content.max_packs', '500'),
+                ('pro', 'media.storage_bytes', '107374182400'),
+                ('pro', 'media.max_upload_bytes', '104857600'),
+                ('pro', 'media.download.quality', '"original"'),
+                ('pro', 'room.theme.custom', 'true'),
+                ('pro', 'room.theme.premium_catalog', 'true'),
+                ('pro', 'social.effects.extended', 'true'),
+                ('pro', 'social.host_tools.advanced', 'true'),
+                ('pro', 'ads.removal', 'true'),
+                ('pro', 'big_screen.host_tools', 'true');
+
+            -- USD is the initial reference market. Other currencies/markets are configured
+            -- explicitly after provider and settlement onboarding; no FX is guessed here.
+            INSERT INTO billing_prices
+                (id, plan_code, country_code, currency_code, amount_minor, billing_interval, provider_code)
+            VALUES
+                ('10000000-0000-0000-0000-000000000001', 'plus', 'US', 'USD', 499, 'month', 'unconfigured'),
+                ('10000000-0000-0000-0000-000000000002', 'pro', 'US', 'USD', 999, 'month', 'unconfigured'),
+                ('10000000-0000-0000-0000-000000000003', NULL, 'US', 'USD', 100, 'one_time', 'unconfigured');
+            INSERT INTO billing_prices
+                (id, product_code, country_code, currency_code, amount_minor, billing_interval, provider_code)
+            VALUES
+                ('10000000-0000-0000-0000-000000000003', 'holiday_pass', 'US', 'USD', 100, 'one_time', 'unconfigured')
+            ON CONFLICT (id) DO NOTHING;
+            """;
+        await using var checkBilling = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 6)", connection, transaction);
+        var billingApplied = (bool)(await checkBilling.ExecuteScalarAsync(cancellationToken))!;
+        if (!billingApplied)
+        {
+            await using var billingMigration = new NpgsqlCommand(billingSql, connection, transaction);
+            await billingMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordBilling = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (6)", connection, transaction);
+            await recordBilling.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }
