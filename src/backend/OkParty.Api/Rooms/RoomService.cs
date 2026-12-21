@@ -15,9 +15,6 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         if (string.IsNullOrWhiteSpace(request.GameId) || string.IsNullOrWhiteSpace(request.HostDisplayName))
             throw new ArgumentException("GameId and host display name are required.");
 
-        var entitlementSnapshot = await entitlements.ResolveForIdentityAsync(ownerIdentityId, ct);
-        var ownerUserId = entitlementSnapshot.UserId;
-        var platformMaximumPlayers = ReadPlayerLimit(entitlementSnapshot);
         var game = games.Find(request.GameId.Trim());
         if (game is null) throw new ArgumentException("Unknown game.");
         var presetId = string.IsNullOrWhiteSpace(request.PresetId)
@@ -78,6 +75,9 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         if (string.IsNullOrWhiteSpace(request.GameId))
             throw new ArgumentException("GameId is required.");
 
+        var entitlementSnapshot = await entitlements.ResolveForIdentityAsync(ownerIdentityId, ct);
+        var ownerUserId = entitlementSnapshot.UserId;
+        var platformMaximumPlayers = ReadPlayerLimit(entitlementSnapshot);
         var game = games.Find(request.GameId.Trim());
         if (game is null) throw new ArgumentException("Unknown game.");
         var presetId = string.IsNullOrWhiteSpace(request.PresetId)
