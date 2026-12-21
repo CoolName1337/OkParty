@@ -535,6 +535,8 @@ function JoinPage({ code, onJoined, onBack }: { code: string; onJoined: () => vo
 
 function RoomPage({ code, games, account, onBack }: { code: string; games: Game[]; account: Account | null; onBack: () => void }) {
   const [room, setRoom] = useState<Room | null>(null);
+  const [planPlayerLimit, setPlanPlayerLimit] = useState(6);
+  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [me, setMe] = useState<Member | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState("");
@@ -544,6 +546,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [inviteCopied, setInviteCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsRender, setSettingsRender] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api<{ planPlayerLimit: number }>(`/api/v1/rooms/${code}/capacity`)
+      .then(result => { if (alive) setPlanPlayerLimit(result.planPlayerLimit); })
+      .catch(() => { if (alive) setPlanPlayerLimit(6); });
+    return () => { alive = false; };
+  }, [code]);
   useEffect(() => {
     if (settingsOpen) { setSettingsRender(true); return; }
     const t = window.setTimeout(() => setSettingsRender(false), 260);
@@ -868,6 +877,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const active = session?.state;
   const myTurn = active?.currentTurnMemberId === me.memberId;
   const playerCount = room.members.filter(x => (x.role === "Player" || x.role === "Host") && !x.isBigScreen).length;
+  const effectivePlayerLimit = Math.min(room.maximumPlayers, planPlayerLimit);
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
   const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
   const copyRoomCode = async () => {
@@ -949,7 +959,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       </section>
 
       <section className="room-lobby-panel room-lobby-players">
-        <div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ КОМНАТЫ</div><h3>Игроки <span>{playerCount} / {room.maximumPlayers}</span></h3></div></div>
+        <div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ КОМНАТЫ</div><h3>Игроки <button type="button" className="room-capacity-trigger" onClick={() => setUpgradePromptOpen(true)} aria-label="Лимит игроков и тариф">{playerCount} / {effectivePlayerLimit}</button></h3></div></div>
         <div className="players-list">{room.members.filter(member=>!member.isBigScreen).map((member,index) => <div className="player player-managed" key={member.memberId}>
           <div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div>
           <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : "Игрок"}{member.teamId != null ? ` · ${teamNames[Number(member.teamId)] ?? "Команда"}` : ""}</span></div>
@@ -1116,6 +1126,20 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         {room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId) && <select className="member-assignment-select" aria-label={`Команда участника ${member.displayName}`} value={member.teamId ?? ""} disabled={busy} onChange={e => void assignTeam(member.memberId,e.target.value)}><option value="">Выбрать команду</option>{teamNames.slice(0,teamCount).map((name,index)=><option key={index} value={String(index)}>{name}</option>)}</select>}{isHost && room.status === "Waiting" && member.role !== "Host" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={() => void kickMember(member.memberId)}><X size={14}/></button>}
         
       </div>)}</div><div className="room-info"><div><span>Игра</span><strong>{room.gameId.toUpperCase()}</strong></div><div><span>Твоя роль</span><strong>{me.isBigScreen ? "Big Screen" : me.role === "Host" ? "Организатор" : "Игрок"}</strong></div></div><div className="identity-note"><LockKeyhole size={15}/><span>Ты вернёшься в эту комнату, пока сохраняется cookie на этом устройстве.</span></div></aside>}</div>
+      {upgradePromptOpen && <div className="upgrade-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setUpgradePromptOpen(false); }}>
+        <section className="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="room-upgrade-title">
+          <button className="upgrade-modal-close" onClick={() => setUpgradePromptOpen(false)} aria-label="Закрыть"><X size={18}/></button>
+          <div className="billing-icon"><Crown size={22}/></div>
+          <h2 id="room-upgrade-title">{localStorage.getItem("okparty-locale") === "en" ? "Want a bigger room?" : "Хочешь больше игроков?"}</h2>
+          <p>{localStorage.getItem("okparty-locale") === "en"
+            ? `Your host plan allows up to ${planPlayerLimit} players. This game supports up to ${room.maximumPlayers}. Upgrade the plan to invite a larger group.`
+            : `Тариф организатора позволяет пригласить до ${planPlayerLimit} игроков. Максимум для этой игры — ${room.maximumPlayers}. Сменить план, чтобы играть большей компанией?`}</p>
+          <div className="upgrade-modal-actions">
+            <button className="button secondary" onClick={() => setUpgradePromptOpen(false)}>{localStorage.getItem("okparty-locale") === "en" ? "Not now" : "Не сейчас"}</button>
+            <button className="button primary" onClick={() => go("/billing")}>{localStorage.getItem("okparty-locale") === "en" ? "Change plan" : "Сменить план"}</button>
+          </div>
+        </section>
+      </div>}
   </main>;
 }
 
