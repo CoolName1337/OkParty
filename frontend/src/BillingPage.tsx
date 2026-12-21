@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, Clock3, Crown, FlaskConical, LoaderCircle, LockKeyhole, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Crown, FlaskConical, LoaderCircle, LockKeyhole, ShieldCheck, Sparkles } from "lucide-react";
 import type { Account } from "./ui-models";
 
 type Locale = "ru" | "en";
@@ -37,7 +37,7 @@ const copy = {
     signIn: "Войти через Google", loading: "Загружаем Billing…", loadError: "Не удалось загрузить информацию о подписке.",
     noPayment: "Покупки пока отключены", noPaymentNote: "Сейчас кнопки покупки не запускают оплату. Мы включим checkout только после проверки платёжного провайдера и расчётов.",
     status: "Статус", development: "Development", subscription: "Подписка", noSubscription: "Без подписки",
-    month: "мес.", hours24: "24 часа", packs: "паков", mb: "МБ", gb: "ГБ"
+    month: "мес.", hours24: "24 часа"
   },
   en: {
     back: "Home", eyebrow: "YOUR ACCOUNT", title: "More ways to play.",
@@ -61,7 +61,7 @@ const copy = {
     signIn: "Continue with Google", loading: "Loading Billing…", loadError: "Couldn't load subscription information.",
     noPayment: "Purchases are not available yet", noPaymentNote: "Purchase buttons do not start a payment today. Checkout will only be enabled after payment-provider and settlement checks.",
     status: "Status", development: "Development", subscription: "Subscription", noSubscription: "No subscription",
-    month: "mo.", hours24: "24 hours", packs: "packs", mb: "MB", gb: "GB"
+    month: "mo.", hours24: "24 hours"
   }
 } as const;
 
@@ -137,6 +137,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
   const quality = String(e["media.download.quality"] ?? "standard");
   const active = billing?.planCode ?? "free";
   const planName = active === "holidaypass" ? t.holidayName : active === "pro" ? t.proName : active === "plus" ? t.plusName : t.freeName;
+  const statusLabel = billing?.subscriptionStatus === "development_override" ? t.development : billing?.subscriptionStatus ?? t.noSubscription;
   const planFeatures: Record<PlanCode, string[]> = {
     free: [`6 · ${t.players}`, `3 ${t.packs}`, `120 MB · ${t.storage}`, t.standard],
     plus: [`16 · ${t.players}`, `100 ${t.packs}`, `20 GB · ${t.storage}`, t.high, t.themes, t.effects, t.ads],
@@ -158,9 +159,9 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
       <a className="button primary" href="/api/v1/auth/google">{t.signIn}</a>
     </section> : loading ? <div className="billing-loading"><LoaderCircle className="spin"/>{t.loading}</div> : error && !billing ? <section className="billing-login"><p className="inline-error">{error}</p><button className="button secondary" onClick={() => void load()}>{t.loadError}</button></section> : <>
       <section className="billing-current">
-        <div><span className="eyebrow">{t.current}</span><h2>{planName}</h2><p>{t.status}: {billing?.subscriptionStatus ?? t.noSubscription}</p></div>
+        <div><span className="eyebrow">{t.current}</span><h2>{planName}</h2><p>{t.status}: {statusLabel}</p></div>
         <div className="billing-current-icon"><Crown size={25}/></div>
-        {billing?.developmentOverride && <div className="billing-override"><FlaskConical size={14}/>{t.override}{billing.developmentOverrideExpiresAt ? ` · ${new Date(billing.developmentOverrideExpiresAt).toLocaleString(locale === "ru" ? "ru-RU" : "en-GB")}` : ` · ${t.never}`}</div>}
+        {billing?.developmentOverride && <div className="billing-override"><FlaskConical size={14}/>{t.override}{billing.developmentOverrideExpiresAt ? ` · ${t.expires}: ${new Date(billing.developmentOverrideExpiresAt).toLocaleString(locale === "ru" ? "ru-RU" : "en-GB")}` : ` · ${t.never}`}</div>}
       </section>
 
       <section className="billing-plans">
@@ -176,7 +177,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
             <p>{description}</p>
             <ul>{planFeatures[plan.code].map(feature => <li key={feature}><Check size={14}/>{feature}</li>)}</ul>
             {billing?.developmentToolsAvailable
-              ? <button className={isCurrent ? "button secondary wide" : "button primary wide"} onClick={() => { setSelected(plan.code); void applyTestPlan(plan.code); }}>{isCurrent ? t.currentPlan : t.choose}</button>
+              ? <button className={isCurrent ? "button secondary wide" : "button primary wide"} onClick={() => { setSelected(plan.code); void applyTestPlan(plan.code); }} disabled={saving}>{isCurrent ? t.currentPlan : t.choose}</button>
               : <button className="button secondary wide" disabled>{isCurrent ? t.currentPlan : t.unavailable}</button>}
           </article>;
         })}
