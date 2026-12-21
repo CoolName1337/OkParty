@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.SignalR;
 using Npgsql;
 using OkParty.Api.Content;
+using OkParty.Api.Billing;
 using OkParty.Api.Games;
 using OkParty.Api.Identity;
 using OkParty.Api.Infrastructure;
@@ -60,6 +61,7 @@ builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
 builder.Services.AddSingleton<IRoomLaunchCommitter, PostgresRoomLaunchCommitter>();
 builder.Services.AddSingleton<GuestIdentityService>();
 builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<EntitlementService>();
 builder.Services.AddSingleton<IContentTypeDefinition, AliasWordsContentType>();
 builder.Services.AddSingleton<IContentTypeDefinition, QuizQuestionsContentType>();
 builder.Services.AddSingleton<IContentTypeDefinition, WhoAmIIdentitiesContentType>();
@@ -316,6 +318,145 @@ app.MapGet("/api/v1/account", (HttpContext http) =>
     });
 });
 
+app.MapGet("/api/v1/account/entitlements", async (
+    HttpContext http, EntitlementService entitlements, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    var snapshot = await entitlements.ResolveAsync(userId.Value, ct);
+    return Results.Ok(snapshot);
+});
+
+app.MapGet("/api/v1/account/billing", async (
+    HttpContext http, NpgsqlDataSource dataSource, EntitlementService entitlements, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+
+    string? subscriptionPlan = null;
+    string? subscriptionStatus = null;
+    DateTimeOffset? currentPeriodEnd = null;
+    await using (var subscription = dataSource.CreateCommand("""
+        SELECT plan_code, status, current_period_end
+        FROM subscriptions
+        WHERE user_id = @user_id
+          AND status IN ('active', 'trialing', 'grace_period')
+          AND (current_period_end IS NULL OR current_period_end > now())
+        ORDER BY current_period_end DESC NULLS LAST
+        LIMIT 1
+        """))
+    {
+        subscription.Parameters.AddWithValue("user_id", userId.Value);
+        await using var reader = await subscription.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            subscriptionPlan = reader.GetString(0);
+            subscriptionStatus = reader.GetString(1);
+            currentPeriodEnd = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
+        }
+    }
+
+    var devMaximumPlayers = 0;
+    DateTimeOffset? devExpiresAt = null;
+    var devOverride = false;
+    if (app.Environment.IsDevelopment())
+    {
+        await using var dev = dataSource.CreateCommand("""
+            SELECT
+                COALESCE(MAX(CASE WHEN entitlement_key = 'room.max_players'
+                    THEN (value #>> '{}')::integer END), 0),
+                MAX(expires_at)
+            FROM entitlement_grants
+            WHERE user_id = @user_id
+              AND source_type = 'admin'
+              AND source_id = @source_id
+              AND revoked_at IS NULL
+              AND starts_at <= now()
+              AND (expires_at IS NULL OR expires_at > now())
+            """);
+        dev.Parameters.AddWithValue("user_id", userId.Value);
+        dev.Parameters.AddWithValue("source_id", userId.Value);
+        await using var reader = await dev.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            devMaximumPlayers = reader.GetInt32(0);
+            devExpiresAt = reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1);
+            devOverride = devMaximumPlayers > 0;
+        }
+    }
+
+    var devPlan = !devOverride ? null
+        : devMaximumPlayers == 16 ? "plus"
+        : devExpiresAt is not null ? "holidaypass"
+        : "pro";
+    var snapshot = await entitlements.ResolveAsync(userId.Value, ct);
+    return Results.Ok(new
+    {
+        planCode = devPlan ?? subscriptionPlan ?? "free",
+        subscriptionStatus = devPlan is not null ? "development_override" : subscriptionStatus,
+        currentPeriodEnd,
+        developmentOverride = devOverride,
+        developmentOverrideExpiresAt = devExpiresAt,
+        developmentToolsAvailable = app.Environment.IsDevelopment(),
+        entitlements = snapshot.Entitlements
+    });
+});
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapPost("/api/v1/dev/billing/plan", async (
+        DevBillingPlanRequest request, HttpContext http, NpgsqlDataSource dataSource, CancellationToken ct) =>
+    {
+        var userId = AccountService.GetUserId(http.User);
+        if (userId is null) return Results.Unauthorized();
+
+        var planCode = request.PlanCode?.Trim().ToLowerInvariant();
+        if (planCode is not ("free" or "plus" or "pro" or "holidaypass"))
+            return Results.BadRequest(new { error = "billing.dev.invalid_plan" });
+
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var revoke = new NpgsqlCommand("""
+            UPDATE entitlement_grants
+            SET revoked_at = now()
+            WHERE user_id = @user_id
+              AND source_type = 'admin'
+              AND source_id = @source_id
+              AND revoked_at IS NULL
+            """, connection, transaction))
+        {
+            revoke.Parameters.AddWithValue("user_id", userId.Value);
+            revoke.Parameters.AddWithValue("source_id", userId.Value);
+            await revoke.ExecuteNonQueryAsync(ct);
+        }
+
+        if (planCode != "free")
+        {
+            var sourcePlan = planCode == "holidaypass" ? "pro" : planCode;
+            await using var grant = new NpgsqlCommand("""
+                INSERT INTO entitlement_grants
+                    (id, user_id, entitlement_key, value, source_type, source_id, starts_at, expires_at)
+                SELECT
+                    gen_random_uuid(), @user_id, entitlement_key, value, 'admin', @source_id, now(),
+                    CASE WHEN @is_holiday THEN now() + interval '24 hours' ELSE NULL END
+                FROM plan_entitlements
+                WHERE plan_code = @plan_code
+                """, connection, transaction);
+            grant.Parameters.AddWithValue("user_id", userId.Value);
+            grant.Parameters.AddWithValue("source_id", userId.Value);
+            grant.Parameters.AddWithValue("is_holiday", planCode == "holidaypass");
+            grant.Parameters.AddWithValue("plan_code", sourcePlan);
+            var granted = await grant.ExecuteNonQueryAsync(ct);
+            if (granted == 0)
+                return Results.Problem(statusCode: 500, title: "billing.dev.plan_entitlements_missing");
+        }
+
+        await transaction.CommitAsync(ct);
+        return Results.Ok(new { planCode, developmentOverride = planCode != "free" });
+    });
+}
+
+
 var content = app.MapGroup("/api/v1/content");
 content.MapGet("/types", (ContentTypeRegistry types) => Results.Ok(types.GetAll()));
 content.MapGet("", async (HttpContext http, ContentService service, CancellationToken ct) =>
@@ -399,6 +540,15 @@ media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http,
     return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
 });
 
+static async Task<int> GetRoomPlayerLimitAsync(EntitlementService entitlements, string? ownerIdentityId, CancellationToken ct)
+{
+    if (ownerIdentityId is null) return 6;
+    var snapshot = await entitlements.ResolveForIdentityAsync(ownerIdentityId, ct);
+    return snapshot.Entitlements.TryGetValue("room.max_players", out var value) && value.TryGetInt32(out var limit)
+        ? Math.Clamp(limit, 1, 99)
+        : 6;
+}
+
 var rooms = app.MapGroup("/api/v1/rooms");
 rooms.MapPost("/", async (CreateRoomRequest request, RoomService service, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
 {
@@ -428,7 +578,7 @@ rooms.MapGet("/{code}/me", async (string code, IRoomRepository repository, Guest
     var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen, member.TeamId);
     return Results.Ok(new { member = response, room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
 });
-rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, EntitlementService entitlements, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.GetOrCreateAsync(http, ct);
     var initial = await repository.GetByCodeAsync(code, ct);
@@ -436,16 +586,18 @@ rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IR
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
+    var hostIdentityId = room.Members.Single(x => x.MemberId == room.HostMemberId).IdentityId;
+    var playerLimit = await GetRoomPlayerLimitAsync(entitlements, hostIdentityId, ct);
     try
     {
         var member = room.AddMember(Guid.NewGuid().ToString("N"), request.DisplayName,
-            RoomRole.Player, DateTimeOffset.UtcNow, identity.Id, isBigScreen: false);
+            RoomRole.Player, DateTimeOffset.UtcNow, identity.Id, isBigScreen: false, platformMaximumPlayers: playerLimit);
         await repository.SaveAsync(room, ct);
         return Results.Ok(new { member = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen, member.TeamId), room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, EntitlementService entitlements, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -456,9 +608,10 @@ rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeReque
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
+    var playerLimit = await GetRoomPlayerLimitAsync(entitlements, identity.Id, ct);
     try
     {
-        room.SetBigScreen(member.MemberId, request.IsBigScreen);
+        room.SetBigScreen(member.MemberId, request.IsBigScreen, playerLimit);
         await repository.SaveAsync(room, ct);
         var updatedMember = room.Members.Single(x => x.MemberId == member.MemberId);
         return Results.Ok(new
@@ -514,7 +667,7 @@ rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memb
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/members/{memberId}/role", async (string code, string memberId, SetMemberRoleRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/members/{memberId}/role", async (string code, string memberId, SetMemberRoleRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, EntitlementService entitlements, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -525,9 +678,10 @@ rooms.MapPost("/{code}/members/{memberId}/role", async (string code, string memb
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
+    var playerLimit = await GetRoomPlayerLimitAsync(entitlements, identity.Id, ct);
     try
     {
-        room.SetMemberRole(host.MemberId, memberId, request.AsSpectator ? RoomRole.Spectator : RoomRole.Player);
+        room.SetMemberRole(host.MemberId, memberId, request.AsSpectator ? RoomRole.Spectator : RoomRole.Player, playerLimit);
         await repository.SaveAsync(room, ct);
         return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
@@ -552,7 +706,7 @@ rooms.MapDelete("/{code}/members/{memberId}", async (string code, string memberI
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, GameCatalog games, CancellationToken ct) =>
+rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, EntitlementService entitlements, HttpContext http, GameCatalog games, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -567,6 +721,7 @@ rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest r
     var allowSpectators = request.AllowSpectators ?? room.GameSetup.AllowSpectators;
     var playerCount = room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
         + (hostParticipates && !room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen ? 1 : 0);
+    var playerLimit = await GetRoomPlayerLimitAsync(entitlements, identity.Id, ct);
     var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
         playerCount, hostParticipates, allowSpectators, request.Settings);
     if (!validation.IsValid) return Results.BadRequest(new { error = validation.ErrorCode });
@@ -577,7 +732,7 @@ rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest r
             HostParticipatesAsPlayer = hostParticipates,
             AllowSpectators = allowSpectators,
             Settings = validation.NormalizedSettings
-        });
+        }, playerLimit);
         await repository.SaveAsync(room, ct);
         return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
@@ -598,7 +753,7 @@ rooms.MapPut("/{code}/activity", async (
     if (room is null) return Results.NotFound();
     try
     {
-        await service.UpdateActivityAsync(room, host.MemberId, request, AccountService.GetUserId(http.User), ct);
+        await service.UpdateActivityAsync(room, host.MemberId, request, identity.Id, ct);
         await repository.SaveAsync(room, ct);
         return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
@@ -732,3 +887,5 @@ rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, I
 });
 app.MapHub<RoomHub>("/hubs/rooms");
 app.Run();
+
+public sealed record DevBillingPlanRequest(string? PlanCode);

@@ -1,4 +1,5 @@
 using OkParty.Api.Games;
+using OkParty.Api.Billing;
 using OkParty.Api.Media;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
@@ -7,7 +8,8 @@ namespace OkParty.Api.Rooms;
 
 public sealed class RoomLaunchService(
     IRoomRepository rooms, IRoomLock roomLock, GameCatalog games,
-    IGameSessionRepository sessions, IRoomLaunchCommitter launchCommitter, MediaStateProjector mediaProjector)
+    IGameSessionRepository sessions, IRoomLaunchCommitter launchCommitter, MediaStateProjector mediaProjector,
+    EntitlementService entitlements)
 {
     public async Task<LaunchRoomResult> StartAsync(string roomCode, string requesterMemberId, CancellationToken ct)
     {
@@ -35,6 +37,18 @@ public sealed class RoomLaunchService(
             participants.Count, hostParticipatesAsPlayer, room.GameSetup.AllowSpectators, room.GameSetup.Settings);
         if (!validation.IsValid) return LaunchRoomResult.Conflict(validation.ErrorCode ?? "game.setup_invalid");
 
+        var hostIdentityId = room.Members.Single(x => x.MemberId == room.HostMemberId).IdentityId;
+        var entitlementSnapshot = hostIdentityId is null
+            ? null
+            : await entitlements.ResolveForIdentityAsync(hostIdentityId, ct);
+        var platformMaximumPlayers = entitlementSnapshot is not null
+            && entitlementSnapshot.Entitlements.TryGetValue("room.max_players", out var playerLimit)
+            && playerLimit.TryGetInt32(out var parsedLimit)
+                ? Math.Clamp(parsedLimit, 1, 99)
+                : 6;
+        try { room.Start(requesterMemberId, platformMaximumPlayers); }
+        catch (InvalidOperationException ex) { return LaunchRoomResult.Conflict(ex.Message); }
+
         var startedAt = DateTimeOffset.UtcNow;
         var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt,
             room.GameSetup.ContentPacks?.Select(x => new GameContentPackSnapshot(
@@ -46,8 +60,6 @@ public sealed class RoomLaunchService(
                 x.Cards?.Select(card => new AliasCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray()),
             validation.NormalizedSettings);
         if (!gameResult.Accepted) return LaunchRoomResult.Conflict(gameResult.ErrorCode ?? "game.start_rejected");
-        try { room.Start(requesterMemberId); }
-        catch (InvalidOperationException ex) { return LaunchRoomResult.Conflict(ex.Message); }
 
         var session = new GameSession(room.Id, module.GameId, module.ContractVersion, 1,
             startedAt, gameResult.InitialState.Clone(), gameResult.Events);
