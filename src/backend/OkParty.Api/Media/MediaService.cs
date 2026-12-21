@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Npgsql;
+using OkParty.Api.Billing;
 using OkParty.Api.Rooms;
 using OkParty.Api.Content;
 
@@ -11,7 +12,8 @@ public sealed record MediaAssetResponse(Guid Id,string FileName,string ContentTy
 public sealed record MediaFileResult(Stream Content,string ContentType,string FileName,long SizeBytes);
 
 public sealed class MediaService(
-    NpgsqlDataSource dataSource, IMediaStorage storage, MediaAccessTokenService tokens, IRoomRepository rooms)
+    NpgsqlDataSource dataSource, IMediaStorage storage, MediaAccessTokenService tokens, IRoomRepository rooms,
+    EntitlementService entitlements)
 {
     public const long MaxFileBytes = 100L * 1024 * 1024;
     private static readonly HashSet<string> SupportedTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -22,7 +24,11 @@ public sealed class MediaService(
 
     public async Task<MediaAssetResponse> UploadAsync(Guid ownerUserId,IFormFile file,CancellationToken ct)
     {
-        if(file.Length<=0||file.Length>MaxFileBytes)throw new MediaValidationException("media.file_size_invalid");
+        var entitlementSnapshot = await entitlements.ResolveAsync(ownerUserId, ct);
+        var uploadLimit = ReadLimit(entitlementSnapshot, "media.max_upload_bytes", 10L * 1024 * 1024);
+        var storageLimit = ReadLimit(entitlementSnapshot, "media.storage_bytes", 120L * 1024 * 1024);
+        if(file.Length<=0||file.Length>Math.Min(MaxFileBytes, uploadLimit))
+            throw new MediaValidationException("billing.media.upload_limit_exceeded");
         var fileName=Path.GetFileName(file.FileName);
         if(string.IsNullOrWhiteSpace(fileName)||fileName.Length>180)fileName="upload";
         await using var input=file.OpenReadStream();
@@ -35,14 +41,32 @@ public sealed class MediaService(
         input.Position=0;
         var id=Guid.NewGuid();
         var storageKey=$"assets/{id:N}";
-        await storage.SaveAsync(storageKey,input,ct);
         var now=DateTimeOffset.UtcNow;
+        await using var connection=await dataSource.OpenConnectionAsync(ct);
+        await using var transaction=await connection.BeginTransactionAsync(ct);
         try
         {
-            await using var command=dataSource.CreateCommand("""
+            await using (var ownerLock = new NpgsqlCommand(
+                "SELECT pg_advisory_xact_lock(hashtextextended(@owner_id::text, 0))", connection, transaction))
+            {
+                ownerLock.Parameters.AddWithValue("owner_id", ownerUserId);
+                await ownerLock.ExecuteScalarAsync(ct);
+            }
+            await using (var usage = new NpgsqlCommand(
+                "SELECT COALESCE(SUM(size_bytes), 0) FROM media_assets WHERE owner_user_id = @owner_id",
+                connection, transaction))
+            {
+                usage.Parameters.AddWithValue("owner_id", ownerUserId);
+                var usedBytes = Convert.ToInt64(await usage.ExecuteScalarAsync(ct));
+                if (usedBytes > storageLimit || file.Length > storageLimit - usedBytes)
+                    throw new MediaValidationException("billing.media.storage_limit_reached");
+            }
+
+            await storage.SaveAsync(storageKey,input,ct);
+            await using var command=new NpgsqlCommand("""
                 INSERT INTO media_assets(id,owner_user_id,storage_key,original_file_name,content_type,size_bytes,sha256,created_at)
                 VALUES(@id,@owner,@key,@name,@type,@size,@hash,@created)
-                """);
+                """, connection, transaction);
             command.Parameters.AddWithValue("id",id);
             command.Parameters.AddWithValue("owner",ownerUserId);
             command.Parameters.AddWithValue("key",storageKey);
@@ -52,8 +76,13 @@ public sealed class MediaService(
             command.Parameters.AddWithValue("hash",hash);
             command.Parameters.AddWithValue("created",now);
             await command.ExecuteNonQueryAsync(ct);
+            await transaction.CommitAsync(ct);
         }
-        catch { await storage.DeleteAsync(storageKey,CancellationToken.None); throw; }
+        catch
+        {
+            await storage.DeleteAsync(storageKey,CancellationToken.None);
+            throw;
+        }
         return new MediaAssetResponse(id,fileName,contentType,file.Length,hash,now);
     }
 
@@ -162,6 +191,11 @@ public sealed class MediaService(
         if(b.Length>=2&&b[0]=='B'&&b[1]=='M')return "image/bmp";
         return null;
     }
+
+    private static long ReadLimit(EntitlementSnapshot snapshot, string key, long fallback) =>
+        snapshot.Entitlements.TryGetValue(key, out var value) && value.TryGetInt64(out var limit)
+            ? Math.Max(0, limit)
+            : fallback;
 
     private static MediaAssetResponse Read(NpgsqlDataReader reader)=>new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),reader.GetInt64(3),reader.GetString(4),reader.GetFieldValue<DateTimeOffset>(5));
 }
