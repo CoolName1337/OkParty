@@ -41,16 +41,17 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
   var player=current.Players[index];if(player.Guessed)return Reject(state,"whoami.already_guessed");
   if(player.Attempts>=current.MaxAttempts)return Reject(state,"whoami.attempts_exhausted");
   if(!payload.TryGetProperty("guess",out var guess)||guess.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(guess.GetString()))return Reject(state,"whoami.guess_required");
-  var correct=string.Equals(guess.GetString()!.Trim(),player.Identity,StringComparison.OrdinalIgnoreCase);var players=current.Players.ToArray();players[index]=player with{Guessed=correct,Attempts=player.Attempts+1};
-  var finished=players.All(x=>x.Guessed);var next=current with{Players=players,Phase=finished?"completed":"playing",WinnerMemberId=correct?context.MemberId:current.WinnerMemberId};
-  return Accept(next,correct?"whoami.guess_correct":"whoami.guess_wrong",new{memberId=context.MemberId,correct,attempts=players[index].Attempts,completed=finished});
+  var normalizedGuess=guess.GetString()!.Trim();var correct=string.Equals(normalizedGuess,player.Identity,StringComparison.OrdinalIgnoreCase);var order=correct?current.Players.Count(x=>x.Guessed)+1:(int?)null;var players=current.Players.ToArray();players[index]=player with{Guessed=correct,Attempts=player.Attempts+1,LastGuess=normalizedGuess,GuessOrder=order};
+  var finished=players.All(x=>x.Guessed);var history=(current.GuessHistory??Array.Empty<GuessEntry>()).Append(new GuessEntry(context.MemberId,player.DisplayName,normalizedGuess,correct,players[index].Attempts,order)).ToArray();var next=current with{Players=players,GuessHistory=history,Phase=finished?"completed":"playing",WinnerMemberId=correct?context.MemberId:current.WinnerMemberId};
+  return Accept(next,correct?"whoami.guess_correct":"whoami.guess_wrong",new{memberId=context.MemberId,displayName=player.DisplayName,guess=normalizedGuess,correct,attempts=players[index].Attempts,order,completed=finished});
  }
- public JsonElement ProjectState(JsonElement state,GameViewer viewer){var current=state.Deserialize<State>(Options);if(current is null)return state.Clone();var bigScreen=viewer.Role=="BigScreen";var projected=current with{Players=current.Players.Select(p=>p with{Identity=bigScreen||p.MemberId!=viewer.MemberId||current.Phase=="completed"?p.Identity:null}).ToArray()};return JsonSerializer.SerializeToElement(projected,Options);}
+ public JsonElement ProjectState(JsonElement state,GameViewer viewer){var current=state.Deserialize<State>(Options);if(current is null)return state.Clone();var bigScreen=viewer.Role=="BigScreen";var projected=current with{Players=current.Players.Select(p=>p with{Identity=bigScreen?(p.Guessed?p.Identity:null):p.MemberId!=viewer.MemberId||current.Phase=="completed"?p.Identity:null}).ToArray(),GuessHistory=bigScreen?current.GuessHistory??Array.Empty<GuessEntry>():null};return JsonSerializer.SerializeToElement(projected,Options);}
  private static GameStartResult StartReject(string code)=>new(false,code,JsonDocument.Parse("{}").RootElement.Clone(),[]);
  private static GameCommandResult Reject(JsonElement state,string code)=>new(false,code,state,[]);
  private static GameCommandResult Accept(State state,string type,object payload)=>new(true,null,JsonSerializer.SerializeToElement(state,Options),[new(type,JsonSerializer.SerializeToElement(payload))]);
- private sealed record Player(string MemberId,string DisplayName,string? Identity,bool Guessed,int Attempts);
- private sealed record State(string Phase,Player[] Players,int MaxAttempts,bool ShowHints,string? WinnerMemberId);
+ private sealed record Player(string MemberId,string DisplayName,string? Identity,bool Guessed,int Attempts,string? LastGuess=null,int? GuessOrder=null);
+ private sealed record GuessEntry(string MemberId,string DisplayName,string Guess,bool Correct,int Attempt,int? Order);
+ private sealed record State(string Phase,Player[] Players,int MaxAttempts,bool ShowHints,string? WinnerMemberId,GuessEntry[]? GuessHistory=null);
 }
 public sealed class WhoAmIIdentitiesContentType:IContentTypeDefinition{
  public ContentTypeDescriptor Descriptor{get;}=new("whoami.identities","Кто я? — карточки","Список персонажей, предметов или понятий для игры «Кто я?».",1,"identity-list");
