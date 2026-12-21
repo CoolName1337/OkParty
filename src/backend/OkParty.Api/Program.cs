@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.SignalR;
 using Npgsql;
 using OkParty.Api.Content;
+using OkParty.Api.Billing;
 using OkParty.Api.Games;
 using OkParty.Api.Identity;
 using OkParty.Api.Infrastructure;
@@ -59,6 +60,7 @@ builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
 builder.Services.AddSingleton<IRoomLaunchCommitter, PostgresRoomLaunchCommitter>();
 builder.Services.AddSingleton<GuestIdentityService>();
 builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<EntitlementService>();
 builder.Services.AddSingleton<IContentTypeDefinition, AliasWordsContentType>();
 builder.Services.AddSingleton<IContentTypeDefinition, QuizQuestionsContentType>();
 builder.Services.AddSingleton<IContentTypeDefinition, WhoAmIIdentitiesContentType>();
@@ -312,6 +314,15 @@ app.MapGet("/api/v1/account", (HttpContext http) =>
         displayName = http.User.FindFirstValue(ClaimTypes.Name),
         authenticated = true
     });
+});
+
+app.MapGet("/api/v1/account/entitlements", async (
+    HttpContext http, EntitlementService entitlements, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    var snapshot = await entitlements.ResolveAsync(userId.Value, ct);
+    return Results.Ok(snapshot);
 });
 
 var content = app.MapGroup("/api/v1/content");
