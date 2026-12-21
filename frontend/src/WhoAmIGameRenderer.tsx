@@ -61,18 +61,20 @@ export default function WhoAmIGameRenderer({
       ) : !big && own && !own.guessed && own.attempts < active.maxAttempts ? (
         <section className="whoami-guess">
           <div className="eyebrow">ТВОЙ ХОД</div>
+          <h2>Как думаешь, кто ты?</h2>
+          <p>Задавай вопросы другим игрокам и введи догадку. Остальные видят твою карточку, а ты — нет.</p>
           <form onSubmit={event => {
             event.preventDefault();
             if (guess.trim()) send("whoami.guess", { guess: guess.trim() });
             setGuess("");
           }}>
-            <input value={guess} onChange={event => setGuess(event.target.value)} placeholder="Кто ты? Введи догадку…" maxLength={100}/>
+            <input value={guess} onChange={event => setGuess(event.target.value)} placeholder="Твоя догадка…" maxLength={100}/>
             <button className="button primary" disabled={busy || !guess.trim()}><Check size={16}/> Проверить</button>
           </form>
           <small>Попыток: {own.attempts} · Лимит: {active.maxAttempts}</small>
         </section>
       ) : !big && (
-        <p className="whoami-waiting">{own?.guessed ? "Карточка угадана — ожидай остальных игроков." : "Попытки закончились — ожидай остальных игроков."}</p>
+        <p className="whoami-waiting">Ожидай остальных игроков или попроси ведущего раскрыть карточки.</p>
       )}
 
       {!big && (
