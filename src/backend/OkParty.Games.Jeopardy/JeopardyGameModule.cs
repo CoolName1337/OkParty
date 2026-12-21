@@ -57,7 +57,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             return StartReject("jeopardy.board_invalid");
         var first = rounds[0];
         var state = new State("board", rounds, 0, first.Title, first.IsFinal, first.Categories, contestants,
-            null, null, null, null, null, null, 0, Array.Empty<string>(), Array.Empty<Submission>(), DateTimeOffset.UtcNow.AddSeconds(IntValue(settings, "questionSelectionSeconds", 20)),
+            null, null, null, null, null, null, 0, Array.Empty<string>(), Array.Empty<Submission>(), context.StartedAt.AddSeconds(IntValue(settings, "questionSelectionSeconds", 20)),
             IntValue(settings, "buzzWindowSeconds", 8), IntValue(settings, "answerWindowSeconds", 45),
             BoolValue(settings, "wrongAnswerPenalty", true), false, null, null,
             IntValue(settings, "questionSelectionSeconds", 20), BoolValue(settings, "allowFalseStarts", false),
