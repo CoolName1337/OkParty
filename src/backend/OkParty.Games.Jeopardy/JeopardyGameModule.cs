@@ -72,6 +72,50 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         var playerIndex = Array.FindIndex(current.Contestants, p => p.MemberId == context.MemberId);
         var question = current.ActiveQuestion;
 
+        if (commandType == "jeopardy.host.pause")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (current.Phase is "paused" or "completed") return Reject(state, "jeopardy.cannot_pause");
+            var remaining = current.DueAt is DateTimeOffset due
+                ? Math.Max(0, (int)Math.Ceiling((due - context.ReceivedAt).TotalSeconds)) : (int?)null;
+            return Accept(current with { Phase = "paused", PausedPhase = current.Phase,
+                PausedRemainingSeconds = remaining, DueAt = null }, "jeopardy.paused", new { remainingSeconds = remaining });
+        }
+
+        if (commandType == "jeopardy.host.resume")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (current.Phase != "paused" || current.PausedPhase is null) return Reject(state, "jeopardy.not_paused");
+            var resumedDueAt = current.PausedRemainingSeconds is int seconds
+                ? context.ReceivedAt.AddSeconds(seconds) : (DateTimeOffset?)null;
+            return Accept(current with { Phase = current.PausedPhase, DueAt = resumedDueAt,
+                PausedPhase = null, PausedRemainingSeconds = null }, "jeopardy.resumed", new { });
+        }
+
+        if (commandType == "jeopardy.host.skip")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (current.Phase is "board" or "completed" or "paused" || current.ActiveQuestion is null)
+                return Reject(state, "jeopardy.nothing_to_skip");
+            return Accept(current with { Phase = "review", DueAt = null, Revealed = true,
+                BuzzedMemberId = null, SecretHolderMemberId = null }, "jeopardy.question_skipped", new { });
+        }
+
+        if (commandType == "jeopardy.host.score")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (!TryString(payload, "memberId", out var scoreMember) ||
+                !TryInt(payload, "score", out var newScore) || newScore < 0 || newScore > 1000000)
+                return Reject(state, "jeopardy.score_invalid");
+            var scoreIndex = Array.FindIndex(current.Contestants, p => p.MemberId == scoreMember);
+            if (scoreIndex < 0) return Reject(state, "jeopardy.contestant_not_found");
+            var contestants = current.Contestants.ToArray();
+            var previousScore = contestants[scoreIndex].Score;
+            contestants[scoreIndex] = contestants[scoreIndex] with { Score = newScore };
+            return Accept(current with { Contestants = contestants }, "jeopardy.score_adjusted",
+                new { memberId = scoreMember, previousScore, score = newScore });
+        }
+
         if (commandType is "jeopardy.host.select" or "jeopardy.select")
         {
             if (!host && playerIndex < 0) return Reject(state, "platform.not_a_player");
@@ -340,7 +384,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             current.Contestants, current.ActiveCategoryIndex, current.ActiveQuestionIndex, Question = projectedQuestion,
             current.BuzzedMemberId, current.SecretHolderMemberId, current.HighBidderMemberId, current.CurrentWager,
             current.LockedOutMemberIds, current.DueAt, current.BuzzWindowSeconds, current.AnswerWindowSeconds,
-            current.WrongAnswerPenalty, IsHost = isHost, MyBuzzed = current.BuzzedMemberId == viewer.MemberId,
+            current.WrongAnswerPenalty, current.Phase == "paused", current.PausedRemainingSeconds, IsHost = isHost, MyBuzzed = current.BuzzedMemberId == viewer.MemberId,
             CanBuzz = !isHost && current.Phase == "buzzing" && current.BuzzedMemberId is null &&
                 !current.LockedOutMemberIds.Contains(viewer.MemberId, StringComparer.Ordinal),
             CanPassSecret = !isHost && current.Phase == "secret-passing" && current.SecretHolderMemberId == viewer.MemberId,
