@@ -138,8 +138,8 @@ public sealed class GameCommandService(
 
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var viewerMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
-        var viewer = new GameViewer(actorMemberId, isSystem ? "system" :
-            viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString());
+        var viewerRole = isSystem ? "system" : session.GameId == "jeopardy" && viewerMember!.Role == RoomRole.Host ? "Host" : viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString();
+        var viewer = new GameViewer(actorMemberId, viewerRole);
         var projected = module.ProjectState(next.State, viewer);
         if (!isSystem) projected = mediaProjector.Project(projected, room.Id, actorMemberId);
         var response = new GameCommandResponse(true, null, next.Version, projected);
