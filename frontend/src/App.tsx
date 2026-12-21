@@ -162,12 +162,13 @@ export default function App() {
   }, []);
   const navigate = (path: string) => go(path);
   const roomCode = route.match(/^\/(?:room|join)\/([A-Za-z0-9]+)/i)?.[1]?.toUpperCase();
-  const catalogGameId = route.match(/^\/catalog\/([A-Za-z0-9_-]+)/i)?.[1];
+  const catalogRoute = route === "/catalog" || route.startsWith("/catalog/");
+  const catalogGameId = route.match(/^\/catalog\/([A-Za-z0-9_-]+)/i)?.[1] ?? (route === "/catalog" ? new URLSearchParams(window.location.search).get("mode") : null);
   if (bootError) return <main className="center-screen"><div className="error-card"><ShieldCheck size={30}/><h2>Не удалось подключиться</h2><p>{bootError}</p><span>Проверь, что API и PostgreSQL с Redis запущены.</span><button className="button primary" onClick={() => location.reload()}>Повторить</button></div></main>;
   if (!guestReady) return <main className="center-screen"><LoaderCircle className="spin" size={30}/><p className="muted">Подготавливаем твоё место в OkParty…</p></main>;
   return <div className="app-shell">
     <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><div className={profileMenuOpen ? "profile-menu open" : "profile-menu"} onMouseEnter={() => setProfileMenuOpen(true)} onMouseLeave={() => setProfileMenuOpen(false)} onFocus={() => setProfileMenuOpen(true)}><button className="profile-trigger" onClick={() => setProfileMenuOpen(value => !value)}><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span><span className="profile-trigger-copy"><strong>{account ? account.displayName : "Гость"}</strong><small>{account ? "Аккаунт OkParty" : "Гостевой режим"}</small></span><ChevronDown size={14}/></button><div className="profile-dropdown"><button onClick={() => { navigate("/settings"); setProfileMenuOpen(false); }}><ShieldCheck size={15}/> {locale === "ru" ? "Настройки" : "Settings"}</button><button onClick={() => { navigate("/studio"); setProfileMenuOpen(false); }}><FileText size={15}/> Studio</button><button onClick={() => { navigate("/billing"); setProfileMenuOpen(false); }}><Sparkles size={15}/> Billing</button>{!account && <button onClick={() => { setLoginOpen(true); setProfileMenuOpen(false); }}><LogIn size={15}/> {locale === "ru" ? "Войти" : "Sign in"}</button>}</div></div></div></header>
-    {route === "/billing" ? <BillingPage locale={locale} account={account} onBack={() => navigate("/")}/> : route === "/settings" ? <SettingsPage locale={locale} onLocaleChange={setLocale} onBack={() => navigate("/")}/> : route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} account={account} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} games={games} onOpen={navigate} onBack={() => navigate("/")}/> : catalogGameId ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} onOpen={navigate} tvMode={route === "/tv"}/>}
+    {route === "/billing" ? <BillingPage locale={locale} account={account} onBack={() => navigate("/")}/> : route === "/settings" ? <SettingsPage locale={locale} onLocaleChange={setLocale} onBack={() => navigate("/")}/> : route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} account={account} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} games={games} onOpen={navigate} onBack={() => navigate("/")}/> : catalogRoute ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} onOpen={navigate} tvMode={route === "/tv"}/>}
     {loginOpen && <div className="auth-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setLoginOpen(false); }}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="auth-modal-close" onClick={() => setLoginOpen(false)} aria-label="Close"><X size={18}/></button><div className="brand-mark"><Sparkles size={18}/></div><h2 id="auth-title">{locale === "ru" ? "Войти в OkParty" : "Sign in to OkParty"}</h2><p>{locale === "ru" ? "Сохраняй свои паки и настройки между устройствами." : "Keep your packs and settings synced across devices."}</p><a className="button primary wide" href="/api/v1/auth/google"><LogIn size={17}/> Google</a><small>{locale === "ru" ? "Другие способы входа появятся позже." : "More sign-in options are coming soon."}</small></section></div>}
     {adUpgradeOpen && <div className="upgrade-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAdUpgradeOpen(false); }}><section className="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="ad-upgrade-title"><button className="upgrade-modal-close" onClick={() => setAdUpgradeOpen(false)} aria-label="Close"><X size={18}/></button><div className="billing-icon"><Crown size={22}/></div><h2 id="ad-upgrade-title">{locale === "ru" ? "Не хочешь смотреть рекламу?" : "Rather play without ads?"}</h2><p>{locale === "ru" ? "Перейди на Plus или Pro — в этих планах реклама отключена." : "Upgrade to Plus or Pro to remove ads."}</p><div className="upgrade-modal-actions"><button className="button secondary" onClick={() => setAdUpgradeOpen(false)}>{locale === "ru" ? "Продолжить" : "Continue"}</button><button className="button primary" onClick={() => { setAdUpgradeOpen(false); navigate("/billing"); }}>{locale === "ru" ? "Сменить план" : "View plans"}</button></div></section></div>}<footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
@@ -290,74 +291,154 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
 
 
 
-function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games: Game[]; account: Account | null; onOpen: (path: string) => void }) {
-  const game = games.find(item => item.definition.gameId === gameId);
+function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null; games: Game[]; account: Account | null; onOpen: (path: string) => void }) {
   const [packs, setPacks] = useState<ContentItem[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [sort, setSort] = useState<"popular" | "name" | "newest">("popular");
+  const [gameFilter, setGameFilter] = useState(gameId ?? "all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [name, setName] = useState(localStorage.getItem("okparty-name") ?? "");
   const [sheet, setSheet] = useState<"hidden" | "peek" | "full">("hidden");
   const [preview, setPreview] = useState<ContentItem | null>(null);
+  const [previewGame, setPreviewGame] = useState<Game | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setGameFilter(gameId ?? "all"); }, [gameId]);
   useEffect(() => {
     if (sheet === "hidden" || sheet === "full") return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet("hidden"); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setSheet("hidden"); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [sheet]);
-  useEffect(() => { let alive=true; const load=async()=>{try{const publicItems=await api<ContentItem[]>("/api/v1/content/discover?limit=50");const ownItems=account?await api<ContentItem[]>("/api/v1/content"):[];const byId=new Map<string,ContentItem>();for(const item of publicItems)byId.set(item.id,item);for(const item of ownItems)byId.set(item.id,item);if(alive)setPacks(Array.from(byId.values()));}catch{if(alive)setPacks([]);}};void load();return()=>{alive=false;}; },[account]);
-  const compatible = packs.filter(pack => game?.definition.supportedContentTypeIds?.includes(pack.contentTypeId));
-  const categories = Array.from(new Set(compatible.map(pack=>pack.contentTypeId)));
-  const filtered = compatible.filter(pack => (category==="all" || pack.contentTypeId===category) && (pack.title+" "+(pack.description??"")).toLowerCase().includes(query.toLowerCase()));
-  const create = async (contentPackIds: string[] = []) => {
-    const preset=game?.presets[0];
-    if(!game || !preset) { setSheet(s=>s==="full"?"peek":s); return setError("Для этого режима пока нет доступного формата запуска."); }
-    if(!name.trim()) { setSheet(s=>s==="full"?"peek":s); return setError("Укажи имя игрока перед созданием комнаты."); }
-    setBusy(true);setError("");
-    try {
-      const result=await api<{room:Room}>("/api/v1/rooms",{method:"POST",body:JSON.stringify({gameId:game.definition.gameId,hostDisplayName:name.trim(),presetId:preset.presetId,contentPackIds,hostIsBigScreen:false,hostParticipatesAsPlayer:preset.hostParticipatesAsPlayer,settings:game.definition.gameId==="alias"?{roundDurationSeconds:60,targetScore:30,teamOneName:"Команда 1",teamTwoName:"Команда 2",completeLastWordAfterTimeout:true}:preset.defaultSettings})});
-      localStorage.setItem("okparty-name",name.trim());onOpen("/room/"+result.room.code);
-    } catch(e){setError(prettyError(e));setSheet(s=>s==="full"?"peek":s);} finally{setBusy(false);}
-  };
-  const confirmPack = (pack: ContentItem) => {
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const publicItems = await api<ContentItem[]>("/api/v1/content/discover?limit=50");
+        const ownItems = account ? await api<ContentItem[]>("/api/v1/content") : [];
+        const byId = new Map<string, ContentItem>();
+        for (const item of publicItems) byId.set(item.id, item);
+        for (const item of ownItems) byId.set(item.id, item);
+        if (alive) setPacks(Array.from(byId.values()));
+      } catch { if (alive) setPacks([]); }
+    };
+    void load();
+    return () => { alive = false; };
+  }, [account]);
+
+  const selectedGame = games.find(game => game.definition.gameId === gameFilter) ?? null;
+  const compatible = packs.map(pack => ({ pack, game: games.find(game => game.definition.supportedContentTypeIds?.includes(pack.contentTypeId)) }))
+    .filter(item => item.game && (gameFilter === "all" || item.game.definition.gameId === gameFilter));
+  const categories = Array.from(new Set(compatible.map(item => item.pack.contentTypeId)));
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = compatible.filter(({ pack }) =>
+    (category === "all" || pack.contentTypeId === category) &&
+    (pack.title + " " + (pack.description ?? "")).toLowerCase().includes(normalizedQuery));
+  const sorted = [...filtered].sort((a, b) => sort === "name"
+    ? a.pack.title.localeCompare(b.pack.title)
+    : sort === "newest" ? b.pack.updatedAt.localeCompare(a.pack.updatedAt) : 0);
+
+  const create = async (targetGame: Game | null = selectedGame, contentPackIds: string[] = []) => {
+    if (!targetGame) { setError("Сначала выбери игровой режим."); return; }
+    const preset = targetGame.presets[0];
+    if (!preset) { setError("Для этого режима пока нет доступной конфигурации запуска."); return; }
     if (!name.trim()) { setError("Укажи имя игрока перед созданием комнаты."); nameRef.current?.focus(); return; }
-    setSheet("full");
-    void create([pack.id]);
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ room: Room }>("/api/v1/rooms", {
+        method: "POST",
+        body: JSON.stringify({
+          gameId: targetGame.definition.gameId,
+          hostDisplayName: name.trim(),
+          presetId: preset.presetId,
+          contentPackIds,
+          hostIsBigScreen: false,
+          hostParticipatesAsPlayer: preset.hostParticipatesAsPlayer,
+          settings: targetGame.definition.gameId === "alias"
+            ? { roundDurationSeconds: 60, targetScore: 30, teamOneName: "Команда 1", teamTwoName: "Команда 2", completeLastWordAfterTimeout: true }
+            : preset.defaultSettings
+        })
+      });
+      localStorage.setItem("okparty-name", name.trim());
+      onOpen("/room/" + result.room.code);
+    } catch (cause) {
+      setError(prettyError(cause));
+      setSheet(current => current === "full" ? "peek" : current);
+    } finally { setBusy(false); }
   };
-  const pickPack = (pack: ContentItem) => {
+
+  const pickPack = (pack: ContentItem, targetGame: Game) => {
     if (busy) return;
-    if (sheet === "peek" && preview?.id === pack.id) { confirmPack(pack); return; }
-    setPreview(pack); setError(""); setSheet("peek");
+    if (sheet === "peek" && preview?.id === pack.id) {
+      setSheet("full");
+      void create(targetGame, [pack.id]);
+      return;
+    }
+    setPreview(pack);
+    setPreviewGame(targetGame);
+    setError("");
+    setSheet("peek");
   };
-  if(!game) return <main className="catalog-page"><button className="back-link" onClick={()=>onOpen("/")}>← На главную</button><p>Режим не найден.</p></main>;
-  return <><main className={"catalog-page"+(sheet!=="hidden"?" has-sheet":"")}>
-    <button className="back-link" onClick={()=>onOpen("/")}><ArrowLeft size={16}/> На главную</button>
-    <section className="catalog-hero"><div className="eyebrow">КАТАЛОГ · РЕЖИМ</div><h1>{game.definition.displayName}</h1><p>{game.definition.description}</p><label className="field"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label><button className="button primary" disabled={busy} onClick={()=>void create()}>{busy?<LoaderCircle className="spin" size={16}/>:<Plus size={16}/>} Быстрый старт без пака</button></section>
-    <section className="catalog-results"><div className="section-heading"><div><div className="eyebrow">ВЫБЕРИ КОНТЕНТ</div><h2>Паки для {game.definition.displayName}</h2></div><span>{filtered.length} найдено</span></div>
-      <div className="catalog-toolbar"><label className="pack-search"><LockKeyhole size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по названию и описанию..."/></label><select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{categories.map(value=><option key={value} value={value}>{value}</option>)}</select></div>
-      {filtered.length ? <div className="catalog-pack-grid">{filtered.map((pack,index)=><button type="button" className={"catalog-pack-card"+(preview?.id===pack.id&&sheet!=="hidden"?" previewing":"")} key={pack.id} disabled={busy&&sheet!=="full"} onClick={()=>pickPack(pack)}><div className={index%2?"catalog-pack-art lilac":"catalog-pack-art"}><FileText size={28}/></div><div className="catalog-pack-copy"><strong>{pack.title}</strong><p>{pack.description || "Пользовательский набор контента"}</p><small>{pack.contentTypeId} · v{pack.currentVersion}</small></div><ArrowRight size={18}/></button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{query?"Ничего не найдено.":"Публичных паков пока нет. Можно запустить режим без пака."}</p></div>}
-      {error && sheet==="hidden" && <div className="inline-error"><X size={15}/>{error}</div>}
-    </section>
-  </main>
-  <aside className="pack-sheet" data-sheet={sheet} aria-hidden={sheet==="hidden"} role="dialog" aria-label="Выбранный пак">
-    <span className="pack-sheet-grip" aria-hidden="true"/>
-    <div className="pack-sheet-peek">
-      <button type="button" className="icon-button pack-sheet-close" onClick={()=>setSheet("hidden")} aria-label="Закрыть"><X size={18}/></button>
-      {preview && <div className="pack-peek">
-        <PackInfo pack={preview} gameName={game.definition.displayName}/>
-        <div className="pack-peek-actions">
-          <label className="field pack-sheet-name"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input ref={nameRef} value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>
-          <button type="button" className="button primary" disabled={busy} onClick={()=>confirmPack(preview)}><Plus size={16}/> Создать комнату</button>
-          <small>Нажми на пак ещё раз — комната создастся сразу</small>
-          {error && <div className="inline-error"><X size={15}/>{error}</div>}
+
+  return <>
+    <main className={"catalog-page" + (sheet !== "hidden" ? " has-sheet" : "")}>
+      <button className="back-link" onClick={() => onOpen("/")}><ArrowLeft size={16}/> На главную</button>
+      <section className="catalog-hero">
+        <div className="eyebrow">OKPARTY · КАТАЛОГ</div>
+        <h1>Во что сыграем?</h1>
+        <p>Выбери режим, найди подходящий пак или запусти игру без него. Комната создастся после выбора.</p>
+        <label className="field"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input ref={nameRef} value={name} onChange={event => setName(event.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>
+      </section>
+      <section className="catalog-results">
+        <div className="section-heading"><div><div className="eyebrow">ВЫБЕРИ РЕЖИМ</div><h2>Паки и наборы</h2></div><span>{sorted.length} найдено</span></div>
+        <div className="room-catalog-mode-chips catalog-page-mode-chips">
+          <button type="button" className={gameFilter === "all" ? "active" : ""} onClick={() => { setGameFilter("all"); setCategory("all"); setError(""); }}><Layers size={15}/> Все режимы</button>
+          {games.map(game => <button type="button" key={game.definition.gameId} className={gameFilter === game.definition.gameId ? "active" : ""} onClick={() => { setGameFilter(game.definition.gameId); setCategory("all"); setError(""); }}>
+            {game.definition.gameId === "quiz" ? <Brain size={15}/> : game.definition.gameId === "alias" ? <Clapperboard size={15}/> : game.definition.gameId === "whoami" ? <Users size={15}/> : <Gamepad2 size={15}/>}
+            <span>{game.definition.displayName}</span>
+          </button>)}
         </div>
-      </div>}
-    </div>
-    <div className="pack-sheet-full" aria-live="polite"><LoaderCircle className="spin" size={30}/><strong>Создаём комнату…</strong><span>{preview?.title}</span></div>
-  </aside></>;
+        <div className="catalog-toolbar">
+          <label className="pack-search"><Search size={16}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по названию и описанию..."/></label>
+          <select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Все категории</option>{categories.map(value => <option key={value} value={value}>{value}</option>)}</select>
+          <button type="button" className="room-catalog-sort-button" onClick={() => setSort(value => value === "popular" ? "name" : value === "name" ? "newest" : "popular")}><Filter size={15}/>{sort === "popular" ? "По умолчанию" : sort === "name" ? "По названию" : "Сначала новые"}<ChevronDown size={14}/></button>
+        </div>
+        {selectedGame && <div className="catalog-quick-start"><div><strong>{selectedGame.definition.displayName}</strong><small>{selectedGame.definition.description}</small></div><button className="button primary" disabled={busy} onClick={() => void create(selectedGame)}>{busy ? <LoaderCircle className="spin" size={16}/> : <Play size={16}/>} Быстрый старт без пака</button></div>}
+        {sorted.length ? <div className="room-catalog-grid pack-grid catalog-page-pack-grid">
+          {sorted.map(({ pack, game }) => {
+            const previewing = sheet !== "hidden" && preview?.id === pack.id;
+            return <button type="button" className={"room-catalog-card room-catalog-pack" + (previewing ? " previewing" : "")} key={pack.id} disabled={busy && sheet !== "full"} onClick={() => pickPack(pack, game!)}>
+              <span className="room-catalog-art pack-art"><FileText size={24}/></span>
+              <span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{game!.definition.displayName} · {pack.visibility === "public" ? "Опубликованный пак" : "Доступный пак"} · v{pack.currentVersion}</em></span>
+              <span className="room-catalog-card-action">{previewing ? "Нажми ещё раз" : "Подробнее"} <ArrowRight size={15}/></span>
+            </button>;
+          })}
+        </div> : <div className="catalog-empty"><FileText size={20}/><p>{normalizedQuery ? "Ничего не найдено." : gameFilter === "all" ? "Паков пока нет. Выбери режим выше, чтобы запустить игру без пака." : "Паков для этого режима пока нет. Можно запустить игру без пака."}</p></div>}
+        {error && <div className="inline-error"><X size={15}/>{error}</div>}
+      </section>
+    </main>
+    <aside className="pack-sheet" data-sheet={sheet} aria-hidden={sheet === "hidden"} role="dialog" aria-label="Выбранный пак">
+      <span className="pack-sheet-grip" aria-hidden="true"/>
+      <div className="pack-sheet-peek">
+        <button type="button" className="icon-button pack-sheet-close" onClick={() => setSheet("hidden")} aria-label="Закрыть"><X size={18}/></button>
+        {preview && <div className="pack-peek">
+          <PackInfo pack={preview} gameName={previewGame?.definition.displayName}/>
+          <div className="pack-peek-actions">
+            <label className="field pack-sheet-name"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input value={name} onChange={event => setName(event.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label>
+            <button type="button" className="button primary" disabled={busy} onClick={() => { setSheet("full"); void create(previewGame, [preview.id]); }}><Plus size={16}/> Создать комнату</button>
+            <small>Нажми на пак ещё раз — комната создастся сразу</small>
+            {error && <div className="inline-error"><X size={15}/>{error}</div>}
+          </div>
+        </div>}
+      </div>
+      <div className="pack-sheet-full" aria-live="polite"><LoaderCircle className="spin" size={30}/><strong>Создаём комнату…</strong><span>{preview?.title}</span></div>
+    </aside>
+  </>;
 }
+
 
 function ContentStudio({ account, games, onOpen, onBack }: { account: Account | null; games: Game[]; onOpen: (path: string) => void; onBack: () => void }) {
   const [items, setItems] = useState<ContentItem[]>([]);
@@ -1155,4 +1236,4 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   </main>;
 }
 
-function SettingsPage({ locale, onLocaleChange, onBack }: { locale: "ru" | "en"; onLocaleChange: (value: "ru" | "en") => void; onBack: () => void }) { return <main className="settings-page"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> {locale === "ru" ? "На главную" : "Home"}</button><section className="settings-card"><div className="eyebrow">{locale === "ru" ? "ПРЕДПОЧТЕНИЯ" : "PREFERENCES"}</div><h1>{locale === "ru" ? "Настройки" : "Settings"}</h1><label className="field"><span>{locale === "ru" ? "ЯЗЫК ИНТЕРФЕЙСА" : "INTERFACE LANGUAGE"}</span><select value={locale} onChange={event => onLocaleChange(event.target.value as "ru" | "en")}><option value="ru">Русский</option><option value="en">English</option></select></label><p className="settings-hint">{locale === "ru" ? "При первом посещении язык определяется автоматически по настройкам браузера. Здесь его можно изменить." : "On your first visit, OkParty detects your browser language. You can override it here."}</p></section></main>; }
+function SettingsPage({ locale, onLocaleChange, onBack }: { locale: "ru" | "en"; onLocaleChange: (value: "ru" | "en") => void; onBack: () => void }) { return <main className="settings-page"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> {locale === "ru" ? "На главную" : "Home"}</button><section className="settings-card"><div className="eyebrow">{locale === "ru" ? "ПРЕДПОЧТЕНИЯ" : "PREFERENCES"}</div><h1>{locale === "ru" ? "Настройки" : "Settings"}</h1><label className="field"><span>{locale === "ru" ? "ЯЗЫК ИНТЕРФЕЙСА" : "INTERFACE LANGUAGE"}</span><select value={locale} onChange={event => onLocaleChange(event.target.value as "ru" | "en")}><option value="ru">Русский</option><option value="en">English</option></select></label></section></main>; }
