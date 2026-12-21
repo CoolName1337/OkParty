@@ -97,15 +97,18 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 Do not treat all stages as one migration. Each stage should land in small, buildable changes with tests and documentation updates.
 
 
-### Stage 7 — Billing, entitlements, and monetization
 
-- Define provider-neutral plans, prices, subscriptions, one-time purchases, and entitlement grants.
-- Add centralized entitlement resolution and server-side enforcement for room capacity, pack quotas, media storage/upload/download quality, room themes, social effects, and ad removal.
-- Add HolidayPass as a one-time Pro-equivalent grant lasting exactly 24 hours after confirmed payment.
+### Stage 7 — International billing, entitlements, and monetization
+
+- Establish Free / Plus ($4.99 reference) / Pro ($9.99 reference) and $1 / 24h HolidayPass.
+- Keep display locale, market, presentment currency, settlement currency and payout account separate.
+- Add localized price books and explicit provider routing by approved market, country, payment method and merchant account.
+- Add centralized entitlement resolution and server-side enforcement for room capacity, pack quotas, media storage/upload/download quality, room themes, social effects and ad removal.
 - Add contextual ad placements for eligible Free surfaces; never interrupt active gameplay.
-- Integrate payment checkout and customer portal through a provider adapter; verify and process webhooks idempotently.
+- Select payment providers only after written confirmation of the actual merchant entity, Belarus settlement account, recurring payments, issuer geography, refunds and chargebacks.
+- Process provider webhooks idempotently; browser redirects never fulfill a purchase.
 - Preserve guest joining and core gameplay when billing services are unavailable; never delete user content on downgrade.
 
-**Acceptance:** plan changes and temporary passes are reflected by server-resolved entitlements; room capacity is the minimum of account entitlement and game-specific maximum; payment redirects cannot grant access; ad placements respect entitlement and consent rules.
+**Acceptance:** no checkout route is enabled without an approved provider account; local prices are explicit and not derived at request time from FX; a temporary pass expires exactly 24 hours after confirmed payment; room capacity is the minimum of account entitlement and game-specific maximum.
 
-See [Billing and monetization architecture](billing/architecture.md) for the initial design and draft catalog.
+See [Billing and international monetization architecture](billing/architecture.md) for provider and settlement constraints.
