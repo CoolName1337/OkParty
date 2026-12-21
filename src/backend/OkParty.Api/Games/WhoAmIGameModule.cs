@@ -21,7 +21,6 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
   var usePack=true;if(settings.TryGetProperty("usePack",out var u)){if(u.ValueKind is not (JsonValueKind.True or JsonValueKind.False))return GameSetupValidation.Reject("whoami.settings_invalid");usePack=u.GetBoolean();}
   var customIdentities=new List<string>();if(settings.TryGetProperty("customIdentities",out var custom)){if(custom.ValueKind!=JsonValueKind.Array||custom.GetArrayLength()>24)return GameSetupValidation.Reject("whoami.settings_invalid");var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var item in custom.EnumerateArray()){if(item.ValueKind!=JsonValueKind.String)return GameSetupValidation.Reject("whoami.settings_invalid");var word=item.GetString()?.Trim();if(string.IsNullOrWhiteSpace(word)||word.Length>120||!seen.Add(word))return GameSetupValidation.Reject("whoami.settings_invalid");customIdentities.Add(word);}}
   if(max is <1 or >20)return GameSetupValidation.Reject("whoami.settings_invalid");
-  if(!usePack&&customIdentities.Count<request.PlayerCount)return GameSetupValidation.Reject("whoami.not_enough_identities");
   return GameSetupValidation.Accept(preset,JsonSerializer.SerializeToElement(new{limitAttempts,maxAttempts=max,showHints=hints,usePack,customIdentities}));
  }
  public GameStartResult Start(GameStartContext context,JsonElement settings){
