@@ -192,7 +192,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         };
         var projected = new
         {
-            current.Phase, current.Categories, current.Contestants, current.ActiveCategoryIndex, current.ActiveQuestionIndex,
+            current.Phase, Categories = current.Categories.Select(category => new { category.Title, Questions = category.Questions.Select(cell => new { cell.Points, cell.Used }).ToArray() }).ToArray(), current.Contestants, current.ActiveCategoryIndex, current.ActiveQuestionIndex,
             Question = projectedQuestion, current.BuzzedMemberId, current.LockedOutMemberIds, current.DueAt,
             current.BuzzWindowSeconds, current.AnswerWindowSeconds, current.WrongAnswerPenalty,
             IsHost = isHost, MyBuzzed = current.BuzzedMemberId == viewer.MemberId,
@@ -245,7 +245,6 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     private static bool Bool(JsonElement value, string name) => value.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False;
     private static int IntValue(JsonElement value, string name, int fallback) => TryInt(value, name, out var n) ? n : fallback;
     private static bool BoolValue(JsonElement value, string name, bool fallback) => value.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : fallback;
-    private static GameCommandResult Dummy() => throw new NotImplementedException();
 
     private sealed record Category(string Title, Question[] Questions);
     private sealed record Question(string Prompt, string Answer, int Points, string? Explanation, JsonElement Media, bool Used);
