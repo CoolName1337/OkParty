@@ -773,7 +773,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     if (saveInFlight.current) { saveAgain.current = true; return; }
     saveInFlight.current = true; setError("");
     try {
-      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? { ...draftWhoAmISettings, customIdentities: draftWhoAmISettings.customIdentities.split(/\r?\n/).map(value => value.trim()).filter(Boolean) } : selectedActivityPreset.defaultSettings ?? {};
+      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? draftWhoAmISettings : selectedActivityPreset.defaultSettings ?? {};
       draftsDirty.current = false;
       const updated = await api<Room>(`/api/v1/rooms/${code}/activity`, {
         method: "PUT",
