@@ -2054,8 +2054,8 @@ body.lobby-sheet-open{overflow:hidden}
 .billing-current p{font-size:11px;color:#99998d;margin:0}
 .billing-current-icon{width:48px;height:48px;border-radius:13px;display:grid;place-items:center;background:#343a25;color:var(--lime)}
 .billing-override{position:absolute;right:85px;top:18px;display:flex;align-items:center;gap:6px;color:#d8f36a;font:10px 'DM Mono',monospace}
-.billing-plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch}
-.billing-plan{position:relative;display:flex;flex-direction:column;min-width:0;padding:20px 17px 17px;border:1px solid #37372f;border-radius:13px;background:#1b1b18}
+.billing-plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.billing-plan{position:relative;display:flex;flex-direction:column;align-self:start;min-width:0;padding:20px 17px 17px;border:1px solid #37372f;border-radius:13px;background:#1b1b18}
 .billing-plan.featured{border-color:#71784a;background:linear-gradient(160deg,#272a1e,#1b1b18 55%)}
 .billing-plan.is-current{box-shadow:inset 0 0 0 1px #d8f36a44}
 .billing-current-tag{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;margin-bottom:11px;color:var(--lime);font:9px 'DM Mono',monospace;text-transform:uppercase;letter-spacing:.06em}
@@ -2064,8 +2064,8 @@ body.lobby-sheet-open{overflow:hidden}
 .billing-plan-title svg{color:var(--lime)}
 .billing-price{font:800 34px Manrope;letter-spacing:-1.5px;margin:15px 0 2px}
 .billing-price small{font:500 10px 'DM Sans',sans-serif;color:#99998d;letter-spacing:0;margin-left:4px}
-.billing-plan>p{min-height:40px;color:#99998d;font-size:10px;line-height:1.55;margin:8px 0 14px}
-.billing-plan ul{list-style:none;padding:13px 0 15px;margin:0 0 14px;border-top:1px solid #36362f;display:grid;gap:9px;flex:1}
+.billing-plan>p{min-height:0;color:#99998d;font-size:10px;line-height:1.55;margin:8px 0 14px}
+.billing-plan ul{list-style:none;padding:13px 0 15px;margin:0 0 14px;border-top:1px solid #36362f;display:grid;gap:9px;flex:none}
 .billing-plan li{display:flex;align-items:flex-start;gap:7px;color:#d2d0c5;font-size:10px;line-height:1.4}
 .billing-plan li svg{flex:0 0 auto;color:var(--lime)}
 .billing-plan .button{font-size:10px;padding:10px 8px}
@@ -2074,7 +2074,7 @@ body.lobby-sheet-open{overflow:hidden}
 .billing-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 .billing-section-heading>span{font:10px 'DM Mono',monospace;color:var(--lime);text-transform:uppercase}
 .billing-benefit-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.billing-benefit-grid>div{min-height:76px;padding:13px;border:1px solid #33332d;border-radius:9px;background:#20201b;display:grid;gap:8px;align-content:space-between}
+.billing-benefit-grid>div{min-height:76px;padding:13px;border:1px solid #33332d;border-radius:9px;background:#20201b;display:grid;gap:8px;align-content:start}
 .billing-benefit-grid span{font-size:10px;color:#96968a}
 .billing-benefit-grid strong{font:700 14px Manrope;color:#f3f1e7}
 .billing-dev{border-color:#5b603d;background:linear-gradient(120deg,#25281d,#1b1b18)}
@@ -2094,3 +2094,19 @@ body.lobby-sheet-open{overflow:hidden}
 .billing-loading{min-height:220px;display:flex;align-items:center;justify-content:center;gap:10px;color:#99998d;font-size:12px}
 @media(max-width:980px){.billing-plans{grid-template-columns:repeat(2,minmax(0,1fr))}.billing-benefit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.billing-page{width:calc(100% - 30px)}.billing-heading h1{font-size:39px;letter-spacing:-1.8px}.billing-current{padding:18px;align-items:flex-start}.billing-override{position:static;margin-left:auto;max-width:48%;line-height:1.5}.billing-current-icon{display:none}.billing-plans{grid-template-columns:1fr}.billing-plan>p{min-height:0}.billing-benefits,.billing-dev,.billing-no-payment{padding:17px}.billing-benefit-grid{grid-template-columns:1fr 1fr}.billing-dev-controls{align-items:stretch;flex-direction:column}.billing-dev-controls .field{width:100%}.billing-dev-controls .button{width:100%}}
+
+.billing-benefit-grid small{font-size:10px;color:#8f8f84;line-height:1.5}
+.billing-plan-modal,.upgrade-modal{position:relative;width:min(500px,calc(100% - 30px));max-height:min(82vh,760px);overflow:auto;padding:27px;border:1px solid #494a39;border-radius:17px;background:#1c1d18;box-shadow:0 24px 80px #000a}
+.billing-modal-backdrop,.upgrade-modal-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:#080907d9;backdrop-filter:blur(8px)}
+.billing-plan-modal h2,.upgrade-modal h2{font:800 28px Manrope;margin:10px 0 4px}
+.billing-plan-modal>ul{list-style:none;padding:17px 0;margin:15px 0;border-top:1px solid #38392f;border-bottom:1px solid #38392f;display:grid;gap:12px}
+.billing-plan-modal>ul li{display:flex;align-items:flex-start;gap:9px;color:#deddd3;font-size:13px;line-height:1.5}
+.billing-plan-modal>ul svg{flex:0 0 auto;color:var(--lime)}
+.billing-modal-close,.upgrade-modal-close{position:absolute;right:14px;top:14px;width:34px;height:34px;border:1px solid #414239;border-radius:9px;background:#24251f;color:#e8e7dc;display:grid;place-items:center}
+.billing-modal-note,.upgrade-modal p{color:#a5a497;font-size:12px;line-height:1.65}
+.billing-modal-actions,.upgrade-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.upgrade-modal{text-align:center;width:min(440px,calc(100% - 30px))}
+.upgrade-modal .billing-icon{margin:0 auto 15px}
+.upgrade-modal-actions{justify-content:center}
+.room-capacity-trigger{border:0;border-bottom:1px dashed #d8f36a;background:transparent;color:var(--lime);font:inherit;padding:0 0 2px;cursor:pointer}
+@media(max-width:620px){.billing-modal-actions,.upgrade-modal-actions{flex-direction:column-reverse}.billing-modal-actions .button,.upgrade-modal-actions .button{width:100%}.billing-plan-modal,.upgrade-modal{padding:23px 18px}}

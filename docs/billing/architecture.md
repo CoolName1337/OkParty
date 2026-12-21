@@ -12,12 +12,12 @@ Hybrid monetization:
 
 | Plan | Reference price | Room capacity | Positioning |
 | --- | ---: | ---: | --- |
-| Free | $0 | 6 | Core games, starter quotas, standard media, ads |
-| Plus | $4.99/month | 16 | Combined former Plus + Pro features: premium media, high-quality downloads, room themes, social effects, larger quotas, advanced Big Screen tools, no ads |
-| Pro | $9.99/month | 99 | Maximum platform room capacity where supported by the game, highest quotas and host tools, no ads |
-| HolidayPass | $1 / 24h | Pro-equivalent | One-time, non-renewing temporary grant |
+| Free | $0 | 6 | Core games, 120 MB shared media storage, 10 MB per upload, standard download access, ads |
+| HolidayPass | $1 / 24h | Pro-equivalent | Temporary Pro access for 24 hours |
+| Plus | $4.99/month | 16 | 10 GB shared media storage, 100 MB per upload, enhanced download access, room themes, social effects, advanced Big Screen tools, no ads |
+| Pro | $9.99/month | 99 | 20 GB shared media storage, 100 MB per upload, original-file download access, all host tools, no ads |
 
-USD prices are reference points requested by the product owner: 499/999/100 minor units. They are not global price promises. Local price points must be explicitly configured and approved. Do not calculate checkout amounts from live FX. All quotas remain provisional until operational cost review.
+USD prices are reference points requested by the product owner: 499/999/100 minor units. They are not global price promises. Local price points must be explicitly configured and approved. Do not calculate checkout amounts from live FX. Storage and upload quotas remain subject to operational cost review. Pack count is unlimited; total uploaded media is constrained by the plan storage allowance.
 
 ## International pricing, currency and settlement
 
@@ -65,10 +65,9 @@ Market routing is an explicit allowlist by customer country, card issuer region,
 ## Entitlement vocabulary
 
 - room.max_players (integer)
-- content.max_packs (integer)
 - media.storage_bytes (integer)
 - media.max_upload_bytes (integer)
-- media.download.quality (standard/high/original)
+- media.download.quality (standard/high/original; describes download access tier, not upload size)
 - room.theme.custom (boolean)
 - room.theme.premium_catalog (boolean)
 - social.effects.extended (boolean; effects require mute/report/safety controls)
@@ -76,7 +75,7 @@ Market routing is an explicit allowlist by customer country, card issuer region,
 - ads.removal (boolean)
 - big_screen.host_tools (boolean)
 
-Unknown keys never grant access. Numeric quotas use the highest active grant; booleans are enabled if any active grant enables them; quality uses standard < high < original. New non-monotonic entitlement types need explicit merge rules.
+Unknown keys never grant access. Numeric quotas use the highest active grant; booleans are enabled if any active grant enables them; quality uses standard < high < original. Actual file transcoding/quality variants are not implemented yet; the current media endpoint serves the original stored file, so the tier is currently descriptive only. New non-monotonic entitlement types need explicit merge rules.
 
 ## Effective entitlement resolution
 
@@ -118,9 +117,9 @@ IPaymentProvider owns customer creation, subscription/one-time checkout, portal 
 
 ## Delivery sequence
 
-1. Foundation: schema, plan/entitlement catalog, resolver and account endpoint (current PR).
-2. Enforcement: room capacity, pack count, storage/upload/download quality and server checks.
-3. Billing UI: plan comparison, local prices, current grants, usage and HolidayPass.
+1. Foundation: schema, plan/entitlement catalog, resolver and account endpoint.
+2. Enforcement: room capacity, shared media storage and per-upload limits on the server. Pack count is not quota-limited.
+3. Billing UI: plan comparison, current grants, media storage usage and HolidayPass.
 4. Provider onboarding: written PSP comparison, settlement validation, legal/tax review and route allowlist.
 5. Advertising: placements, consent, frequency caps, no-gameplay rule and no-fill behavior.
 6. Payments: provider adapters, checkout/portal, verified idempotent webhooks, refunds, cancellations, grace handling and reconciliation.

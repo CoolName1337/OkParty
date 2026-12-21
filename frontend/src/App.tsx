@@ -90,8 +90,16 @@ export default function App() {
   const [bootError, setBootError] = useState("");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [adUpgradeOpen, setAdUpgradeOpen] = useState(false);
   const [locale, setLocale] = useState<"ru" | "en">(() => { const saved = localStorage.getItem("okparty-locale"); if (saved === "ru" || saved === "en") return saved; return navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en"; });
   useEffect(() => { localStorage.setItem("okparty-locale", locale); document.documentElement.lang = locale; document.title = locale === "ru" ? "OkParty — вечер начинается здесь" : "OkParty — game night starts here"; document.querySelector('meta[name="description"]')?.setAttribute("content", locale === "ru" ? "OkParty — игры для компаний и друзей." : "OkParty — party games for friends and groups."); window.dispatchEvent(new Event("okparty-locale-change")); }, [locale]);
+  // Ad placements can dispatch this event to offer the ad-free plan without coupling
+  // the advertising SDK to billing UI. No ad placement is enabled yet.
+  useEffect(() => {
+    const onAdVisible = () => setAdUpgradeOpen(true);
+    window.addEventListener("okparty:ad-visible", onAdVisible);
+    return () => window.removeEventListener("okparty:ad-visible", onAdVisible);
+  }, []);
   const bootstrapStarted = useRef(false);
   useEffect(() => {
     const onPop = () => setRoute(window.location.pathname);
@@ -161,7 +169,7 @@ export default function App() {
     <header className="topbar"><button className="brand" onClick={() => navigate("/")}><span className="brand-mark"><Sparkles size={18}/></span>okparty<span className="brand-dot">.</span></button><div className="top-right"><div className={profileMenuOpen ? "profile-menu open" : "profile-menu"} onMouseEnter={() => setProfileMenuOpen(true)} onMouseLeave={() => setProfileMenuOpen(false)} onFocus={() => setProfileMenuOpen(true)}><button className="profile-trigger" onClick={() => setProfileMenuOpen(value => !value)}><span className="avatar">{account ? account.displayName.slice(0,1).toUpperCase() : "G"}</span><span className="profile-trigger-copy"><strong>{account ? account.displayName : "Гость"}</strong><small>{account ? "Аккаунт OkParty" : "Гостевой режим"}</small></span><ChevronDown size={14}/></button><div className="profile-dropdown"><button onClick={() => { navigate("/settings"); setProfileMenuOpen(false); }}><ShieldCheck size={15}/> {locale === "ru" ? "Настройки" : "Settings"}</button><button onClick={() => { navigate("/studio"); setProfileMenuOpen(false); }}><FileText size={15}/> Studio</button><button onClick={() => { navigate("/billing"); setProfileMenuOpen(false); }}><Sparkles size={15}/> Billing</button>{!account && <button onClick={() => { setLoginOpen(true); setProfileMenuOpen(false); }}><LogIn size={15}/> {locale === "ru" ? "Войти" : "Sign in"}</button>}</div></div></div></header>
     {route === "/billing" ? <BillingPage locale={locale} account={account} onBack={() => navigate("/")}/> : route === "/settings" ? <SettingsPage locale={locale} onLocaleChange={setLocale} onBack={() => navigate("/")}/> : route.startsWith("/join/") && roomCode ? <JoinPage code={roomCode} onJoined={() => navigate(`/room/${roomCode}`)} onBack={() => navigate("/")}/> : roomCode ? <RoomPage code={roomCode} games={games} account={account} onBack={() => navigate("/")}/> : route === "/studio" ? <ContentStudio account={account} games={games} onOpen={navigate} onBack={() => navigate("/")}/> : catalogGameId ? <CatalogPage gameId={catalogGameId} games={games} account={account} onOpen={navigate}/> : <HomePage games={games} onOpen={navigate} tvMode={route === "/tv"}/>}
     {loginOpen && <div className="auth-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setLoginOpen(false); }}><section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="auth-modal-close" onClick={() => setLoginOpen(false)} aria-label="Close"><X size={18}/></button><div className="brand-mark"><Sparkles size={18}/></div><h2 id="auth-title">{locale === "ru" ? "Войти в OkParty" : "Sign in to OkParty"}</h2><p>{locale === "ru" ? "Сохраняй свои паки и настройки между устройствами." : "Keep your packs and settings synced across devices."}</p><a className="button primary wide" href="/api/v1/auth/google"><LogIn size={17}/> Google</a><small>{locale === "ru" ? "Другие способы входа появятся позже." : "More sign-in options are coming soon."}</small></section></div>}
-    <footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
+    {adUpgradeOpen && <div className="upgrade-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAdUpgradeOpen(false); }}><section className="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="ad-upgrade-title"><button className="upgrade-modal-close" onClick={() => setAdUpgradeOpen(false)} aria-label="Close"><X size={18}/></button><div className="billing-icon"><Crown size={22}/></div><h2 id="ad-upgrade-title">{locale === "ru" ? "Не хочешь смотреть рекламу?" : "Rather play without ads?"}</h2><p>{locale === "ru" ? "Перейди на Plus или Pro — в этих планах реклама отключена." : "Upgrade to Plus or Pro to remove ads."}</p><div className="upgrade-modal-actions"><button className="button secondary" onClick={() => setAdUpgradeOpen(false)}>{locale === "ru" ? "Продолжить" : "Continue"}</button><button className="button primary" onClick={() => { setAdUpgradeOpen(false); navigate("/billing"); }}>{locale === "ru" ? "Сменить план" : "View plans"}</button></div></section></div>}<footer className="footer"><span>OKPARTY © 2026</span><span>Меньше планов. Больше игры.</span></footer>
   </div>;
 }
 
@@ -535,6 +543,8 @@ function JoinPage({ code, onJoined, onBack }: { code: string; onJoined: () => vo
 
 function RoomPage({ code, games, account, onBack }: { code: string; games: Game[]; account: Account | null; onBack: () => void }) {
   const [room, setRoom] = useState<Room | null>(null);
+  const [planPlayerLimit, setPlanPlayerLimit] = useState(6);
+  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [me, setMe] = useState<Member | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState("");
@@ -544,6 +554,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [inviteCopied, setInviteCopied] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsRender, setSettingsRender] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api<{ planPlayerLimit: number }>(`/api/v1/rooms/${code}/capacity`)
+      .then(result => { if (alive) setPlanPlayerLimit(result.planPlayerLimit); })
+      .catch(() => { if (alive) setPlanPlayerLimit(6); });
+    return () => { alive = false; };
+  }, [code]);
   useEffect(() => {
     if (settingsOpen) { setSettingsRender(true); return; }
     const t = window.setTimeout(() => setSettingsRender(false), 260);
@@ -868,6 +885,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const active = session?.state;
   const myTurn = active?.currentTurnMemberId === me.memberId;
   const playerCount = room.members.filter(x => (x.role === "Player" || x.role === "Host") && !x.isBigScreen).length;
+  const effectivePlayerLimit = Math.min(room.maximumPlayers, planPlayerLimit);
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
   const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
   const copyRoomCode = async () => {
@@ -949,7 +967,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       </section>
 
       <section className="room-lobby-panel room-lobby-players">
-        <div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ КОМНАТЫ</div><h3>Игроки <span>{playerCount} / {room.maximumPlayers}</span></h3></div></div>
+        <div className="players-title"><div><div className="eyebrow">УЧАСТНИКИ КОМНАТЫ</div><h3>Игроки <button type="button" className="room-capacity-trigger" onClick={() => setUpgradePromptOpen(true)} aria-label="Лимит игроков и тариф">{playerCount} / {effectivePlayerLimit}</button></h3></div></div>
         <div className="players-list">{room.members.filter(member=>!member.isBigScreen).map((member,index) => <div className="player player-managed" key={member.memberId}>
           <div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div>
           <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : "Игрок"}{member.teamId != null ? ` · ${teamNames[Number(member.teamId)] ?? "Команда"}` : ""}</span></div>
@@ -1116,6 +1134,24 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         {room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId) && <select className="member-assignment-select" aria-label={`Команда участника ${member.displayName}`} value={member.teamId ?? ""} disabled={busy} onChange={e => void assignTeam(member.memberId,e.target.value)}><option value="">Выбрать команду</option>{teamNames.slice(0,teamCount).map((name,index)=><option key={index} value={String(index)}>{name}</option>)}</select>}{isHost && room.status === "Waiting" && member.role !== "Host" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={() => void kickMember(member.memberId)}><X size={14}/></button>}
         
       </div>)}</div><div className="room-info"><div><span>Игра</span><strong>{room.gameId.toUpperCase()}</strong></div><div><span>Твоя роль</span><strong>{me.isBigScreen ? "Big Screen" : me.role === "Host" ? "Организатор" : "Игрок"}</strong></div></div><div className="identity-note"><LockKeyhole size={15}/><span>Ты вернёшься в эту комнату, пока сохраняется cookie на этом устройстве.</span></div></aside>}</div>
+      {upgradePromptOpen && <div className="upgrade-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setUpgradePromptOpen(false); }}>
+        <section className="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="room-upgrade-title">
+          <button className="upgrade-modal-close" onClick={() => setUpgradePromptOpen(false)} aria-label="Закрыть"><X size={18}/></button>
+          <div className="billing-icon"><Crown size={22}/></div>
+          <h2 id="room-upgrade-title">{localStorage.getItem("okparty-locale") === "en" ? "Want a bigger room?" : "Хочешь больше игроков?"}</h2>
+          <p>{localStorage.getItem("okparty-locale") === "en"
+            ? (planPlayerLimit <= room.maximumPlayers
+              ? `Your host plan allows up to ${planPlayerLimit} players. This game supports up to ${room.maximumPlayers}. Upgrade your plan to invite more players, up to the game's maximum.`
+              : `Your plan already allows ${planPlayerLimit} players, but this game supports only ${room.maximumPlayers}. Upgrading will not increase the limit for this game.`)
+            : (planPlayerLimit <= room.maximumPlayers
+              ? `Тариф организатора позволяет пригласить до ${planPlayerLimit} игроков. Игра поддерживает до ${room.maximumPlayers}. Сменить план, чтобы пригласить больше игроков в пределах лимита игры?`
+              : `Тариф уже позволяет пригласить ${planPlayerLimit} игроков, но эта игра поддерживает только ${room.maximumPlayers}. Смена тарифа не увеличит лимит этой игры.`)}</p>
+          <div className="upgrade-modal-actions">
+            <button className="button secondary" onClick={() => setUpgradePromptOpen(false)}>{localStorage.getItem("okparty-locale") === "en" ? "Close" : "Закрыть"}</button>
+            {planPlayerLimit <= room.maximumPlayers && <button className="button primary" onClick={() => go("/billing")}>{localStorage.getItem("okparty-locale") === "en" ? "Change plan" : "Сменить план"}</button>}
+          </div>
+        </section>
+      </div>}
   </main>;
 }
 
