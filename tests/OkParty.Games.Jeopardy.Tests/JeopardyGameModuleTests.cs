@@ -67,7 +67,7 @@ public sealed class JeopardyGameModuleTests
     public void BoardValidator_RejectsDuplicateCategoryNamesAndInvalidQuestionValues()
     {
         var validator = new JeopardyBoardContentType();
-        var valid = Json("""
+        using var valid = JsonDocument.Parse("""
         {"categories":[
           {"title":"History","questions":[
             {"points":100,"prompt":"Q1","answer":"A1"},
