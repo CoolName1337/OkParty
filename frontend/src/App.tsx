@@ -906,6 +906,19 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     return () => window.clearTimeout(timer);
   }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftWhoAmISettings, draftJeopardySettings, draftHostParticipates, room?.status, me?.memberId]);
 
+  const setGameRole = async (memberId: string, gameRole: string | null) => {
+    if (!room || room.gameId !== "jeopardy") return;
+    setBusy(true); setError("");
+    try {
+      const own = memberId === me?.memberId;
+      const path = own ? `/api/v1/rooms/${code}/me/game-role` : `/api/v1/rooms/${code}/members/${memberId}/game-role`;
+      const updated = await api<Room | { room: Room }>(path, { method: "POST", body: JSON.stringify({ gameRole }) });
+      const nextRoom = "room" in updated ? updated.room : updated;
+      setRoom(nextRoom);
+      if (own) setMe(nextRoom.members.find(member => member.memberId === memberId) ?? me);
+    } catch (e) { setError(prettyError(e)); }
+    finally { setBusy(false); }
+  };
   const assignTeam = async (memberId: string, teamId: string) => {
     setBusy(true); setError("");
     try {
@@ -993,7 +1006,8 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
-  const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" && draftGameId !== "jeopardy" || draftContentPackIds.length > 0);
+  const jeopardyRolesReady = room.members.filter(member => !member.isBigScreen).filter(member => member.gameRole === "host").length === 1 && room.members.filter(member => !member.isBigScreen && member.gameRole === "player").length >= 1;
+   const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" && draftGameId !== "jeopardy" || draftContentPackIds.length > 0) && (draftGameId !== "jeopardy" || jeopardyRolesReady);
   if (active && room.gameId === "alias") {
     return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
@@ -1001,7 +1015,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     </main>;
   }
   if (active && room.gameId === "whoami") { return <div className={me.isBigScreen ? "whoami-session-shell is-big-screen" : "whoami-session-shell is-player-view"}><WhoAmIGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
-  if (active && room.gameId === "jeopardy") { return <div className={me.isBigScreen ? "jeopardy-session-shell is-big-screen" : "jeopardy-session-shell is-player-view"}><JeopardyGameRenderer active={active as unknown as JeopardyState} me={me} isHost={isHost} busy={busy} locale={locale} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
+  if (active && room.gameId === "jeopardy") { return <div className={me.isBigScreen ? "jeopardy-session-shell is-big-screen" : "jeopardy-session-shell is-player-view"}><JeopardyGameRenderer active={active as unknown as JeopardyState} me={me} isHost={me.gameRole === "host"} canReturnToLobby={isHost} busy={busy} locale={locale} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
       <QuizGameRenderer active={{
@@ -1065,6 +1079,10 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
         <div className="players-list">{room.members.filter(member=>!member.isBigScreen).map((member,index) => <div className="player player-managed" key={member.memberId}>
           <div className={`player-avatar avatar-${index % 5}`}>{member.displayName.slice(0,1).toUpperCase()}</div>
           <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : "Игрок"}{member.teamId != null ? ` · ${teamNames[Number(member.teamId)] ?? "Команда"}` : ""}</span></div>
+          {room.gameId === "jeopardy" && !member.isBigScreen && <div className="member-game-roles" role="group" aria-label={`Игровая роль ${member.displayName}`}>
+            <label><input type="checkbox" checked={member.gameRole === "host"} disabled={busy || (member.memberId !== me.memberId && !isHost)} onChange={e=>void setGameRole(member.memberId,e.target.checked?"host":null)}/>Ведущий</label>
+            <label><input type="checkbox" checked={member.gameRole === "player"} disabled={busy || (member.memberId !== me.memberId && !isHost)} onChange={e=>void setGameRole(member.memberId,e.target.checked?"player":null)}/>Игрок</label>
+          </div>}
           {member.role === "Host" && <Crown size={16} className="crown"/>}
           {room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId) && <div className="member-actions">
             <button type="button" className="member-team-picker-trigger" aria-expanded={teamPickerOpen === member.memberId} aria-label={`Выбрать команду для ${member.displayName}`} disabled={busy} onClick={()=>setTeamPickerOpen(current=>current===member.memberId?null:member.memberId)}>
