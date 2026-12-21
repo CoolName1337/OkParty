@@ -67,7 +67,7 @@ public sealed class Room
         var member = _members[index];
         if (!isBigScreen && (member.Role == RoomRole.Player || member.Role == RoomRole.Host && GameSetup.HostParticipatesAsPlayer) && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
-        _members[index] = member with { IsBigScreen = isBigScreen };
+        _members[index] = member with { IsBigScreen = isBigScreen, GameRole = isBigScreen ? null : member.GameRole };
     }
 
     public void SetConnection(string memberId, bool connected)
@@ -135,7 +135,14 @@ public sealed class Room
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         if (_members[index].IsBigScreen && gameRole is not null)
             throw new InvalidOperationException("A BigScreen display cannot take a game role.");
-        _members[index] = _members[index] with { GameRole = gameRole?.ToLowerInvariant() };
+        var normalizedRole = gameRole?.ToLowerInvariant();
+        if (normalizedRole == "host")
+        {
+            for (var i = 0; i < _members.Count; i++)
+                if (i != index && string.Equals(_members[i].GameRole, "host", StringComparison.OrdinalIgnoreCase))
+                    _members[i] = _members[i] with { GameRole = null };
+        }
+        _members[index] = _members[index] with { GameRole = normalizedRole };
     }
 
     public void SetTeam(string requesterMemberId, string memberId, string? teamId)
