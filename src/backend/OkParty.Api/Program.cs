@@ -593,7 +593,7 @@ rooms.MapGet("/{code}/me", async (string code, IRoomRepository repository, Guest
     if (room is null) return Results.NotFound();
     var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
     if (member is null) return Results.NotFound();
-    var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen, member.TeamId);
+    var response = new RoomMemberResponse(member.MemberId, member.DisplayName, member.Role.ToString(), member.IsConnected, member.IsBigScreen, member.TeamId, member.GameRole);
     return Results.Ok(new { member = response, room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
 });
 rooms.MapPost("/{code}/members", async (string code, JoinRoomRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, EntitlementService entitlements, HttpContext http, CancellationToken ct) =>
@@ -635,7 +635,7 @@ rooms.MapPost("/{code}/me/display-mode", async (string code, SetDisplayModeReque
         return Results.Ok(new
         {
             member = new RoomMemberResponse(updatedMember.MemberId, updatedMember.DisplayName,
-                updatedMember.Role.ToString(), updatedMember.IsConnected, updatedMember.IsBigScreen, updatedMember.TeamId),
+                updatedMember.Role.ToString(), updatedMember.IsConnected, updatedMember.IsBigScreen, updatedMember.TeamId, updatedMember.GameRole),
             room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}")
         });
     }
