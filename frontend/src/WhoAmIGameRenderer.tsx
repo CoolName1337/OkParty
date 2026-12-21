@@ -49,7 +49,7 @@ export default function WhoAmIGameRenderer({
             <strong>{player.displayName}{player.memberId === me.memberId && !big ? " · это ты" : ""}</strong>
             {!big && <span>{player.identity ?? "Твоя карточка скрыта"}</span>}
             {big && player.guessed && <span className="whoami-revealed-word">{player.identity ?? "Слово раскрыто"}</span>}
-            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? `${player.guessOrder}-й(ая) угадал(а)` : "Угадал(а)"}</small>}
+            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? `Место ${player.guessOrder}` : "Угадал(а)"}</small>}
           </article>
         ))}
       </section>
