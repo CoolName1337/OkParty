@@ -49,8 +49,8 @@ export default function WhoAmIContentStudio({
   };
 
   useEffect(() => {
-    if (initialItemId) void edit(initialItemId);
-  }, [initialItemId]);
+    if (account && initialItemId) void edit(initialItemId);
+  }, [account, initialItemId]);
 
   const reset = () => {
     setTitle("");
