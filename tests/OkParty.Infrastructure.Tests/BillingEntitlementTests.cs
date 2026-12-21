@@ -44,7 +44,8 @@ public sealed class BillingEntitlementTests
                     .ResolveAsync(userId, CancellationToken.None);
 
                 Assert.Equal(6, snapshot.Entitlements["room.max_players"].GetInt32());
-                Assert.Equal(3, snapshot.Entitlements["content.max_packs"].GetInt32());
+                Assert.Equal(125829120, snapshot.Entitlements["media.storage_bytes"].GetInt64());
+                Assert.False(snapshot.Entitlements.ContainsKey("content.max_packs"));
                 Assert.False(snapshot.Entitlements["ads.removal"].GetBoolean());
                 Assert.Equal("standard", snapshot.Entitlements["media.download.quality"].GetString());
             }
@@ -80,7 +81,7 @@ public sealed class BillingEntitlementTests
                 Assert.Equal(99, snapshot.Entitlements["room.max_players"].GetInt32());
                 Assert.Equal("original", snapshot.Entitlements["media.download.quality"].GetString());
                 Assert.True(snapshot.Entitlements["ads.removal"].GetBoolean());
-                Assert.Equal(3, snapshot.Entitlements["content.max_packs"].GetInt32());
+                Assert.False(snapshot.Entitlements.ContainsKey("content.max_packs"));
             }
             finally { await DeleteUserAsync(dataSource, userId); }
         }
