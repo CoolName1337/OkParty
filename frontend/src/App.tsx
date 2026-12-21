@@ -7,6 +7,8 @@ import QuizGameRenderer, { type QuizState } from "./QuizGameRenderer";
 import QuizContentStudio from "./QuizContentStudio";
 import WhoAmIGameRenderer from "./WhoAmIGameRenderer";
 import WhoAmIContentStudio from "./WhoAmIContentStudio";
+import JeopardyContentStudio from "./JeopardyContentStudio";
+import JeopardyGameRenderer, { type JeopardyState } from "./JeopardyGameRenderer";
 import BillingPage from "./BillingPage";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
@@ -306,6 +308,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
   const create = async (contentPackIds: string[] = []) => {
     const preset=game?.presets[0];
     if(!game || !preset) { setSheet(s=>s==="full"?"peek":s); return setError("Для этого режима пока нет доступного формата запуска."); }
+    if(game.definition.gameId==="jeopardy" && contentPackIds.length===0){setSheet("peek");setError("Для «Своей игры» сначала выбери или создай табло в Studio.");return;}
     if(!name.trim()) { setSheet(s=>s==="full"?"peek":s); return setError("Укажи имя игрока перед созданием комнаты."); }
     setBusy(true);setError("");
     try {
@@ -326,7 +329,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
   if(!game) return <main className="catalog-page"><button className="back-link" onClick={()=>onOpen("/")}>← На главную</button><p>Режим не найден.</p></main>;
   return <><main className={"catalog-page"+(sheet!=="hidden"?" has-sheet":"")}>
     <button className="back-link" onClick={()=>onOpen("/")}><ArrowLeft size={16}/> На главную</button>
-    <section className="catalog-hero"><div className="eyebrow">КАТАЛОГ · РЕЖИМ</div><h1>{game.definition.displayName}</h1><p>{game.definition.description}</p><label className="field"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label><button className="button primary" disabled={busy} onClick={()=>void create()}>{busy?<LoaderCircle className="spin" size={16}/>:<Plus size={16}/>} Быстрый старт без пака</button></section>
+    <section className="catalog-hero"><div className="eyebrow">КАТАЛОГ · РЕЖИМ</div><h1>{game.definition.displayName}</h1><p>{game.definition.description}</p><label className="field"><span>ИМЯ ДЛЯ КОМНАТЫ</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Как тебя называть?" maxLength={24}/></label><button className="button primary" disabled={busy||game.definition.gameId==="jeopardy"} onClick={()=>void create()}>{busy?<LoaderCircle className="spin" size={16}/>:<Plus size={16}/>} {game.definition.gameId==="jeopardy"?"Сначала выбери табло ниже":"Быстрый старт без пака"}</button></section>
     <section className="catalog-results"><div className="section-heading"><div><div className="eyebrow">ВЫБЕРИ КОНТЕНТ</div><h2>Паки для {game.definition.displayName}</h2></div><span>{filtered.length} найдено</span></div>
       <div className="catalog-toolbar"><label className="pack-search"><LockKeyhole size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск по названию и описанию..."/></label><select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{categories.map(value=><option key={value} value={value}>{value}</option>)}</select></div>
       {filtered.length ? <div className="catalog-pack-grid">{filtered.map((pack,index)=><button type="button" className={"catalog-pack-card"+(preview?.id===pack.id&&sheet!=="hidden"?" previewing":"")} key={pack.id} disabled={busy&&sheet!=="full"} onClick={()=>pickPack(pack)}><div className={index%2?"catalog-pack-art lilac":"catalog-pack-art"}><FileText size={28}/></div><div className="catalog-pack-copy"><strong>{pack.title}</strong><p>{pack.description || "Пользовательский набор контента"}</p><small>{pack.contentTypeId} · v{pack.currentVersion}</small></div><ArrowRight size={18}/></button>)}</div> : <div className="catalog-empty"><FileText size={20}/><p>{query?"Ничего не найдено.":"Публичных паков пока нет. Можно запустить режим без пака."}</p></div>}
@@ -356,7 +359,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [sort, setSort] = useState<"updated" | "name">("updated");
-  const [builder, setBuilder] = useState<"alias" | "quiz" | "whoami" | null>(null);
+  const [builder, setBuilder] = useState<"alias" | "quiz" | "whoami" | "jeopardy" | null>(null);
   const [quizInitialId, setQuizInitialId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -379,6 +382,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
   const edit = async (item: ContentItem) => {
     setError("");
     if (item.contentTypeId === "whoami.identities") { setQuizInitialId(item.id); setBuilder("whoami"); return; }
+    if (item.contentTypeId === "jeopardy.board") { setQuizInitialId(item.id); setBuilder("jeopardy"); return; }
     if (item.contentTypeId === "quiz.questions") {
       setQuizInitialId(item.id);
       setBuilder("quiz");
@@ -462,6 +466,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
 
   if (builder === "whoami") return <WhoAmIContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "quiz") return <QuizContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
+  if (builder === "jeopardy") return <JeopardyContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "alias") return <main className="studio-wrap studio-builder-wrap">
     <button className="back-link" onClick={() => { reset(); setBuilder(null); }}><ArrowLeft size={16}/> Назад к моим пакам</button>
     <div className="studio-heading"><div><div className="eyebrow">ALIAS BUILDER</div><h1>{editingId ? "Редактирование " : "Создай свой "}<em>пак.</em></h1><p>Собери набор слов, который появится в твоей коллекции и будет доступен в комнате.</p></div></div>
@@ -484,20 +489,22 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
     <header className="studio-catalog-header"><div><span className="eyebrow">OKPARTY · STUDIO</span><h1>Твоя <em>коллекция.</em></h1><p>Все твои наборы в одном месте. Выбирай пак для игры или открывай его конструктор.</p></div></header>
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Создавать и хранить собственные паки можно после входа.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a></section> : <>
       <div className="studio-catalog-toolbar"><label className="room-catalog-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти свой пак…"/></label><button className="room-catalog-sort-button" onClick={() => setSort(value => value === "updated" ? "name" : "updated")}><Filter size={16}/>{sort === "updated" ? "Сначала новые" : "По названию"}<ChevronDown size={14}/></button></div>
-      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button><button className={typeFilter==="whoami.identities"?"active":""} onClick={()=>setTypeFilter("whoami.identities")}><Users size={15}/> Кто я?</button></div>
+      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button><button className={typeFilter==="whoami.identities"?"active":""} onClick={()=>setTypeFilter("whoami.identities")}><Users size={15}/> Кто я?</button><button className={typeFilter==="jeopardy.board"?"active":""} onClick={()=>setTypeFilter("jeopardy.board")}><Gamepad2 size={15}/> Своя игра</button></div>
       <section className="studio-owned-section"><div className="room-catalog-section-title"><div><span className="eyebrow">ТВОЯ БИБЛИОТЕКА</span><h2>Мои паки</h2></div><small>{sorted.length} наборов</small></div>
         <div className="studio-owned-grid">
           {typeFilter === "alias.words" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { reset(); setBuilder("alias"); }}><div className="studio-owned-art alias"><Plus size={27}/><span>ALIAS</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать пак Alias</h3><p>Добавь слова и выражения для своей компании.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "whoami.identities" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("whoami"); }}><div className="studio-owned-art whoami"><Plus size={27}/><span>WHO AM I</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать набор «Кто я?»</h3><p>Добавь персонажей и понятия для угадывания.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
+          {typeFilter === "jeopardy.board" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("jeopardy"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>JEOPARDY</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВОЕ ТАБЛО</span></div><h3>Создать свою игру</h3><p>Добавь категории, вопросы, стоимость и медиа.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "quiz.questions" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("quiz"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>QUIZ</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать квиз</h3><p>Составь вопросы, варианты и правильные ответы.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {sorted.map(item => {
+          const jeopardy = item.contentTypeId === "jeopardy.board";
           const quiz = item.contentTypeId === "quiz.questions";
           const whoami = item.contentTypeId === "whoami.identities";
           const published = item.status.toLowerCase() === "published";
-          const gameName = whoami ? "WhoAmI" : quiz ? "Quiz" : "Alias";
+          const gameName = jeopardy ? "Своя игра" : whoami ? "WhoAmI" : quiz ? "Quiz" : "Alias";
           return <article className="studio-owned-card" key={item.id}>
-            <div className={"studio-owned-art "+(whoami?"whoami":quiz?"quiz":"alias")}>{whoami?<Users size={27}/>:quiz?<Brain size={27}/>:<Clapperboard size={27}/>}<span>{gameName}</span></div>
-            <div className="studio-owned-copy"><div className="studio-owned-meta"><span>{gameName}</span><span>v{item.currentVersion}</span><span className={published?"published":""}>{published?"Опубликован":"Приватный"}</span></div><h3>{item.title}</h3><p>{item.description || (quiz?"Набор вопросов для викторины":"Набор слов для Alias")}</p></div>
+            <div className={"studio-owned-art "+(jeopardy?"quiz":whoami?"whoami":quiz?"quiz":"alias")}>{jeopardy?<Gamepad2 size={27}/>:whoami?<Users size={27}/>:quiz?<Brain size={27}/>:<Clapperboard size={27}/>}<span>{gameName}</span></div>
+            <div className="studio-owned-copy"><div className="studio-owned-meta"><span>{gameName}</span><span>v{item.currentVersion}</span><span className={published?"published":""}>{published?"Опубликован":"Приватный"}</span></div><h3>{item.title}</h3><p>{item.description || (jeopardy?"Табло категорий и вопросов":quiz?"Набор вопросов для викторины":"Набор слов для Alias")}</p></div>
             <div className="studio-owned-actions">
               <button className="button primary" disabled={busy} onClick={() => void play(item)}><Play size={14}/> Играть</button>
               <button className="button secondary" disabled={busy} onClick={() => void togglePublication(item)}>{published?<><Lock size={14}/> Сделать приватным</>:<><Unlock size={14}/> Опубликовать</>}</button>
@@ -603,6 +610,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
+  const [draftJeopardySettings, setDraftJeopardySettings] = useState({ buzzWindowSeconds: 8, answerWindowSeconds: 15, wrongAnswerPenalty: true });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -707,6 +715,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         teamCount: Number(defaults.teamCount ?? 2)
       }));
     }
+    if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??15),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -774,7 +783,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     if (saveInFlight.current) { saveAgain.current = true; return; }
     saveInFlight.current = true; setError("");
     try {
-      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? draftWhoAmISettings : selectedActivityPreset.defaultSettings ?? {};
+      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? draftWhoAmISettings : draftGameId === "jeopardy" ? draftJeopardySettings : selectedActivityPreset.defaultSettings ?? {};
       draftsDirty.current = false;
       const updated = await api<Room>(`/api/v1/rooms/${code}/activity`, {
         method: "PUT",
@@ -794,7 +803,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     if (!room || !me || me.role !== "Host" || room.status !== "Waiting" || !draftsDirty.current) return;
     const timer = window.setTimeout(() => { void saveActivity(); }, 650);
     return () => window.clearTimeout(timer);
-  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftWhoAmISettings, draftHostParticipates, room?.status, me?.memberId]);
+  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftWhoAmISettings, draftJeopardySettings, draftHostParticipates, room?.status, me?.memberId]);
 
   const assignTeam = async (memberId: string, teamId: string) => {
     setBusy(true); setError("");
@@ -854,7 +863,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     try {
@@ -867,7 +876,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const isHost = me.role === "Host";
   const active = session?.state;
   const myTurn = active?.currentTurnMemberId === me.memberId;
-  const playerCount = room.members.filter(x => (x.role === "Player" || x.role === "Host") && !x.isBigScreen).length;
+  const playerCount = room.members.filter(x => !x.isBigScreen && (x.role === "Player" || x.role === "Host" && room.hostParticipatesAsPlayer)).length;
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
   const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
   const copyRoomCode = async () => {
@@ -882,7 +891,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
-  const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" || draftContentPackIds.length > 0);
+  const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" && draftGameId !== "jeopardy" || draftContentPackIds.length > 0);
   if (active && room.gameId === "alias") {
     return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
@@ -890,6 +899,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     </main>;
   }
   if (active && room.gameId === "whoami") { return <div className={me.isBigScreen ? "whoami-session-shell is-big-screen" : "whoami-session-shell is-player-view"}><WhoAmIGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
+  if (active && room.gameId === "jeopardy") { return <div className={me.isBigScreen ? "jeopardy-session-shell is-big-screen" : "jeopardy-session-shell is-player-view"}><JeopardyGameRenderer active={active as unknown as JeopardyState} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
       <QuizGameRenderer active={{
@@ -943,7 +953,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           <div className="activity-facts"><span>{room.minimumPlayers}–{room.maximumPlayers} игроков</span><span>{selectedActivityPreset?.displayName ?? "Стандартные правила"}</span></div>
           {currentPackTitles.length > 0 && <div className="activity-selected-packs"><small>ВЫБРАННЫЕ ПАКИ</small>{room.contentPacks?.map(pack=>{const item=availablePacks.find(value=>value.id===pack.contentId);return <div className="activity-selected-pack-row" key={pack.contentId}><span>{pack.title}</span>{account?.authenticated && item && !ownedPackIds.includes(item.id) && <button type="button" onClick={()=>{setReportingPack(item);setReportReason("inappropriate");setReportDetails("");}}><Flag size={12}/> Пожаловаться</button>}</div>;})}</div>}
         </div>
-        {isHost && (draftGameId === "alias" || draftGameId === "quiz") && <div className="activity-card-actions">
+        {isHost && (draftGameId === "alias" || draftGameId === "quiz" || draftGameId === "jeopardy") && <div className="activity-card-actions">
           <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><SlidersHorizontal size={17}/> Настройки игры</button>
         </div>}
       </section>
@@ -968,7 +978,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           {!(room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId)) && <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>}
           {isHost && member.memberId !== me.memberId && room.gameId !== "alias" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
         </div>)}</div>
-        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : room.gameId === "quiz" && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак вопросов" : ""}</span>
+        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : (room.gameId === "quiz" || room.gameId === "jeopardy") && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак контента" : ""}</span>
       </section>
 
 
@@ -1023,6 +1033,17 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
                 </div>
               </div>;
             })()}
+            {draftGameId==="jeopardy" && <div className="qs">
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Тайминги</div>
+                <div className="qs-fields">
+                  <label className="qs-field"><span>Окно для нажатия</span><div className="qs-input"><input type="number" min={3} max={30} value={draftJeopardySettings.buzzWindowSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,buzzWindowSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
+                  <label className="qs-field"><span>Время на ответ</span><div className="qs-input"><input type="number" min={5} max={60} value={draftJeopardySettings.answerWindowSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,answerWindowSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
+                </div>
+              </section></div>
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Начисление очков</div>
+                <label className="qs-row"><span className="qs-text"><strong>Штраф за неправильный ответ</strong><small>С игрока снимается стоимость выбранного вопроса.</small></span><input type="checkbox" className="qs-switch" checked={draftJeopardySettings.wrongAnswerPenalty} onChange={e=>{setDraftJeopardySettings(v=>({...v,wrongAnswerPenalty:e.target.checked}));draftsDirty.current=true;}}/></label>
+              </section></div>
+            </div>}
             {draftGameId==="alias" && (()=>{
               const s=draftSettings;
               const teamKeys=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"] as (keyof AliasSettings)[];
@@ -1106,7 +1127,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           <label className="field"><span>АКТИВНОСТЬ</span><select value={draftGameId} disabled={busy} onChange={e => { const next = games.find(game => game.definition.gameId === e.target.value); setDraftGameId(e.target.value); setDraftPresetId(next?.presets[0]?.presetId ?? ""); setDraftContentPackIds([]); if (next?.presets[0]) { setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer); if (next.definition.gameId === "quiz") { const defaults = next.presets[0].defaultSettings ?? {}; setDraftQuizSettings({ questionTimeSeconds: Number(defaults.questionTimeSeconds ?? 20), pointsPerQuestion: Number(defaults.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(defaults.shuffleQuestions ?? true), speedBonusEnabled: Boolean(defaults.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(defaults.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(defaults.streakBonusEnabled ?? true), streakBonusEvery: Number(defaults.streakBonusEvery ?? 3), streakBonusPoints: Number(defaults.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(defaults.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(defaults.nextQuestionDelaySeconds ?? 5) }); } if (next.definition.gameId === "whoami") { const defaults = next.presets[0].defaultSettings ?? {}; setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) }); } } }}>{
             games.map(game => <option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)
           }</select></label>
-          {compatiblePacks.length > 0 && <div className="activity-pack-options"><span>ПАКИ КОНТЕНТА</span>{compatiblePacks.map(pack => <label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e => setDraftContentPackIds(current => draftGameId === "whoami" ? (e.target.checked ? [pack.id] : []) : e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>{pack.title}</label>)}</div>}
+          {compatiblePacks.length > 0 && <div className="activity-pack-options"><span>ПАКИ КОНТЕНТА</span>{compatiblePacks.map(pack => <label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e => setDraftContentPackIds(current => draftGameId === "whoami" || draftGameId === "jeopardy" ? (e.target.checked ? [pack.id] : []) : e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>{pack.title}</label>)}</div>}
           {selectedActivity?.definition.supportedContentTypeIds?.length && !compatiblePacks.length && <small className="lobby-help">Нет доступных паков этого типа в аккаунте владельца.</small>}
           <button className="button secondary wide" disabled={busy || !selectedActivityPreset} onClick={() => void saveActivity()}>{busy ? <LoaderCircle className="spin" size={15}/> : <Check size={15}/>} Применить активность</button>
         </div>
