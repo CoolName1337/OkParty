@@ -46,9 +46,22 @@ public sealed class GameCommandService(
             || request.CommandType.StartsWith("quiz.host.", StringComparison.Ordinal)
             || request.CommandType.StartsWith("whoami.host.", StringComparison.Ordinal)
             || request.CommandType.StartsWith("jeopardy.host.", StringComparison.Ordinal);
+        var isJeopardy = string.Equals(room.GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase);
+        var isJeopardySelect = isJeopardy && request.CommandType == "jeopardy.select";
         var isPlayingMember = member is not null && !member.IsBigScreen &&
             (member.Role == RoomRole.Player || member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer);
-        if (member is null || isHostControl && member.Role != RoomRole.Host || !isHostControl && !isPlayingMember)
+        if (member is null)
+            return new(false, "room.not_a_player", null, null);
+        if (isJeopardy)
+        {
+            var gameRole = member.GameRole?.ToLowerInvariant();
+            if (member.IsBigScreen || gameRole is not ("host" or "player") ||
+                isHostControl && gameRole != "host" ||
+                !isHostControl && !isJeopardySelect && gameRole != "player" ||
+                isJeopardySelect && gameRole is not ("host" or "player"))
+                return new(false, "room.game_role_required", null, null);
+        }
+        else if (isHostControl && member.Role != RoomRole.Host || !isHostControl && !isPlayingMember)
             return new(false, "room.not_a_player", null, null);
 
         var idempotencyKey = $"{memberId}:{request.CommandId}";
@@ -129,7 +142,9 @@ public sealed class GameCommandService(
         string actorMemberId, string commandId, long expectedVersion,
         string commandType, JsonElement payload, CancellationToken ct, bool isSystem = false)
     {
-        var actorRole = isSystem ? "system" : room.Members.Single(x => x.MemberId == actorMemberId).Role.ToString();
+        var actorMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
+        var actorRole = isSystem ? "system" : session.GameId == "jeopardy"
+            ? actorMember!.GameRole ?? "none" : actorMember!.Role.ToString();
         var context = new GameCommandContext(room.Id, room.Id, actorMemberId, commandId,
             expectedVersion, DateTimeOffset.UtcNow, actorRole);
         var result = module.HandleCommand(session.State, context, commandType, payload);
@@ -138,7 +153,8 @@ public sealed class GameCommandService(
 
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var viewerMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
-        var viewerRole = isSystem ? "system" : session.GameId == "jeopardy" && viewerMember!.Role == RoomRole.Host ? "Host" : viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString();
+        var viewerRole = isSystem ? "system" : session.GameId == "jeopardy"
+            ? viewerMember!.GameRole ?? "none" : viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString();
         var viewer = new GameViewer(actorMemberId, viewerRole);
         var projected = module.ProjectState(next.State, viewer);
         if (!isSystem) projected = mediaProjector.Project(projected, room.Id, actorMemberId);

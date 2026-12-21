@@ -8,8 +8,8 @@ namespace OkParty.Games.Jeopardy;
 public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePresetProvider
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly JsonElement Defaults = JsonDocument.Parse("""{"buzzWindowSeconds":8,"answerWindowSeconds":45,"wrongAnswerPenalty":true}""").RootElement.Clone();
-    private static readonly JsonElement Schema = JsonDocument.Parse("""{"type":"object","additionalProperties":false,"properties":{"buzzWindowSeconds":{"type":"integer","minimum":3,"maximum":30},"answerWindowSeconds":{"type":"integer","minimum":10,"maximum":180},"wrongAnswerPenalty":{"type":"boolean"}}}""").RootElement.Clone();
+    private static readonly JsonElement Defaults = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":false,"buzzWindowSeconds":8,"answerWindowSeconds":45,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""").RootElement.Clone();
+    private static readonly JsonElement Schema = JsonDocument.Parse("""{"type":"object","additionalProperties":false,"properties":{"questionSelectionSeconds":{"type":"integer","minimum":5,"maximum":60},"allowFalseStarts":{"type":"boolean"},"buzzWindowSeconds":{"type":"integer","minimum":3,"maximum":30},"answerWindowSeconds":{"type":"integer","minimum":5,"maximum":180},"answerRevealSeconds":{"type":"integer","minimum":0,"maximum":30},"wrongAnswerPenalty":{"type":"boolean"}}}""").RootElement.Clone();
 
     public string GameId => "jeopardy";
     string IGamePresetProvider.GameId => GameId;
@@ -33,14 +33,15 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         var supplied = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (supplied.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
-        var allowed = new HashSet<string>(["buzzWindowSeconds", "answerWindowSeconds", "wrongAnswerPenalty"], StringComparer.Ordinal);
+        var allowed = new HashSet<string>(["questionSelectionSeconds", "allowFalseStarts", "buzzWindowSeconds", "answerWindowSeconds", "answerRevealSeconds", "wrongAnswerPenalty"], StringComparer.Ordinal);
         foreach (var p in supplied.EnumerateObject())
             if (!allowed.Contains(p.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
         var merged = JsonNode.Parse(Defaults.GetRawText())!.AsObject();
         foreach (var p in supplied.EnumerateObject()) merged[p.Name] = JsonNode.Parse(p.Value.GetRawText());
         var normalized = JsonSerializer.SerializeToElement(merged);
-        if (!Int(normalized, "buzzWindowSeconds", 3, 30) || !Int(normalized, "answerWindowSeconds", 10, 180) ||
-            !Bool(normalized, "wrongAnswerPenalty")) return GameSetupValidation.Reject("jeopardy.settings_invalid");
+        if (!Int(normalized, "questionSelectionSeconds", 5, 60) || !Bool(normalized, "allowFalseStarts") ||
+            !Int(normalized, "buzzWindowSeconds", 3, 30) || !Int(normalized, "answerWindowSeconds", 5, 180) ||
+            !Int(normalized, "answerRevealSeconds", 0, 30) || !Bool(normalized, "wrongAnswerPenalty")) return GameSetupValidation.Reject("jeopardy.settings_invalid");
         return GameSetupValidation.Accept(preset, normalized);
     }
 
@@ -56,9 +57,11 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             return StartReject("jeopardy.board_invalid");
         var first = rounds[0];
         var state = new State("board", rounds, 0, first.Title, first.IsFinal, first.Categories, contestants,
-            null, null, null, null, null, null, 0, Array.Empty<string>(), Array.Empty<Submission>(), null,
+            null, null, null, null, null, null, 0, Array.Empty<string>(), Array.Empty<Submission>(), context.StartedAt.AddSeconds(IntValue(settings, "questionSelectionSeconds", 20)),
             IntValue(settings, "buzzWindowSeconds", 8), IntValue(settings, "answerWindowSeconds", 45),
-            BoolValue(settings, "wrongAnswerPenalty", true), false);
+            BoolValue(settings, "wrongAnswerPenalty", true), false, null, null,
+            IntValue(settings, "questionSelectionSeconds", 20), BoolValue(settings, "allowFalseStarts", false),
+            IntValue(settings, "answerRevealSeconds", 5));
         return new(true, null, JsonSerializer.SerializeToElement(state, Json),
             [new("jeopardy.started", JsonSerializer.SerializeToElement(new { rounds = rounds.Length, contestants = contestants.Length }))]);
     }
@@ -68,14 +71,69 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         var current = state.Deserialize<State>(Json);
         if (current is null) return Reject(state, "jeopardy.invalid_state");
         if (current.Phase == "completed") return Reject(state, "jeopardy.completed");
-        var host = context.Role == "Host";
+        var host = string.Equals(context.Role, "host", StringComparison.OrdinalIgnoreCase);
         var playerIndex = Array.FindIndex(current.Contestants, p => p.MemberId == context.MemberId);
         var question = current.ActiveQuestion;
 
-        if (commandType == "jeopardy.host.select")
+        if (commandType == "jeopardy.host.pause")
         {
             if (!host) return Reject(state, "platform.host_only");
+            if (current.Phase is "paused" or "completed") return Reject(state, "jeopardy.cannot_pause");
+            var remaining = current.DueAt is DateTimeOffset due
+                ? Math.Max(0, (int)Math.Ceiling((due - context.ReceivedAt).TotalSeconds)) : (int?)null;
+            return Accept(current with { Phase = "paused", PausedPhase = current.Phase,
+                PausedRemainingSeconds = remaining, DueAt = null }, "jeopardy.paused", new { remainingSeconds = remaining });
+        }
+
+        if (commandType == "jeopardy.host.resume")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (current.Phase != "paused" || current.PausedPhase is null) return Reject(state, "jeopardy.not_paused");
+            var resumedDueAt = current.PausedRemainingSeconds is int seconds
+                ? context.ReceivedAt.AddSeconds(seconds) : (DateTimeOffset?)null;
+            return Accept(current with { Phase = current.PausedPhase, DueAt = resumedDueAt,
+                PausedPhase = null, PausedRemainingSeconds = null }, "jeopardy.resumed", new { });
+        }
+
+        if (commandType == "jeopardy.host.openBuzzer")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (current.Phase != "reading") return Reject(state, "jeopardy.buzzer_not_waiting");
+            return Accept(current with { Phase = "buzzing", DueAt = context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds) },
+                "jeopardy.buzzer_opened", new { });
+        }
+
+        if (commandType == "jeopardy.host.skip")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (current.Phase is "board" or "completed" or "paused" || current.ActiveQuestion is null)
+                return Reject(state, "jeopardy.nothing_to_skip");
+            return Accept(current with { Phase = "review", DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true,
+                BuzzedMemberId = null, SecretHolderMemberId = null }, "jeopardy.question_skipped", new { });
+        }
+
+        if (commandType == "jeopardy.host.score")
+        {
+            if (!host) return Reject(state, "platform.host_only");
+            if (!TryString(payload, "memberId", out var scoreMember) ||
+                !TryInt(payload, "score", out var newScore) || newScore < 0 || newScore > 1000000)
+                return Reject(state, "jeopardy.score_invalid");
+            var scoreIndex = Array.FindIndex(current.Contestants, p => p.MemberId == scoreMember);
+            if (scoreIndex < 0) return Reject(state, "jeopardy.contestant_not_found");
+            var contestants = current.Contestants.ToArray();
+            var previousScore = contestants[scoreIndex].Score;
+            contestants[scoreIndex] = contestants[scoreIndex] with { Score = newScore };
+            return Accept(current with { Contestants = contestants }, "jeopardy.score_adjusted",
+                new { memberId = scoreMember, previousScore, score = newScore });
+        }
+
+        if (commandType is "jeopardy.host.select" or "jeopardy.select")
+        {
+            if (commandType == "jeopardy.host.select" && !host) return Reject(state, "platform.host_only");
+            if (commandType == "jeopardy.select" && playerIndex < 0) return Reject(state, "platform.not_a_player");
             if (current.Phase != "board") return Reject(state, "jeopardy.question_in_progress");
+            if (current.DueAt is DateTimeOffset selectionDue && context.ReceivedAt > selectionDue)
+                return Reject(state, "jeopardy.question_selection_expired");
             if (!TryInt(payload, "categoryIndex", out var category) || !TryInt(payload, "questionIndex", out var cell) ||
                 category < 0 || category >= current.Categories.Length || cell < 0 || cell >= current.Categories[category].Questions.Length)
                 return Reject(state, "jeopardy.question_not_found");
@@ -89,8 +147,13 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             var holder = TryString(payload, "holderMemberId", out var requestedHolder) &&
                 current.Contestants.Any(p => p.MemberId == requestedHolder) ? requestedHolder :
                 type == "secret" ? current.Contestants[(current.RoundIndex + category + cell) % current.Contestants.Length].MemberId : null;
-            var phase = type switch { "wager" => "bidding", "secret" => "secret-passing", "all" or "allWager" => "all-answering", _ => "buzzing" };
-            var due = context.ReceivedAt.AddSeconds(type is "all" or "allWager" ? current.AnswerWindowSeconds : current.BuzzWindowSeconds);
+            var phase = type switch { "wager" => "bidding", "secret" => "secret-passing", "all" or "allWager" => "all-answering", _ => "reading" };
+            DateTimeOffset? due = type switch
+            {
+                "all" or "allWager" => context.ReceivedAt.AddSeconds(current.AnswerWindowSeconds),
+                "button" => null,
+                _ => context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds)
+            };
             var next = current with { Phase = phase, Categories = categories, ActiveCategoryIndex = category,
                 ActiveQuestionIndex = cell, ActiveQuestion = selected, BuzzedMemberId = null,
                 SecretHolderMemberId = holder, HighBidderMemberId = null, CurrentWager = 0,
@@ -103,6 +166,18 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         {
             if (host || playerIndex < 0) return Reject(state, "platform.not_a_player");
             if (current.BuzzedMemberId is not null) return Reject(state, "jeopardy.already_claimed");
+            if (current.Phase == "reading")
+            {
+                if (!current.AllowFalseStarts) return Reject(state, "jeopardy.false_start_disabled");
+                var penalty = current.WrongAnswerPenalty && question is not null ? question.Points : 0;
+                var contestants = current.Contestants.ToArray();
+                contestants[playerIndex] = contestants[playerIndex] with { Score = contestants[playerIndex].Score - penalty };
+                var locked = current.LockedOutMemberIds.Append(context.MemberId).Distinct(StringComparer.Ordinal).ToArray();
+                var exhausted = locked.Length >= contestants.Length;
+                return Accept(current with { Contestants = contestants, LockedOutMemberIds = locked,
+                    Phase = exhausted ? "review" : "reading", DueAt = exhausted ? RevealDueAt(current, context.ReceivedAt) : null,
+                    Revealed = exhausted }, "jeopardy.false_start", new { memberId = context.MemberId, scorePenalty = penalty, lockedOut = true });
+            }
             if (current.Phase != "buzzing") return Reject(state, "jeopardy.buzzer_closed");
             if (current.DueAt is null || context.ReceivedAt > current.DueAt) return Reject(state, "jeopardy.buzzer_closed");
             if (current.LockedOutMemberIds.Contains(context.MemberId, StringComparer.Ordinal)) return Reject(state, "jeopardy.locked_out");
@@ -129,7 +204,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             if (!host) return Reject(state, "platform.host_only");
             if (current.Phase != "bidding") return Reject(state, "jeopardy.bidding_closed");
             if (current.HighBidderMemberId is null)
-                return Accept(current with { Phase = "review", DueAt = null, Revealed = true }, "jeopardy.no_bids", new { });
+                return Accept(current with { Phase = "review", DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.no_bids", new { });
             return Accept(current with { Phase = "answering", BuzzedMemberId = current.HighBidderMemberId,
                 DueAt = context.ReceivedAt.AddSeconds(current.AnswerWindowSeconds) },
                 "jeopardy.bidding_won", new { memberId = current.HighBidderMemberId, amount = current.CurrentWager });
@@ -184,7 +259,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             contestants[contestantIndex] = contestants[contestantIndex] with { Score = contestants[contestantIndex].Score + delta };
             var done = submissions.Length == contestants.Length && submissions.All(s => s.Correct is not null);
             return Accept(current with { Submissions = submissions, Contestants = contestants,
-                    Phase = done ? "review" : current.Phase, DueAt = done ? null : current.DueAt,
+                    Phase = done ? "review" : current.Phase, DueAt = done ? RevealDueAt(current, context.ReceivedAt) : current.DueAt,
                     Revealed = done },
                 "jeopardy.answer_graded", new { memberId = gradedMember, correct = isCorrect, scoreChange = delta, complete = done });
         }
@@ -207,11 +282,11 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 var locked = current.LockedOutMemberIds.Append(current.BuzzedMemberId).Distinct(StringComparer.Ordinal).ToArray();
                 var nextPhase = contestants.Length - locked.Length > 0 ? "buzzing" : "review";
                 return Accept(current with { Phase = nextPhase, Contestants = contestants, LockedOutMemberIds = locked,
-                    BuzzedMemberId = null, DueAt = nextPhase == "buzzing" ? context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds) : null,
+                    BuzzedMemberId = null, DueAt = nextPhase == "review" ? RevealDueAt(current, context.ReceivedAt) : context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds),
                     Revealed = nextPhase == "review" },
                     "jeopardy.answer_wrong", new { memberId = current.BuzzedMemberId, scoreChange = delta, anotherChance = nextPhase == "buzzing" });
             }
-            return Accept(current with { Phase = "review", Contestants = contestants, DueAt = null, Revealed = true },
+            return Accept(current with { Phase = "review", Contestants = contestants, DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true },
                 correct ? "jeopardy.answer_correct" : "jeopardy.answer_wrong",
                 new { memberId = current.BuzzedMemberId, scoreChange = delta });
         }
@@ -219,8 +294,8 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         if (commandType == "jeopardy.host.reveal")
         {
             if (!host) return Reject(state, "platform.host_only");
-            if (current.Phase is not ("buzzing" or "secret-passing" or "review")) return Reject(state, "jeopardy.cannot_reveal");
-            return Accept(current with { Phase = "review", DueAt = null, Revealed = true, BuzzedMemberId = null },
+            if (current.Phase is not ("reading" or "buzzing" or "secret-passing" or "review")) return Reject(state, "jeopardy.cannot_reveal");
+            return Accept(current with { Phase = "review", DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true, BuzzedMemberId = null },
                 "jeopardy.answer_revealed", new { });
         }
 
@@ -235,7 +310,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 return Accept(current with { Phase = "board", ActiveCategoryIndex = null, ActiveQuestionIndex = null,
                     ActiveQuestion = null, BuzzedMemberId = null, SecretHolderMemberId = null, HighBidderMemberId = null,
                     CurrentWager = 0, LockedOutMemberIds = Array.Empty<string>(), Submissions = Array.Empty<Submission>(),
-                    DueAt = null, Revealed = false }, "jeopardy.board_returned", new { roundIndex = current.RoundIndex });
+                    DueAt = context.ReceivedAt.AddSeconds(current.QuestionSelectionSeconds), Revealed = false }, "jeopardy.board_returned", new { roundIndex = current.RoundIndex });
             var nextRoundIndex = current.RoundIndex + 1;
             if (nextRoundIndex >= current.Rounds.Length)
                 return Accept(current with { Phase = "completed", DueAt = null }, "jeopardy.completed", new { });
@@ -244,7 +319,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 IsFinalRound = nextRound.IsFinal, Categories = nextRound.Categories, ActiveCategoryIndex = null,
                 ActiveQuestionIndex = null, ActiveQuestion = null, BuzzedMemberId = null, SecretHolderMemberId = null,
                 HighBidderMemberId = null, CurrentWager = 0, LockedOutMemberIds = Array.Empty<string>(),
-                Submissions = Array.Empty<Submission>(), DueAt = null, Revealed = false },
+                Submissions = Array.Empty<Submission>(), DueAt = context.ReceivedAt.AddSeconds(current.QuestionSelectionSeconds), Revealed = false },
                 "jeopardy.round_started", new { roundIndex = nextRoundIndex, title = nextRound.Title, isFinal = nextRound.IsFinal });
         }
 
@@ -252,14 +327,18 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         {
             if (context.Role != "system") return Reject(state, "platform.system_only");
             if (current.DueAt is null || context.ReceivedAt < current.DueAt) return Reject(state, "jeopardy.timer_not_due");
+            if (current.Phase == "board")
+                return AutoSelectQuestion(current, context.ReceivedAt);
+            if (current.Phase == "review" && current.Revealed)
+                return AdvanceFromReview(current, context.ReceivedAt);
             if (current.Phase == "secret-passing")
-                return Accept(current with { Phase = "review", SecretHolderMemberId = null, DueAt = null, Revealed = true }, "jeopardy.secret_timeout", new { });
+                return Accept(current with { Phase = "review", SecretHolderMemberId = null, DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.secret_timeout", new { });
             if (current.Phase == "buzzing" || current.Phase == "bidding")
             {
                 if (current.Phase == "bidding" && current.HighBidderMemberId is not null)
                     return Accept(current with { Phase = "answering", BuzzedMemberId = current.HighBidderMemberId,
                         DueAt = context.ReceivedAt.AddSeconds(current.AnswerWindowSeconds) }, "jeopardy.bidding_closed", new { });
-                return Accept(current with { Phase = "review", DueAt = null, Revealed = true }, "jeopardy.buzz_timeout", new { });
+                return Accept(current with { Phase = "review", DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.buzz_timeout", new { });
             }
             if (current.Phase == "answering")
             {
@@ -273,7 +352,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 var locked = current.BuzzedMemberId is null ? current.LockedOutMemberIds :
                     current.LockedOutMemberIds.Append(current.BuzzedMemberId).Distinct(StringComparer.Ordinal).ToArray();
                 return Accept(current with { Phase = nextPhase, Contestants = contestants, LockedOutMemberIds = locked,
-                    BuzzedMemberId = null, DueAt = nextPhase == "buzzing" ? context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds) : null,
+                    BuzzedMemberId = null, DueAt = nextPhase == "review" ? RevealDueAt(current, context.ReceivedAt) : context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds),
                     Revealed = nextPhase == "review" }, "jeopardy.answer_timeout", new { anotherChance = nextPhase == "buzzing", scorePenalty = penalty });
             }
             if (current.Phase == "all-answering")
@@ -289,7 +368,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                     submissions.Add(new Submission(contestant.MemberId, "", question?.Points ?? 0, false, false));
                 }
                 return Accept(current with { Phase = "review", Contestants = contestants, Submissions = submissions.ToArray(),
-                    DueAt = null, Revealed = true }, "jeopardy.answer_timeout", new { });
+                    DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.answer_timeout", new { });
             }
         }
         return Reject(state, "platform.unknown_command");
@@ -299,7 +378,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     {
         var current = state.Deserialize<State>(Json);
         if (current is null) return state.Clone();
-        var isHost = viewer.Role == "Host";
+        var isHost = string.Equals(viewer.Role, "host", StringComparison.OrdinalIgnoreCase);
         var question = current.ActiveQuestion;
         var type = question is null ? "button" : NormalizeType(question.Type);
         var canSeeSecret = question is null || NormalizeType(question.Type) != "secret" || isHost ||
@@ -340,8 +419,8 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             current.Contestants, current.ActiveCategoryIndex, current.ActiveQuestionIndex, Question = projectedQuestion,
             current.BuzzedMemberId, current.SecretHolderMemberId, current.HighBidderMemberId, current.CurrentWager,
             current.LockedOutMemberIds, current.DueAt, current.BuzzWindowSeconds, current.AnswerWindowSeconds,
-            current.WrongAnswerPenalty, IsHost = isHost, MyBuzzed = current.BuzzedMemberId == viewer.MemberId,
-            CanBuzz = !isHost && current.Phase == "buzzing" && current.BuzzedMemberId is null &&
+            current.WrongAnswerPenalty, current.QuestionSelectionSeconds, current.AllowFalseStarts, current.AnswerRevealSeconds, IsPaused = current.Phase == "paused", PausedRemainingSeconds = current.PausedRemainingSeconds, IsHost = isHost, MyBuzzed = current.BuzzedMemberId == viewer.MemberId,
+            CanBuzz = !isHost && (current.Phase == "buzzing" || current.Phase == "reading" && current.AllowFalseStarts) && current.BuzzedMemberId is null &&
                 !current.LockedOutMemberIds.Contains(viewer.MemberId, StringComparer.Ordinal),
             CanPassSecret = !isHost && current.Phase == "secret-passing" && current.SecretHolderMemberId == viewer.MemberId,
             MySubmission = current.Submissions.FirstOrDefault(s => s.MemberId == viewer.MemberId) is { } own
@@ -358,6 +437,61 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             ? new("jeopardy:" + current.Phase + ":" + current.RoundIndex + ":" + current.ActiveCategoryIndex + ":" + current.ActiveQuestionIndex + ":" + due.ToUnixTimeMilliseconds(),
                 due, "jeopardy.timeout", JsonSerializer.SerializeToElement(new { }))
             : null;
+    }
+
+    private static DateTimeOffset? RevealDueAt(State state, DateTimeOffset now) =>
+        state.AnswerRevealSeconds > 0 ? now.AddSeconds(state.AnswerRevealSeconds) : null;
+
+    private static GameCommandResult AutoSelectQuestion(State state, DateTimeOffset now)
+    {
+        for (var categoryIndex = 0; categoryIndex < state.Categories.Length; categoryIndex++)
+        {
+            var questionIndex = Array.FindIndex(state.Categories[categoryIndex].Questions, q => !q.Used);
+            if (questionIndex < 0) continue;
+            var categories = state.Categories.ToArray();
+            var questions = categories[categoryIndex].Questions.ToArray();
+            var selected = questions[questionIndex];
+            questions[questionIndex] = selected with { Used = true };
+            categories[categoryIndex] = categories[categoryIndex] with { Questions = questions };
+            var type = NormalizeType(selected.Type);
+            var phase = type switch { "wager" => "bidding", "secret" => "secret-passing", "all" or "allWager" => "all-answering", _ => "reading" };
+            DateTimeOffset? due = type switch
+            {
+                "all" or "allWager" => now.AddSeconds(state.AnswerWindowSeconds),
+                "button" => null,
+                _ => now.AddSeconds(state.BuzzWindowSeconds)
+            };
+            var holder = type == "secret" ? state.Contestants[(state.RoundIndex + categoryIndex + questionIndex) % state.Contestants.Length].MemberId : null;
+            var next = state with { Phase = phase, Categories = categories, ActiveCategoryIndex = categoryIndex,
+                ActiveQuestionIndex = questionIndex, ActiveQuestion = selected, BuzzedMemberId = null,
+                SecretHolderMemberId = holder, HighBidderMemberId = null, CurrentWager = 0,
+                LockedOutMemberIds = Array.Empty<string>(), Submissions = Array.Empty<Submission>(),
+                DueAt = due, Revealed = false };
+            return Accept(next, "jeopardy.question_auto_selected",
+                new { categoryIndex, questionIndex, type, automatic = true });
+        }
+        return AdvanceFromReview(state with { Phase = "review", Revealed = true }, now);
+    }
+
+    private static GameCommandResult AdvanceFromReview(State state, DateTimeOffset now)
+    {
+        if (state.Submissions.Any(s => s.Correct is null)) return Reject(JsonSerializer.SerializeToElement(state, Json), "jeopardy.grading_incomplete");
+        if (state.Categories.SelectMany(c => c.Questions).Any(q => !q.Used))
+            return Accept(state with { Phase = "board", ActiveCategoryIndex = null, ActiveQuestionIndex = null,
+                ActiveQuestion = null, BuzzedMemberId = null, SecretHolderMemberId = null, HighBidderMemberId = null,
+                CurrentWager = 0, LockedOutMemberIds = Array.Empty<string>(), Submissions = Array.Empty<Submission>(),
+                DueAt = now.AddSeconds(state.QuestionSelectionSeconds), Revealed = false },
+                "jeopardy.board_returned", new { roundIndex = state.RoundIndex, automatic = true });
+        var nextRoundIndex = state.RoundIndex + 1;
+        if (nextRoundIndex >= state.Rounds.Length)
+            return Accept(state with { Phase = "completed", DueAt = null }, "jeopardy.completed", new { });
+        var nextRound = state.Rounds[nextRoundIndex];
+        return Accept(state with { Phase = "board", RoundIndex = nextRoundIndex, RoundTitle = nextRound.Title,
+            IsFinalRound = nextRound.IsFinal, Categories = nextRound.Categories, ActiveCategoryIndex = null,
+            ActiveQuestionIndex = null, ActiveQuestion = null, BuzzedMemberId = null, SecretHolderMemberId = null,
+            HighBidderMemberId = null, CurrentWager = 0, LockedOutMemberIds = Array.Empty<string>(),
+            Submissions = Array.Empty<Submission>(), DueAt = now.AddSeconds(state.QuestionSelectionSeconds), Revealed = false },
+            "jeopardy.round_started", new { roundIndex = nextRoundIndex, title = nextRound.Title, isFinal = nextRound.IsFinal, automatic = true });
     }
 
     private static IEnumerable<Round> ReadRounds(GameContentPackSnapshot pack)
@@ -450,5 +584,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         Category[] Categories, Contestant[] Contestants, int? ActiveCategoryIndex, int? ActiveQuestionIndex,
         Question? ActiveQuestion, string? BuzzedMemberId, string? SecretHolderMemberId, string? HighBidderMemberId,
         int CurrentWager, string[] LockedOutMemberIds, Submission[] Submissions, DateTimeOffset? DueAt,
-        int BuzzWindowSeconds, int AnswerWindowSeconds, bool WrongAnswerPenalty, bool Revealed);
+        int BuzzWindowSeconds, int AnswerWindowSeconds, bool WrongAnswerPenalty, bool Revealed,
+        string? PausedPhase = null, int? PausedRemainingSeconds = null,
+        int QuestionSelectionSeconds = 20, bool AllowFalseStarts = false, int AnswerRevealSeconds = 5);
 }

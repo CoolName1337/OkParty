@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace OkParty.Domain.Rooms;
 
-public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null);
+public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null, string? GameRole = null);
 public sealed record RoomContentCardSnapshot(string Text, IReadOnlyList<string> ForbiddenWords);
 // Payload is opaque to the platform. Words/Cards remain optional for snapshots written by older Alias builds.
 public sealed record RoomContentPackSnapshot(
@@ -67,7 +67,7 @@ public sealed class Room
         var member = _members[index];
         if (!isBigScreen && (member.Role == RoomRole.Player || member.Role == RoomRole.Host && GameSetup.HostParticipatesAsPlayer) && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
-        _members[index] = member with { IsBigScreen = isBigScreen };
+        _members[index] = member with { IsBigScreen = isBigScreen, GameRole = isBigScreen ? null : member.GameRole };
     }
 
     public void SetConnection(string memberId, bool connected)
@@ -111,6 +111,40 @@ public sealed class Room
         _members[index] = member with { Role = role, TeamId = role == RoomRole.Player ? member.TeamId : null };
     }
 
+    /// <summary>Assigns a game-specific role without changing the member's platform room role.</summary>
+    public void SetGameRole(string requesterMemberId, string memberId, string? gameRole)
+    {
+        EnsureWaiting();
+        EnsureHost(requesterMemberId);
+        SetGameRoleCore(memberId, gameRole);
+    }
+
+    /// <summary>Allows a connected member to choose their own game role in the lobby.</summary>
+    public void SetOwnGameRole(string memberId, string? gameRole)
+    {
+        EnsureWaiting();
+        SetGameRoleCore(memberId, gameRole);
+    }
+
+    private void SetGameRoleCore(string memberId, string? gameRole)
+    {
+        if (gameRole is not null && (string.IsNullOrWhiteSpace(gameRole) || gameRole.Length > 32 ||
+            gameRole.Any(char.IsControl) || gameRole != gameRole.Trim()))
+            throw new InvalidOperationException("Game role must be a valid identifier.");
+        var index = _members.FindIndex(x => x.MemberId == memberId);
+        if (index < 0) throw new InvalidOperationException("Room member was not found.");
+        if (_members[index].IsBigScreen && gameRole is not null)
+            throw new InvalidOperationException("A BigScreen display cannot take a game role.");
+        var normalizedRole = gameRole?.ToLowerInvariant();
+        if (normalizedRole == "host")
+        {
+            for (var i = 0; i < _members.Count; i++)
+                if (i != index && string.Equals(_members[i].GameRole, "host", StringComparison.OrdinalIgnoreCase))
+                    _members[i] = _members[i] with { GameRole = null };
+        }
+        _members[index] = _members[index] with { GameRole = normalizedRole };
+    }
+
     public void SetTeam(string requesterMemberId, string memberId, string? teamId)
     {
         EnsureWaiting();
@@ -146,8 +180,10 @@ public sealed class Room
         EnsureHost(requesterMemberId);
         if (!setup.AllowSpectators && _members.Any(x => x.Role == RoomRole.Spectator))
             throw new InvalidOperationException("Move or remove spectators before disabling spectators.");
-        var players = _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+        var players = string.Equals(setup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
+            ? _members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
+            : _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+                + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
         if (players > Math.Min(setup.MaximumPlayers, platformMaximumPlayers ?? setup.MaximumPlayers))
             throw new InvalidOperationException("The new settings would exceed the player limit.");
         var activityChanged = !string.Equals(GameSetup.GameId, setup.GameId, StringComparison.OrdinalIgnoreCase);
@@ -155,7 +191,7 @@ public sealed class Room
         if (activityChanged)
         {
             for (var i = 0; i < _members.Count; i++)
-                _members[i] = _members[i] with { TeamId = null };
+                _members[i] = _members[i] with { TeamId = null, GameRole = null };
         }
         if (_members.Single(x => x.MemberId == HostMemberId).IsBigScreen || !setup.HostParticipatesAsPlayer)
         {
@@ -186,8 +222,10 @@ public sealed class Room
         Status = RoomStatus.Closed;
     }
 
-    private int PlayerCount => _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-        + (GameSetup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+    private int PlayerCount => string.Equals(GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
+        ? _members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
+        : _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+            + (GameSetup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
 
     private int EffectiveMaximumPlayers(int? platformMaximumPlayers) =>
         Math.Min(GameSetup.MaximumPlayers, platformMaximumPlayers ?? GameSetup.MaximumPlayers);

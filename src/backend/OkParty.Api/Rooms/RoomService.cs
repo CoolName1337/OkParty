@@ -98,8 +98,10 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
         var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
-        var playerCount = room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            + (hostParticipates && !hostIsBigScreen ? 1 : 0);
+        var playerCount = string.Equals(game.Definition.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
+            ? room.Members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
+            : room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+                + (hostParticipates && !hostIsBigScreen ? 1 : 0);
         var settings = request.Settings.ValueKind == JsonValueKind.Undefined
             ? JsonDocument.Parse("null").RootElement.Clone()
             : request.Settings.Clone();
@@ -137,7 +139,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         return new RoomResponse(room.Id, room.Code, joinUrl, joinUrl, room.GameSetup.GameId, room.GameSetup.PresetId,
             room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.HostParticipatesAsPlayer,
             room.GameSetup.AllowSpectators, room.GameSetup.Settings, room.Status.ToString(),
-            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId)).ToArray(),
+            room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId, m.GameRole)).ToArray(),
             room.CreatedAt,
             room.GameSetup.ContentPacks?.Select(pack => new RoomContentPackResponse(
                 pack.ContentId, pack.ContentTypeId ?? "alias.words", pack.Version, pack.Title)).ToArray());

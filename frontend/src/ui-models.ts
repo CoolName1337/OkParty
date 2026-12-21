@@ -1,4 +1,4 @@
-export type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean; teamId?: string | null };
+export type Member = { memberId: string; displayName: string; role: string; isConnected: boolean; isBigScreen: boolean; teamId?: string | null; gameRole?: string | null };
 export type AliasSettings = { roundDurationSeconds: number; targetScore: number; teamCount: number; teamOneName: string; teamTwoName: string; teamThreeName: string; teamFourName: string; teamFiveName: string; teamSixName: string; teamSevenName: string; teamEightName: string; skipPenalty: boolean; completeLastWordAfterTimeout: boolean; };
 export type Preset = { presetId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; hostParticipatesAsPlayer: boolean; defaultSettings?: Record<string, unknown>; settingsSchema?: Record<string, unknown> };
 export type Game = { definition: { gameId: string; displayName: string; description: string; minimumPlayers: number; maximumPlayers: number; capabilities?: number; supportedContentTypeIds?: string[] }; presets: Preset[] };
