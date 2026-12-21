@@ -44,7 +44,8 @@ public sealed class GameCommandService(
         var member = room.Members.SingleOrDefault(x => x.MemberId == memberId);
         var isHostControl = request.CommandType.StartsWith("alias.host.", StringComparison.Ordinal)
             || request.CommandType.StartsWith("quiz.host.", StringComparison.Ordinal)
-            || request.CommandType.StartsWith("whoami.host.", StringComparison.Ordinal);
+            || request.CommandType.StartsWith("whoami.host.", StringComparison.Ordinal)
+            || request.CommandType.StartsWith("jeopardy.host.", StringComparison.Ordinal);
         var isPlayingMember = member is not null && !member.IsBigScreen &&
             (member.Role == RoomRole.Player || member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer);
         if (member is null || isHostControl && member.Role != RoomRole.Host || !isHostControl && !isPlayingMember)
