@@ -23,14 +23,29 @@ public sealed class RoomLaunchService(
 
         var module = games.GetModule(room.GameSetup.GameId);
         if (module is null) return LaunchRoomResult.Conflict("game.module_not_registered");
+        var isJeopardy = string.Equals(room.GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase);
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
-        var hostParticipatesAsPlayer = room.GameSetup.HostParticipatesAsPlayer && !hostIsBigScreen;
-        var participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
-        if (hostParticipatesAsPlayer)
+        var hostParticipatesAsPlayer = !isJeopardy && room.GameSetup.HostParticipatesAsPlayer && !hostIsBigScreen;
+        List<GameParticipant> participants;
+        if (isJeopardy)
         {
-            var host = room.Members.Single(x => x.MemberId == room.HostMemberId);
-            participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName, host.TeamId));
+            var gameHosts = room.Members.Where(x => string.Equals(x.GameRole, "host", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (gameHosts.Length != 1)
+                return LaunchRoomResult.Conflict("jeopardy.exactly_one_host_required");
+            participants = room.Members.Where(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
+                .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
+            if (participants.Count < 1)
+                return LaunchRoomResult.Conflict("jeopardy.at_least_one_player_required");
+        }
+        else
+        {
+            participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+                .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
+            if (hostParticipatesAsPlayer)
+            {
+                var host = room.Members.Single(x => x.MemberId == room.HostMemberId);
+                participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName, host.TeamId));
+            }
         }
 
         var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
