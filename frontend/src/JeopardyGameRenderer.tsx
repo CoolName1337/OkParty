@@ -15,7 +15,7 @@ export type JeopardyState={
  isHost:boolean;myBuzzed:boolean;canBuzz:boolean;isPaused?:boolean;pausedRemainingSeconds?:number|null;canPassSecret?:boolean;mySubmission?:{wager:number;correct:boolean|null;submitted:boolean}|null;
  submissions?:Submission[];revealed:boolean;
 };
-type Command="jeopardy.host.select"|"jeopardy.buzz"|"jeopardy.host.correct"|"jeopardy.host.wrong"|"jeopardy.host.reveal"|"jeopardy.host.next"|"jeopardy.bid"|"jeopardy.host.closeBidding"|"jeopardy.secret.pass"|"jeopardy.answer.submit"|"jeopardy.host.grade"|"jeopardy.host.pause"|"jeopardy.host.resume"|"jeopardy.host.skip"|"jeopardy.host.score";
+type Command="jeopardy.host.select"|"jeopardy.select"|"jeopardy.buzz"|"jeopardy.host.correct"|"jeopardy.host.wrong"|"jeopardy.host.reveal"|"jeopardy.host.next"|"jeopardy.bid"|"jeopardy.host.closeBidding"|"jeopardy.secret.pass"|"jeopardy.answer.submit"|"jeopardy.host.grade"|"jeopardy.host.pause"|"jeopardy.host.resume"|"jeopardy.host.skip"|"jeopardy.host.score";
 type Props={active:JeopardyState;me:Member;isHost:boolean;canReturnToLobby?:boolean;busy:boolean;locale:"ru"|"en";send:(type:Command,payload?:Record<string,unknown>)=>void;onReturnToLobby:()=>void};
 const mechanics=(type:string,en:boolean)=>{const labels:Record<string,string>={button:en?"Buzz first":"На кнопку",wager:en?"Auction":"Со ставкой",secret:en?"Secret hand-off":"Секрет",all:en?"Everyone answers":"Для всех",allWager:en?"Everyone + wager":"Для всех со ставкой"};return labels[type]??(en?"Question":"Вопрос");};
 export default function JeopardyGameRenderer({active,me,isHost,canReturnToLobby=false,busy,locale,send,onReturnToLobby}:Props){
