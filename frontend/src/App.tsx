@@ -559,6 +559,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [previewPackId, setPreviewPackId] = useState<string | null>(null);
   const [sheetTop, setSheetTop] = useState(76);
   const sheetRef = useRef<HTMLElement | null>(null);
+  const onBackRef = useRef(onBack);
+  useEffect(() => { onBackRef.current = onBack; }, [onBack]);
   useEffect(() => {
     if (sheetMode !== "full") { setCatalogRender(true); return; }
     const t = window.setTimeout(() => setCatalogRender(false), 640);
@@ -627,6 +629,8 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     let disposed = false;
     const connection = new HubConnectionBuilder().withUrl("/hubs/rooms").withAutomaticReconnect().configureLogging(LogLevel.Warning).build();
     const sync = () => { if (!disposed) void refresh().catch(e => setError(prettyError(e))); };
+    const closed = () => { if (!disposed) onBackRef.current(); };
+    connection.on("RoomClosed", closed);
     connection.on("RoomChanged", sync);
     connection.on("RoomGameStarted", sync);
     connection.on("GameVersionAdvanced", sync);
@@ -640,6 +644,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       .catch(e => { if (!disposed) console.warn("SignalR connection unavailable; REST fallback remains active.", e); });
     return () => {
       disposed = true;
+      connection.off("RoomClosed", closed);
       connection.off("RoomChanged", sync);
       connection.off("RoomGameStarted", sync);
       connection.off("GameVersionAdvanced", sync);
