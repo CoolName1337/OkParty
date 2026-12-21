@@ -122,6 +122,36 @@ public sealed class JeopardyGameModuleTests
     }
 
     [Fact]
+    public void HostCanPauseAndResumeWithoutLosingTheRemainingTimer()
+    {
+        var selected = SelectQuestion(Start().InitialState);
+        var paused = Command(selected, "host", "Host", "jeopardy.host.pause", receivedAt: Now.AddSeconds(2));
+        Assert.True(paused.Accepted);
+        Assert.Equal("paused", paused.State.GetProperty("phase").GetString());
+        Assert.Equal(6, paused.State.GetProperty("pausedRemainingSeconds").GetInt32());
+
+        var resumed = Command(paused.State, "host", "Host", "jeopardy.host.resume", receivedAt: Now.AddSeconds(20));
+        Assert.True(resumed.Accepted);
+        Assert.Equal("buzzing", resumed.State.GetProperty("phase").GetString());
+        Assert.Equal(Now.AddSeconds(26), resumed.State.GetProperty("dueAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public void HostCanAdjustScoreAndSkipAnActiveQuestion()
+    {
+        var state = Start().InitialState;
+        var adjusted = Command(state, "host", "Host", "jeopardy.host.score", new { memberId = "p1", score = 750 });
+        Assert.True(adjusted.Accepted);
+        Assert.Equal(750, adjusted.State.GetProperty("contestants")[0].GetProperty("score").GetInt32());
+
+        var selected = SelectQuestion(adjusted.State);
+        var skipped = Command(selected, "host", "Host", "jeopardy.host.skip");
+        Assert.True(skipped.Accepted);
+        Assert.Equal("review", skipped.State.GetProperty("phase").GetString());
+        Assert.True(skipped.State.GetProperty("revealed").GetBoolean());
+    }
+
+    [Fact]
     public void CompletingEveryCellFinishesTheGame()
     {
         var state = Start().InitialState;
