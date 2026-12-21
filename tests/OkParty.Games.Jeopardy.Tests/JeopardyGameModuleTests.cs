@@ -106,6 +106,45 @@ public sealed class JeopardyGameModuleTests
     }
 
     [Fact]
+    public void SelectionTimerAutomaticallySelectsAnUnusedQuestion()
+    {
+        var state = Start().InitialState;
+        var timeout = Command(state, "__system__", "system", "jeopardy.timeout", receivedAt: Now.AddSeconds(20));
+        Assert.True(timeout.Accepted);
+        Assert.Equal("reading", timeout.State.GetProperty("phase").GetString());
+        Assert.Equal(0, timeout.State.GetProperty("activeCategoryIndex").GetInt32());
+        Assert.Equal(0, timeout.State.GetProperty("activeQuestionIndex").GetInt32());
+    }
+
+    [Fact]
+    public void FalseStartWhenEnabledPenalizesAndLocksOutThePlayer()
+    {
+        using var payload = JsonDocument.Parse("""{"categories":[{"title":"History","questions":[{"points":100,"prompt":"Question","answer":"Answer"}]}]}""");
+        var pack = new GameContentPackSnapshot(Guid.NewGuid(), "jeopardy.board", 1, 1, "Board", payload.RootElement.Clone());
+        var context = new GameStartContext("room", [new("p1","One"),new("p2","Two")], Now, [pack]);
+        using var settings = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":true,"buzzWindowSeconds":8,"answerWindowSeconds":15,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""");
+        var start = _module.Start(context, settings.RootElement);
+        var selected = Command(start.InitialState, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
+        var falseStart = Command(selected.State, "p1", "Player", "jeopardy.buzz");
+        Assert.True(falseStart.Accepted);
+        Assert.Equal(-100, falseStart.State.GetProperty("contestants")[0].GetProperty("score").GetInt32());
+        Assert.Contains("p1", falseStart.State.GetProperty("lockedOutMemberIds").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal("reading", falseStart.State.GetProperty("phase").GetString());
+    }
+
+    [Fact]
+    public void AnswerRevealTimerReturnsToTheBoardAutomatically()
+    {
+        var selected = SelectQuestion(Start().InitialState);
+        var buzzed = Command(selected, "p1", "Player", "jeopardy.buzz");
+        var correct = Command(buzzed.State, "host", "Host", "jeopardy.host.correct");
+        Assert.Equal("review", correct.State.GetProperty("phase").GetString());
+        var timeout = Command(correct.State, "__system__", "system", "jeopardy.timeout", receivedAt: Now.AddSeconds(5));
+        Assert.True(timeout.Accepted);
+        Assert.Equal("board", timeout.State.GetProperty("phase").GetString());
+    }
+
+    [Fact]
     public void PlayersCanSelectBoardQuestionsButCannotUseHostCommandsOrBuzz()
     {
         var state = Start().InitialState;
