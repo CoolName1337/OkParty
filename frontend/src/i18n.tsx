@@ -477,7 +477,7 @@ const translations:Record<string,string>={
   "Укажи минимум по одному уникальному слову на каждого игрока.": "Enter at least one unique word for each player.",
   "Лимит исчерпан · проигрыш": "Limit reached · eliminated",
   "Ты проиграл(а)!": "You've lost!",
-  "Лимит попыток исчерпан. Твоё слово: ": "You've run out of attempts. Your word was: "
+  "Лимит попыток исчерпан. Твоё слово:": "You've run out of attempts. Your word was:"
 };
 const dynamicPrefixes:[string,string][]=[
  ["Команда ","Team "],["ВОПРОС ","QUESTION "],["Вопрос ","Question "],["Подтвердить ответ (","Submit answer ("],["ВАРИАНТЫ · ","OPTIONS · "],["ПРОВЕРКА РАУНДА · ","TURN REVIEW · "],["Ожидаем подтверждения игрока ","Waiting for player confirmation: "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["версия ","version "],["обновлён ","updated "]
@@ -502,6 +502,7 @@ function translateText(value:string):string {
    .replace(/^(\d+) наборов$/,"$1 packs")
    .replace(/^(\d+) вопросов$/,"$1 questions")
    .replace(/^(\d+) \/ (\d+) угадали$/,"$1 / $2 guessed")
+   .replace(/^(\d+) \/ (\d+) завершили$/,"$1 / $2 completed")
    .replace(/^(\d+) \/ (\d+) ответили$/,"$1 / $2 answered")
    .replace(/^ПАК · (.+)$/,"PACK · $1");
  return out;
