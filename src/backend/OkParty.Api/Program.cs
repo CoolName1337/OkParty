@@ -53,6 +53,7 @@ builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<Q
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<WhoAmIGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, PostgresRoomRepository>();
+builder.Services.AddSingleton<IEmptyRoomCleanupQueue, RedisEmptyRoomCleanupQueue>();
 builder.Services.AddSingleton<IGameSessionRepository, PostgresGameSessionRepository>();
 builder.Services.AddSingleton<IGameTimerQueue, RedisGameTimerQueue>();
 builder.Services.AddSingleton<IRoomLock, RedisRoomLock>();
@@ -181,6 +182,7 @@ builder.Services.AddSingleton<GameCommandService>();
 builder.Services.AddHostedService<PostgresOutboxRelayWorker>();
 builder.Services.AddHostedService<GameEventOutboxWorker>();
 builder.Services.AddHostedService<GameTimerWorker>();
+builder.Services.AddHostedService<EmptyRoomCleanupWorker>();
 
 var app = builder.Build();
 app.UseAuthentication();
@@ -668,7 +670,7 @@ rooms.MapPost("/{code}/return-to-lobby", async (string code, IRoomRepository rep
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/leave", async (string code, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, IGameSessionRepository sessions, IGameTimerQueue timers, IHubContext<RoomHub> hub, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/leave", async (string code, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, IGameSessionRepository sessions, IGameTimerQueue timers, IEmptyRoomCleanupQueue cleanup, IHubContext<RoomHub> hub, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -690,6 +692,7 @@ rooms.MapPost("/{code}/leave", async (string code, IRoomRepository repository, I
             room.Close(member.MemberId);
             await sessions.DeleteAsync(room.Id, ct);
             await timers.RemoveAsync(room.Id, ct);
+            await cleanup.RemoveAsync(room.Id, ct);
             await repository.DeleteAsync(room, ct);
             await hub.Clients.Group($"room:{room.Id}").SendAsync("RoomClosed", cancellationToken: ct);
             return Results.Ok(new { closed = true });
@@ -697,12 +700,14 @@ rooms.MapPost("/{code}/leave", async (string code, IRoomRepository repository, I
 
         room.Leave(member.MemberId);
         await repository.SaveAsync(room, ct);
+        if (!room.Members.Any(x => x.IsConnected))
+            await cleanup.ScheduleAsync(room.Id, DateTimeOffset.UtcNow.AddMinutes(1), ct);
         return Results.Ok(new { left = true });
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
 
-rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, IGameSessionRepository sessions, IGameTimerQueue timers, IHubContext<RoomHub> hub, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, IGameSessionRepository sessions, IGameTimerQueue timers, IEmptyRoomCleanupQueue cleanup, IHubContext<RoomHub> hub, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -718,6 +723,7 @@ rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, I
         room.Close(member.MemberId);
         await sessions.DeleteAsync(room.Id, ct);
         await timers.RemoveAsync(room.Id, ct);
+        await cleanup.RemoveAsync(room.Id, ct);
         await repository.DeleteAsync(room, ct);
         await hub.Clients.Group($"room:{room.Id}").SendAsync("RoomClosed", cancellationToken: ct);
         return Results.Ok(new { closed = true });
