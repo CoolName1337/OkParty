@@ -711,7 +711,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
-  const [draftJeopardySettings, setDraftJeopardySettings] = useState({ buzzWindowSeconds: 8, answerWindowSeconds: 45, wrongAnswerPenalty: true });
+  const [draftJeopardySettings, setDraftJeopardySettings] = useState({ questionSelectionSeconds: 20, allowFalseStarts: false, buzzWindowSeconds: 8, answerWindowSeconds: 45, answerRevealSeconds: 5, wrongAnswerPenalty: true });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -775,6 +775,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     setDraftSettings({ roundDurationSeconds: Number(room.settings?.roundDurationSeconds ?? 60), targetScore: Number(room.settings?.targetScore ?? 30), teamCount: Number(room.settings?.teamCount ?? 2), teamOneName: String(room.settings?.teamOneName ?? "Команда 1"), teamTwoName: String(room.settings?.teamTwoName ?? "Команда 2"), teamThreeName: String(room.settings?.teamThreeName ?? "Команда 3"), teamFourName: String(room.settings?.teamFourName ?? "Команда 4"), teamFiveName: String(room.settings?.teamFiveName ?? "Команда 5"), teamSixName: String(room.settings?.teamSixName ?? "Команда 6"), teamSevenName: String(room.settings?.teamSevenName ?? "Команда 7"), teamEightName: String(room.settings?.teamEightName ?? "Команда 8"), skipPenalty: Boolean(room.settings?.skipPenalty ?? false), completeLastWordAfterTimeout: Boolean(room.settings?.completeLastWordAfterTimeout ?? true) });
     setDraftQuizSettings({ questionTimeSeconds: Number(room.settings?.questionTimeSeconds ?? 20), pointsPerQuestion: Number(room.settings?.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(room.settings?.shuffleQuestions ?? true), speedBonusEnabled: Boolean(room.settings?.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(room.settings?.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(room.settings?.streakBonusEnabled ?? true), streakBonusEvery: Number(room.settings?.streakBonusEvery ?? 3), streakBonusPoints: Number(room.settings?.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(room.settings?.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(room.settings?.nextQuestionDelaySeconds ?? 5) });
     setDraftWhoAmISettings({ limitAttempts: Boolean(room.settings?.limitAttempts ?? true), maxAttempts: Number(room.settings?.maxAttempts ?? 5) });
+    setDraftJeopardySettings({ questionSelectionSeconds: Number(room.settings?.questionSelectionSeconds ?? 20), allowFalseStarts: Boolean(room.settings?.allowFalseStarts ?? false), buzzWindowSeconds: Number(room.settings?.buzzWindowSeconds ?? 8), answerWindowSeconds: Number(room.settings?.answerWindowSeconds ?? 45), answerRevealSeconds: Number(room.settings?.answerRevealSeconds ?? 5), wrongAnswerPenalty: Boolean(room.settings?.wrongAnswerPenalty ?? true) });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftGameId(room.gameId);
     setDraftPresetId(room.presetId ?? "");
@@ -816,7 +817,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
         teamCount: Number(defaults.teamCount ?? 2)
       }));
     }
-    if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
+    if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({questionSelectionSeconds:Number(d.questionSelectionSeconds??20),allowFalseStarts:Boolean(d.allowFalseStarts??false),buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),answerRevealSeconds:Number(d.answerRevealSeconds??5),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -1158,9 +1159,12 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
             {draftGameId==="jeopardy" && <div className="qs">
               <div className="qs-col"><section className="qs-card"><div className="qs-title">Тайминги</div>
                 <div className="qs-fields">
+                  <label className="qs-field"><span>Время на выбор вопроса</span><div className="qs-input"><input type="number" min={5} max={60} value={draftJeopardySettings.questionSelectionSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,questionSelectionSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
                   <label className="qs-field"><span>Окно для нажатия</span><div className="qs-input"><input type="number" min={3} max={30} value={draftJeopardySettings.buzzWindowSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,buzzWindowSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
-                  <label className="qs-field"><span>Время на ответ</span><div className="qs-input"><input type="number" min={5} max={60} value={draftJeopardySettings.answerWindowSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,answerWindowSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
+                  <label className="qs-field"><span>Время на ответ</span><div className="qs-input"><input type="number" min={5} max={180} value={draftJeopardySettings.answerWindowSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,answerWindowSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
+                  <label className="qs-field"><span>Показ правильного ответа</span><div className="qs-input"><input type="number" min={0} max={30} value={draftJeopardySettings.answerRevealSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,answerRevealSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек · 0 — вручную</em></div></label>
                 </div>
+                <label className="qs-row"><span className="qs-text"><strong>Разрешить фальстарты</strong><small>Раннее нажатие до открытия кнопки лишает игрока попытки на этот вопрос.</small></span><input type="checkbox" className="qs-switch" checked={draftJeopardySettings.allowFalseStarts} onChange={e=>{setDraftJeopardySettings(v=>({...v,allowFalseStarts:e.target.checked}));draftsDirty.current=true;}}/></label>
               </section></div>
               <div className="qs-col"><section className="qs-card"><div className="qs-title">Начисление очков</div>
                 <label className="qs-row"><span className="qs-text"><strong>Штраф за неправильный ответ</strong><small>С игрока снимается стоимость выбранного вопроса.</small></span><input type="checkbox" className="qs-switch" checked={draftJeopardySettings.wrongAnswerPenalty} onChange={e=>{setDraftJeopardySettings(v=>({...v,wrongAnswerPenalty:e.target.checked}));draftsDirty.current=true;}}/></label>
