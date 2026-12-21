@@ -2019,3 +2019,5 @@ body.lobby-sheet-open{overflow:hidden}
 @keyframes whoami-card-reveal{0%{opacity:.6;transform:rotateY(80deg) scale(.96)}100%{opacity:1;transform:none}}
 @media(max-width:680px){.lobby-screen .room-lobby-general .room-lobby-code{font-size:clamp(21px,7vw,30px)}.whoami-bigscreen-feed{padding:14px}.whoami-guess-history li{grid-template-columns:30px minmax(0,1fr);gap:8px}.whoami-guess-history em{grid-column:2;text-align:left}}
 @media(prefers-reduced-motion:reduce){.whoami-big-screen .whoami-card.guessed,.whoami-guess-history li{animation:none!important}}
+
+.whoami-card.lost{border-color:#8b5141;background:#2b211d}.whoami-card.lost small,.whoami-lost-label{color:#ffad8d!important}.whoami-player-lost{border-color:#8b5141}.whoami-player-lost strong{color:#ffad8d}@media(max-width:720px){.whoami-guess form input{height:56px;font-size:17px;padding:0 16px}.whoami-guess form .button{min-height:52px}}
