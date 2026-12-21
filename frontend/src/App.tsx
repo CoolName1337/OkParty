@@ -610,7 +610,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
-  const [draftJeopardySettings, setDraftJeopardySettings] = useState({ buzzWindowSeconds: 8, answerWindowSeconds: 15, wrongAnswerPenalty: true, allowHostAsPlayer: false });
+  const [draftJeopardySettings, setDraftJeopardySettings] = useState({ buzzWindowSeconds: 8, answerWindowSeconds: 15, wrongAnswerPenalty: true });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -876,7 +876,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const isHost = me.role === "Host";
   const active = session?.state;
   const myTurn = active?.currentTurnMemberId === me.memberId;
-  const playerCount = room.members.filter(x => (x.role === "Player" || x.role === "Host") && !x.isBigScreen).length;
+  const playerCount = room.members.filter(x => !x.isBigScreen && (x.role === "Player" || x.role === "Host" && room.hostParticipatesAsPlayer)).length;
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
   const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
   const copyRoomCode = async () => {
