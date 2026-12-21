@@ -138,6 +138,6 @@ public sealed class GameEventOutboxWorker(
     private static async Task AcknowledgeAndDeleteAsync(IDatabase db, RedisValue entryId)
     {
         await db.StreamAcknowledgeAsync(StreamKey, GroupName, entryId);
-        await db.StreamDeleteAsync(StreamKey, entryId);
+        await db.StreamDeleteAsync(StreamKey, [entryId]);
     }
 }
