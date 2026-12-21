@@ -72,6 +72,33 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void PlatformEntitlementCapsRoomBelowTheSelectedGamesMaximum()
+    {
+        var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 20, hostParticipates: true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 6);
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 6);
+        room.AddMember("player-3", "Player 3", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 6);
+        room.AddMember("player-4", "Player 4", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 6);
+        room.AddMember("player-5", "Player 5", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 6);
+        Assert.Throws<InvalidOperationException>(() =>
+            room.AddMember("player-6", "Player 6", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 6));
+    }
+
+    [Fact]
+    public void PlatformEntitlementIsAlsoEnforcedWhenPromotingSpectatorOrStarting()
+    {
+        var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 20, hostParticipates: true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-3", "Player 3", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-4", "Player 4", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("spectator", "Spectator", RoomRole.Spectator, DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(() =>
+            room.SetMemberRole("host-id", "spectator", RoomRole.Player, platformMaximumPlayers: 5));
+        Assert.Throws<InvalidOperationException>(() => room.Start("host-id", platformMaximumPlayers: 4));
+    }
+
+    [Fact]
     public void GuestIdentityCanJoinOnlyOnceAndSurvivesRoomSnapshotRoundTrip()
     {
         var room = CreateRoom();
