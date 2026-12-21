@@ -14,6 +14,7 @@ public sealed class GameEventOutboxWorker(
     IHubContext<RoomHub> hub,
     IGameTimerQueue timers,
     IRoomRepository rooms,
+    IGameSessionRepository sessions,
     ILogger<GameEventOutboxWorker> logger) : BackgroundService
 {
     private static readonly RedisKey StreamKey = "okparty:outbox:game-events";
@@ -86,7 +87,8 @@ public sealed class GameEventOutboxWorker(
             }
 
             var room = await rooms.GetByIdAsync(roomId, ct);
-            if (room is null || room.Status == OkParty.Domain.Rooms.RoomStatus.Closed)
+            var session = await sessions.GetByRoomIdAsync(roomId, ct);
+            if (room is null || room.Status != OkParty.Domain.Rooms.RoomStatus.InGame || session is null)
             {
                 await AcknowledgeAndDeleteAsync(db, entry.Id);
                 continue;
