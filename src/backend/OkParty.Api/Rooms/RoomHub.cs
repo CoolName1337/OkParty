@@ -56,7 +56,7 @@ public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identiti
                     await Clients.Group($"room:{roomId}").SendAsync("RoomChanged");
                 }
             }
-            catch (Exception) when (exception is not null)
+            catch (Exception)
             {
                 // A disconnect must not prevent SignalR from releasing the connection.
             }
