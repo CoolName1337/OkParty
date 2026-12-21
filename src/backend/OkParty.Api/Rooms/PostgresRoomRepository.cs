@@ -48,6 +48,13 @@ public sealed class PostgresRoomRepository(NpgsqlDataSource dataSource) : IRoomR
             throw new InvalidOperationException("Room does not exist.");
     }
 
+    public async Task DeleteAsync(Room room, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand("DELETE FROM rooms WHERE id = @id");
+        command.Parameters.AddWithValue("id", room.Id);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken) =>
         GetAsync("SELECT snapshot FROM rooms WHERE id = @value", roomId, cancellationToken);
 
