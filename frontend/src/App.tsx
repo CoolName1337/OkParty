@@ -575,11 +575,13 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     return () => window.removeEventListener("keydown", onKey);
   }, [sheetMode]);
   useEffect(() => {
+    if (sheetMode !== "full") return;
     const measure = () => { const el = sheetRef.current; if (el) setSheetTop(el.getBoundingClientRect().top); };
     measure();
+    const settled = window.setTimeout(measure, 520);
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [room?.status]);
+    return () => { window.clearTimeout(settled); window.removeEventListener("resize", measure); };
+  }, [room?.status, sheetMode]);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [catalogGameFilter, setCatalogGameFilter] = useState("all");
   const [catalogSort, setCatalogSort] = useState<"popular" | "name" | "newest">("popular");
