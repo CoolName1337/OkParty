@@ -12,10 +12,10 @@ export type JeopardyState={
  categories:JeopardyCategory[];contestants:Contestant[];activeCategoryIndex:number|null;activeQuestionIndex:number|null;
  question?:JeopardyQuestion|null;buzzedMemberId:string|null;secretHolderMemberId?:string|null;highBidderMemberId?:string|null;currentWager?:number;
  lockedOutMemberIds:string[];dueAt:string|null;buzzWindowSeconds:number;answerWindowSeconds:number;
- isHost:boolean;myBuzzed:boolean;canBuzz:boolean;canPassSecret?:boolean;mySubmission?:{wager:number;correct:boolean|null;submitted:boolean}|null;
+ isHost:boolean;myBuzzed:boolean;canBuzz:boolean;isPaused?:boolean;pausedRemainingSeconds?:number|null;canPassSecret?:boolean;mySubmission?:{wager:number;correct:boolean|null;submitted:boolean}|null;
  submissions?:Submission[];revealed:boolean;
 };
-type Command="jeopardy.host.select"|"jeopardy.buzz"|"jeopardy.host.correct"|"jeopardy.host.wrong"|"jeopardy.host.reveal"|"jeopardy.host.next"|"jeopardy.bid"|"jeopardy.host.closeBidding"|"jeopardy.secret.pass"|"jeopardy.answer.submit"|"jeopardy.host.grade";
+type Command="jeopardy.host.select"|"jeopardy.buzz"|"jeopardy.host.correct"|"jeopardy.host.wrong"|"jeopardy.host.reveal"|"jeopardy.host.next"|"jeopardy.bid"|"jeopardy.host.closeBidding"|"jeopardy.secret.pass"|"jeopardy.answer.submit"|"jeopardy.host.grade"|"jeopardy.host.pause"|"jeopardy.host.resume"|"jeopardy.host.skip"|"jeopardy.host.score";
 type Props={active:JeopardyState;me:Member;isHost:boolean;canReturnToLobby?:boolean;busy:boolean;locale:"ru"|"en";send:(type:Command,payload?:Record<string,unknown>)=>void;onReturnToLobby:()=>void};
 const mechanics=(type:string,en:boolean)=>{const labels:Record<string,string>={button:en?"Buzz first":"На кнопку",wager:en?"Auction":"Со ставкой",secret:en?"Secret hand-off":"Секрет",all:en?"Everyone answers":"Для всех",allWager:en?"Everyone + wager":"Для всех со ставкой"};return labels[type]??(en?"Question":"Вопрос");};
 export default function JeopardyGameRenderer({active,me,isHost,canReturnToLobby=false,busy,locale,send,onReturnToLobby}:Props){
@@ -44,7 +44,7 @@ export default function JeopardyGameRenderer({active,me,isHost,canReturnToLobby=
  const questionLabel=useMemo(()=>mechanics(type,en),[type,en]);
  if(active.phase==="completed")return <main className="jeopardy-session jeopardy-results"><div className="eyebrow">{t.game}</div><h1>{t.completed}</h1><div className="jeopardy-leaderboard">{scores.map((p,i)=><div key={p.memberId}><span>{i+1}. {p.displayName}</span><strong>{p.score}</strong></div>)}</div>{canReturnToLobby&&<button className="button primary" onClick={onReturnToLobby}>{t.backLobby}</button>}</main>;
  if(active.phase==="board")return <main className={"jeopardy-session "+(me.isBigScreen?"is-big-screen":"is-controller")}>
-  <header className="jeopardy-session-header"><div><div className="eyebrow">{isFinalRound?t.final:`${t.round} ${roundIndex+1} · ${roundTitle}`}</div><h1>{t.choose}</h1></div><ScoreStrip scores={scores}/></header>
+  <header className="jeopardy-session-header"><div><div className="eyebrow">{isFinalRound?t.final:`${t.round} ${roundIndex+1} · ${roundTitle}`}</div><h1>{t.choose}</h1></div><ScoreStrip scores={scores} onAdjust={isHost?(memberId,score)=>send("jeopardy.host.score",{memberId,score}):undefined}/></header>
   <div className="jeopardy-round-progress">{rounds.map((r,i)=><span key={i} className={i===roundIndex?"active":i<roundIndex?"done":""}>{r.title}</span>)}</div>
   <div className="jeopardy-board" style={{"--jeopardy-columns":active.categories.length} as CSSProperties}>
    {active.categories.map((category,ci)=><section className="jeopardy-board-category" key={ci}><h2>{category.title==="__SECRET__"?t.secret:category.title}</h2>{category.questions.map((cell,qi)=><button key={qi} disabled={(!isHost&&me.gameRole!=="player")||busy||cell.used} onClick={()=>send(isHost?"jeopardy.host.select":"jeopardy.select",{categoryIndex:ci,questionIndex:qi})}><span>{cell.used?"—":cell.points??"?"}</span><small>{!cell.used&&mechanics(cell.type??"button",en)}</small></button>)}</section>)}
@@ -63,7 +63,12 @@ export default function JeopardyGameRenderer({active,me,isHost,canReturnToLobby=
    {isHost&&active.phase!=="review"&&current?.answer&&<details className="jeopardy-host-answer"><summary><Eye size={14}/>{t.hostAnswer}</summary><strong>{current.answer}</strong>{current.explanation&&<p>{current.explanation}</p>}</details>}
    {active.phase==="review"&&<div className="jeopardy-reveal"><div className="eyebrow">{t.answer}</div><h2>{current?.answer??t.hiddenAnswer}</h2>{current?.explanation&&<p>{current.explanation}</p>}<div className="jeopardy-question-media jeopardy-answer-media">{mediaView(current?.answerMedia,"a-")}</div>{isHost&&<button className="button primary" disabled={busy||!canAdvance} onClick={()=>send("jeopardy.host.next")}>{t.next}<ArrowRight size={15}/></button>}</div>}
    {active.phase==="buzzing"&&isHost&&<button className="button secondary" disabled={busy} onClick={()=>send("jeopardy.host.reveal")}>{t.nobody}</button>}
-  </section><footer className="jeopardy-session-footer"><ScoreStrip scores={scores}/></footer>
+  </section>{active.phase==="paused"&&<div className="jeopardy-paused-banner"><strong>{en?"GAME PAUSED":"ИГРА НА ПАУЗЕ"}</strong>{isHost&&<button className="button primary" disabled={busy} onClick={()=>send("jeopardy.host.resume")}>{en?"Resume":"Продолжить"}</button>}</div>}
+  {isHost&&<div className="jeopardy-host-toolbar">
+    <button className="button secondary" disabled={busy||active.phase==="completed"} onClick={()=>send(active.phase==="paused"?"jeopardy.host.resume":"jeopardy.host.pause")}>{active.phase==="paused"?(en?"Resume":"Продолжить"):(en?"Pause":"Пауза")}</button>
+    <button className="button secondary" disabled={busy||!current||active.phase==="paused"} onClick={()=>send("jeopardy.host.skip")}>{en?"Skip question":"Пропустить вопрос"}</button>
+  </div>}
+  <footer className="jeopardy-session-footer"><ScoreStrip scores={scores} onAdjust={isHost?(memberId,score)=>send("jeopardy.host.score",{memberId,score}):undefined}/></footer>
  </main>;
 }
-function ScoreStrip({scores}:{scores:Contestant[]}){return <div className="jeopardy-score-strip">{scores.map((p,i)=><div key={p.memberId}><span>{i+1}. {p.displayName}</span><strong>{p.score}</strong></div>)}</div>}
+function ScoreStrip({scores,onAdjust}:{scores:Contestant[];onAdjust?:(memberId:string,score:number)=>void}){return <div className="jeopardy-score-strip">{scores.map((p,i)=><div key={p.memberId}><span>{i+1}. {p.displayName}</span><strong>{p.score}</strong>{onAdjust&&<span className="jeopardy-score-adjust"><button type="button" aria-label={`Уменьшить счёт ${p.displayName}`} onClick={()=>onAdjust(p.memberId,Math.max(0,p.score-100))}>−</button><button type="button" aria-label={`Увеличить счёт ${p.displayName}`} onClick={()=>onAdjust(p.memberId,Math.min(1000000,p.score+100))}>+</button></span>}</div>)}</div>}
