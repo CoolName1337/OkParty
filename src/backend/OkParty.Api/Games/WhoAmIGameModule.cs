@@ -158,7 +158,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
                 SubmittedWord = null,
                 Identity = current.Phase == "preparing" ? null :
                     bigScreen ? (p.Guessed || current.Phase == "completed" ? p.Identity : null) :
-                    p.MemberId == viewer.MemberId || current.Phase == "completed" || p.Lost ? p.Identity : null
+                    p.MemberId != viewer.MemberId || p.Guessed || current.Phase == "completed" || p.Lost ? p.Identity : null
             }).ToArray(),
             PackWords = Array.Empty<string>(),
             GuessHistory = bigScreen ? current.GuessHistory ?? Array.Empty<GuessEntry>() : null
