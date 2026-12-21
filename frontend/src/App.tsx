@@ -952,7 +952,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           <div className="activity-facts"><span>{room.minimumPlayers}–{room.maximumPlayers} игроков</span><span>{selectedActivityPreset?.displayName ?? "Стандартные правила"}</span></div>
           {currentPackTitles.length > 0 && <div className="activity-selected-packs"><small>ВЫБРАННЫЕ ПАКИ</small>{room.contentPacks?.map(pack=>{const item=availablePacks.find(value=>value.id===pack.contentId);return <div className="activity-selected-pack-row" key={pack.contentId}><span>{pack.title}</span>{account?.authenticated && item && !ownedPackIds.includes(item.id) && <button type="button" onClick={()=>{setReportingPack(item);setReportReason("inappropriate");setReportDetails("");}}><Flag size={12}/> Пожаловаться</button>}</div>;})}</div>}
         </div>
-        {isHost && (draftGameId === "alias" || draftGameId === "quiz") && <div className="activity-card-actions">
+        {isHost && (draftGameId === "alias" || draftGameId === "quiz" || draftGameId === "jeopardy") && <div className="activity-card-actions">
           <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><SlidersHorizontal size={17}/> Настройки игры</button>
         </div>}
       </section>
@@ -977,7 +977,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           {!(room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId)) && <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>}
           {isHost && member.memberId !== me.memberId && room.gameId !== "alias" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
         </div>)}</div>
-        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : room.gameId === "quiz" && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак вопросов" : ""}</span>
+        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : (room.gameId === "quiz" || room.gameId === "jeopardy") && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак контента" : ""}</span>
       </section>
 
 
@@ -1032,6 +1032,17 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
                 </div>
               </div>;
             })()}
+            {draftGameId==="jeopardy" && <div className="qs">
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Тайминги</div>
+                <div className="qs-fields">
+                  <label className="qs-field"><span>Окно для нажатия</span><div className="qs-input"><input type="number" min={3} max={30} value={draftJeopardySettings.buzzWindowSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,buzzWindowSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
+                  <label className="qs-field"><span>Время на ответ</span><div className="qs-input"><input type="number" min={5} max={60} value={draftJeopardySettings.answerWindowSeconds} onChange={e=>{setDraftJeopardySettings(v=>({...v,answerWindowSeconds:Number(e.target.value)}));draftsDirty.current=true;}}/><em>сек</em></div></label>
+                </div>
+              </section></div>
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Начисление очков</div>
+                <label className="qs-row"><span className="qs-text"><strong>Штраф за неправильный ответ</strong><small>С игрока снимается стоимость выбранного вопроса.</small></span><input type="checkbox" className="qs-switch" checked={draftJeopardySettings.wrongAnswerPenalty} onChange={e=>{setDraftJeopardySettings(v=>({...v,wrongAnswerPenalty:e.target.checked}));draftsDirty.current=true;}}/></label>
+              </section></div>
+            </div>}
             {draftGameId==="alias" && (()=>{
               const s=draftSettings;
               const teamKeys=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"] as (keyof AliasSettings)[];
