@@ -468,6 +468,7 @@ const translations:Record<string,string>={
   "content.whoami.identities_invalid": "This card pack is invalid.",
   "content.whoami.identity_invalid": "Each card must contain a unique, non-empty name.",
   "Лимит попыток": "Attempt limit",
+  "завершили": "completed",
   "После последней неверной догадки игрок проигрывает.": "A player loses after their final incorrect guess.",
   "Использовать пак": "Use a pack",
   "Выключи, чтобы ведущий задал слова вручную для игроков.": "Turn this off to let the host enter custom words for players.",
