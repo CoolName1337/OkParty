@@ -1140,11 +1140,15 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           <div className="billing-icon"><Crown size={22}/></div>
           <h2 id="room-upgrade-title">{localStorage.getItem("okparty-locale") === "en" ? "Want a bigger room?" : "Хочешь больше игроков?"}</h2>
           <p>{localStorage.getItem("okparty-locale") === "en"
-            ? `Your host plan allows up to ${planPlayerLimit} players. This game supports up to ${room.maximumPlayers}. Upgrade the plan to invite a larger group.`
-            : `Тариф организатора позволяет пригласить до ${planPlayerLimit} игроков. Максимум для этой игры — ${room.maximumPlayers}. Сменить план, чтобы играть большей компанией?`}</p>
+            ? (planPlayerLimit <= room.maximumPlayers
+              ? `Your host plan allows up to ${planPlayerLimit} players. This game supports up to ${room.maximumPlayers}. Upgrade your plan to invite more players, up to the game's maximum.`
+              : `Your plan already allows ${planPlayerLimit} players, but this game supports only ${room.maximumPlayers}. Upgrading will not increase the limit for this game.`)
+            : (planPlayerLimit <= room.maximumPlayers
+              ? `Тариф организатора позволяет пригласить до ${planPlayerLimit} игроков. Игра поддерживает до ${room.maximumPlayers}. Сменить план, чтобы пригласить больше игроков в пределах лимита игры?`
+              : `Тариф уже позволяет пригласить ${planPlayerLimit} игроков, но эта игра поддерживает только ${room.maximumPlayers}. Смена тарифа не увеличит лимит этой игры.`)}</p>
           <div className="upgrade-modal-actions">
-            <button className="button secondary" onClick={() => setUpgradePromptOpen(false)}>{localStorage.getItem("okparty-locale") === "en" ? "Not now" : "Не сейчас"}</button>
-            <button className="button primary" onClick={() => go("/billing")}>{localStorage.getItem("okparty-locale") === "en" ? "Change plan" : "Сменить план"}</button>
+            <button className="button secondary" onClick={() => setUpgradePromptOpen(false)}>{localStorage.getItem("okparty-locale") === "en" ? "Close" : "Закрыть"}</button>
+            {planPlayerLimit <= room.maximumPlayers && <button className="button primary" onClick={() => go("/billing")}>{localStorage.getItem("okparty-locale") === "en" ? "Change plan" : "Сменить план"}</button>}
           </div>
         </section>
       </div>}
