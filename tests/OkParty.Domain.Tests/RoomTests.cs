@@ -275,7 +275,7 @@ public sealed class RoomTests
     [Fact]
     public void MemberCannotLeaveRoomWhileGameIsRunning()
     {
-        var room = CreateRoom(minimumPlayers: 2);
+        var room = CreateRoom(minimumPlayers: 2, hostParticipates: true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
         room.Start("host-id");
 
