@@ -41,7 +41,7 @@ export default function WhoAmIGameRenderer({
     <main className={big ? "whoami-shell whoami-big-screen" : "whoami-shell whoami-player"}>
       <header className="whoami-header">
         <div><span className="eyebrow">OKPARTY · WHO AM I?</span><h1>Кто я?</h1></div>
-        <span className="whoami-progress">{active.players.filter(player => player.guessed).length} / {active.players.length} угадали</span>
+        <span className="whoami-progress">{active.players.filter(player => player.guessed || player.lost).length} / {active.players.length} завершили</span>
       </header>
 
       <section className="whoami-grid">
