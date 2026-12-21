@@ -46,10 +46,12 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void HostCountsAsPlayerWhenItsDeviceIsNotBigScreenEvenIfPresetDoesNotOptIn()
+    public void HostDoesNotCountAsPlayerWhenPresetDoesNotOptIn()
     {
         var room = CreateRoom(minimumPlayers: 2, hostParticipates: false);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(() => room.Start("host-id"));
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
         room.Start("host-id");
         Assert.Equal(RoomStatus.InGame, room.Status);
     }
@@ -125,19 +127,27 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void SwitchingHostToBigScreenReleasesItsPlayerSlotAndSwitchingBackConsumesIt()
+    public void NonParticipatingHostDoesNotConsumePlayerSlotWhenSwitchingDevices()
     {
         var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: false);
         room.SetBigScreen("host-id", true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
         Assert.Throws<InvalidOperationException>(() =>
             room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow));
-        room.RemoveMember("host-id", "player-1");
         room.SetBigScreen("host-id", false);
         Assert.Throws<InvalidOperationException>(() =>
             room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow));
         room.Start("host-id");
         Assert.Equal(RoomStatus.InGame, room.Status);
+    }
+
+    [Fact]
+    public void ParticipatingHostConsumesPlayerSlotWhenSwitchingFromBigScreenToPhone()
+    {
+        var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: true);
+        room.SetBigScreen("host-id", true);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(() => room.SetBigScreen("host-id", false));
     }
 
 [Fact]
@@ -265,7 +275,7 @@ public sealed class RoomTests
     [Fact]
     public void MemberCannotLeaveRoomWhileGameIsRunning()
     {
-        var room = CreateRoom(minimumPlayers: 2);
+        var room = CreateRoom(minimumPlayers: 2, hostParticipates: true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
         room.Start("host-id");
 

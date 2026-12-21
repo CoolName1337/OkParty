@@ -24,7 +24,7 @@ public sealed class RoomLaunchService(
         var module = games.GetModule(room.GameSetup.GameId);
         if (module is null) return LaunchRoomResult.Conflict("game.module_not_registered");
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
-        var hostParticipatesAsPlayer = !hostIsBigScreen;
+        var hostParticipatesAsPlayer = room.GameSetup.HostParticipatesAsPlayer && !hostIsBigScreen;
         var participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
             .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
         if (hostParticipatesAsPlayer)
@@ -77,7 +77,8 @@ public sealed class RoomLaunchService(
         var module = games.GetModule(session.GameId);
         if (module is null) return null;
         var member = room.Members.Single(x => x.MemberId == memberId);
-        var projected = module.ProjectState(session.State, new GameViewer(member.IsBigScreen ? "__big_screen__" : memberId, member.IsBigScreen ? "BigScreen" : member.Role.ToString()));
+        var viewerRole = session.GameId == "jeopardy" && member.Role == RoomRole.Host ? "Host" : member.IsBigScreen ? "BigScreen" : member.Role.ToString();
+        var projected = module.ProjectState(session.State, new GameViewer(memberId, viewerRole));
         projected = mediaProjector.Project(projected, room.Id, memberId);
         return new GameSessionResponse(session.RoomId, session.GameId, session.ContractVersion, session.Version, session.StartedAt, projected);
     }
