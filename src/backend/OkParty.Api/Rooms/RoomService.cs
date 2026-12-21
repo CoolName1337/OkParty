@@ -98,8 +98,10 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
         var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
-        var playerCount = room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            + (hostParticipates && !hostIsBigScreen ? 1 : 0);
+        var playerCount = string.Equals(game.Definition.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
+            ? room.Members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
+            : room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+                + (hostParticipates && !hostIsBigScreen ? 1 : 0);
         var settings = request.Settings.ValueKind == JsonValueKind.Undefined
             ? JsonDocument.Parse("null").RootElement.Clone()
             : request.Settings.Clone();
