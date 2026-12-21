@@ -715,7 +715,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
         teamCount: Number(defaults.teamCount ?? 2)
       }));
     }
-    if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??15),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true),allowHostAsPlayer:false}); }
+    if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??15),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
