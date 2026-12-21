@@ -397,8 +397,7 @@ public static class PostgresDatabase
                 (id, plan_code, country_code, currency_code, amount_minor, billing_interval, provider_code)
             VALUES
                 ('10000000-0000-0000-0000-000000000001', 'plus', 'US', 'USD', 499, 'month', 'unconfigured'),
-                ('10000000-0000-0000-0000-000000000002', 'pro', 'US', 'USD', 999, 'month', 'unconfigured'),
-                ('10000000-0000-0000-0000-000000000003', NULL, 'US', 'USD', 100, 'one_time', 'unconfigured');
+                ('10000000-0000-0000-0000-000000000002', 'pro', 'US', 'USD', 999, 'month', 'unconfigured');
             INSERT INTO billing_prices
                 (id, product_code, country_code, currency_code, amount_minor, billing_interval, provider_code)
             VALUES
