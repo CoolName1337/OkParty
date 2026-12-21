@@ -21,7 +21,7 @@ export default function JeopardyContentStudio({account,onBack,initialItemId,loca
  const [editingId,setEditingId]=useState<string|null>(null); const [expectedVersion,setExpectedVersion]=useState(1);
  const [busy,setBusy]=useState(false); const [error,setError]=useState("");
  const load=useCallback(async()=>{if(account){const all=await request<ContentItem[]>("/api/v1/content");setItems(all.filter(x=>x.contentTypeId==="jeopardy.board"));}},[account]);
- useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:"Ошибка загрузки"));},[load]);
+ useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:(en?"Could not load board.":"Ошибка загрузки")));},[load]);
  const reset=()=>{setTitle("");setDescription("");setCategories([blankCategory(0,locale),blankCategory(1,locale)]);setEditingId(null);setExpectedVersion(1);setError("");};
  const edit=async(id:string)=>{setBusy(true);setError("");try{
   const doc=await request<{item:ContentItem;payload:{categories:{title:string;questions:{points:number;prompt:string;answer:string;explanation?:string|null;media?:MediaAssetReference[]}[]}[]}}>("/api/v1/content/"+id);
@@ -39,13 +39,13 @@ export default function JeopardyContentStudio({account,onBack,initialItemId,loca
    if(editingId)await request("/api/v1/content/"+editingId,{method:"PUT",body:JSON.stringify({...payload,expectedVersion})});
    else await request("/api/v1/content",{method:"POST",body:JSON.stringify({contentTypeId:"jeopardy.board",...payload})});
    reset();await load();
-  }catch(e){setError(e instanceof Error?e.message:"Ошибка сохранения");}finally{setBusy(false);}
+  }catch(e){setError(e instanceof Error?e.message:(en?"Could not save board.":"Ошибка сохранения"));}finally{setBusy(false);}
  };
- const togglePublication=async(item:ContentItem)=>{setBusy(true);setError("");try{await request("/api/v1/content/"+item.id+(item.status.toLowerCase()==="published"?"/unpublish":"/publish"),{method:"POST",body:item.status.toLowerCase()==="published"?undefined:JSON.stringify({visibility:"public"})});await load();}catch(e){setError(e instanceof Error?e.message:"Ошибка публикации");}finally{setBusy(false);}};
+ const togglePublication=async(item:ContentItem)=>{setBusy(true);setError("");try{await request("/api/v1/content/"+item.id+(item.status.toLowerCase()==="published"?"/unpublish":"/publish"),{method:"POST",body:item.status.toLowerCase()==="published"?undefined:JSON.stringify({visibility:"public"})});await load();}catch(e){setError(e instanceof Error?e.message:(en?"Could not update publication.":"Ошибка публикации"));}finally{setBusy(false);}};
  if(!account)return <main className="studio-wrap"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> {t.back}</button><section className="studio-login"><h2>{t.needAccount}</h2><p>{t.accountHint}</p></section></main>;
  const current=items.find(x=>x.id===editingId);
  return <main className="studio-wrap jeopardy-studio-wrap">
-  <button className="back-link" onClick={()=>{reset();onBack();}}><ArrowLeft size={16}/> Назад в Studio</button>
+  <button className="back-link" onClick={()=>{reset();onBack();}}><ArrowLeft size={16}/> {t.back}</button>
   <header className="studio-heading"><div><div className="eyebrow">{t.builder}</div><h1>{t.heading} <em>{t.headingEm}</em></h1><p>{t.intro}</p></div></header>
   <section className="studio-editor studio-editor-single">
    <div className="editor-title"><div><div className="eyebrow">{editingId?t.editing:t.newGame}</div><h2>{editingId?t.editBoard:t.createBoard}</h2></div><span className="private-pill">{current?.status.toLowerCase()==="published"?t.published:t.private}</span></div>

@@ -10,7 +10,7 @@ export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles
   const [error,setError]=useState("");
   const [library,setLibrary]=useState<MediaAssetReference[]>([]);
   const [libraryOpen,setLibraryOpen]=useState(false);
-  useEffect(()=>{fetch("/api/v1/media",{credentials:"include"}).then(response=>response.ok?response.json():[]).then((assets:Array<{id:string;fileName:string;contentType:string}>)=>setLibrary(assets.map(asset=>({mediaAssetId:asset.id,fileName:asset.fileName,contentType:asset.contentType})))).catch(()=>setError(en?"Could not load media library.":"Не удалось загрузить медиатеку."));},[]);
+  useEffect(()=>{fetch("/api/v1/media",{credentials:"include"}).then(response=>response.ok?response.json():[]).then((assets:Array<{id:string;fileName:string;contentType:string}>)=>setLibrary(assets.map(asset=>({mediaAssetId:asset.id,fileName:asset.fileName,contentType:asset.contentType})))).catch(()=>setError(en?"Could not load media library.":"Не удалось загрузить медиатеку."));},[en]);
   const upload=async(file:File)=>{
     if(file.size>100*1024*1024){setError(en?"File exceeds 100 MB.":"Файл больше 100 МБ.");return;}
     if(value.length>=maxFiles){setError(en?`You can attach up to ${maxFiles} files.`:`Можно прикрепить не более ${maxFiles} файлов.`);return;}
