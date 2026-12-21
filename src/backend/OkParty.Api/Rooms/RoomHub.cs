@@ -3,7 +3,7 @@ using OkParty.Api.Identity;
 
 namespace OkParty.Api.Rooms;
 
-public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identities, IRoomLock roomLock) : Hub
+public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identities, IRoomLock roomLock, IEmptyRoomCleanupQueue cleanup) : Hub
 {
     private const string RoomIdItem = "okparty.room-id";
     private const string MemberIdItem = "okparty.member-id";
@@ -32,6 +32,7 @@ public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identiti
             room.SetConnection(member.MemberId, true);
             await rooms.SaveAsync(room, Context.ConnectionAborted);
         }
+        await cleanup.RemoveAsync(room.Id, Context.ConnectionAborted);
 
         Context.Items[RoomIdItem] = room.Id;
         Context.Items[MemberIdItem] = member.MemberId;
@@ -53,6 +54,10 @@ public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identiti
                 {
                     room.SetConnection(memberId, false);
                     await rooms.SaveAsync(room, CancellationToken.None);
+                    if (room.Members.All(member => !member.IsConnected))
+                        await cleanup.ScheduleAsync(room.Id, DateTimeOffset.UtcNow.AddMinutes(1), CancellationToken.None);
+                    else
+                        await cleanup.RemoveAsync(room.Id, CancellationToken.None);
                     await Clients.Group($"room:{roomId}").SendAsync("RoomChanged");
                 }
             }
