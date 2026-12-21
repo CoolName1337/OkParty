@@ -29,9 +29,9 @@ const copy = {
     featuresTitle: "Что входит в план", players: "Игроков в комнате", storage: "Место для медиа",
     upload: "Максимальный размер одного файла", quality: "Качество скачивания медиа",
     standard: "Обычное", high: "Повышенное", original: "Исходный файл",
-    qualityStandard: "Обычная версия файла для скачивания.",
-    qualityHigh: "Версия с повышенным качеством, если она доступна.",
-    qualityOriginal: "Исходный загруженный файл без дополнительного сжатия.",
+    qualityStandard: "Обычный уровень доступа к скачиванию.",
+    qualityHigh: "Расширенный уровень доступа к скачиванию.",
+    qualityOriginal: "Доступ к исходному загруженному файлу.",
     themes: "Фоны и темы комнат", effects: "Дополнительные эффекты", ads: "Отключение рекламы",
     yes: "Включено", no: "Не входит", included: "Входит в план",
     detailsTitle: "Возможности плана", purchase: "Перейти к покупке",
@@ -44,7 +44,7 @@ const copy = {
     signIn: "Войти через Google", loading: "Загружаем Billing…", loadError: "Не удалось загрузить информацию о подписке.",
     noPayment: "Покупки пока отключены", noPaymentNote: "Сейчас реальные платежи не принимаются. Checkout будет включён после подключения и проверки платёжного провайдера.",
     status: "Статус", development: "Development", noSubscription: "Без подписки",
-    month: "мес.", hours24: "24 часа", storageNote: "Общий объём файлов во всех твоих паках."
+    month: "мес.", hours24: "24 часа", storageNote: "Общий объём файлов во всех твоих паках.", qualityNote: "Это уровень доступа к скачиванию, а не ограничение загрузки. Варианты обработки качества ещё предстоит реализовать."
   },
   en: {
     back: "Home", eyebrow: "YOUR ACCOUNT", title: "More ways to play.",
@@ -60,9 +60,9 @@ const copy = {
     featuresTitle: "What's included", players: "Players per room", storage: "Media storage",
     upload: "Maximum single-file upload", quality: "Media download quality",
     standard: "Standard", high: "Enhanced", original: "Original file",
-    qualityStandard: "Standard downloadable file version.",
-    qualityHigh: "Higher-quality version, when available.",
-    qualityOriginal: "The originally uploaded file, without additional compression.",
+    qualityStandard: "Standard download access level.",
+    qualityHigh: "Enhanced download access level.",
+    qualityOriginal: "Access to the originally uploaded file.",
     themes: "Room backgrounds and themes", effects: "Extra player effects", ads: "Ad removal",
     yes: "Included", no: "Not included", included: "Included in this plan",
     detailsTitle: "Plan details", purchase: "Continue to purchase",
@@ -75,7 +75,7 @@ const copy = {
     signIn: "Continue with Google", loading: "Loading Billing…", loadError: "Couldn't load subscription information.",
     noPayment: "Purchases are not available yet", noPaymentNote: "Real payments are not accepted today. Checkout will be enabled after payment-provider onboarding and verification.",
     status: "Status", development: "Development", noSubscription: "No subscription",
-    month: "mo.", hours24: "24 hours", storageNote: "Shared file storage across all your packs."
+    month: "mo.", hours24: "24 hours", storageNote: "Shared file storage across all your packs.", qualityNote: "This is a download access tier, not an upload limit. Actual quality processing still needs to be implemented."
   }
 } as const;
 
@@ -195,7 +195,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
           <div><span>{t.players}</span><strong>{players}</strong></div>
           <div><span>{t.storage}</span><strong>{formatBytes(storage)}</strong><small>{t.storageNote}</small></div>
           <div><span>{t.upload}</span><strong>{formatBytes(upload)}</strong></div>
-          <div><span>{t.quality}</span><strong>{qualityLabel}</strong><small>{qualityDescription}</small></div>
+          <div><span>{t.quality}</span><strong>{qualityLabel}</strong><small>{qualityDescription} {t.qualityNote}</small></div>
           <div><span>{t.themes}</span><strong>{e["room.theme.custom"] ? t.yes : t.no}</strong></div>
           <div><span>{t.effects}</span><strong>{e["social.effects.extended"] ? t.yes : t.no}</strong></div>
           <div><span>{t.ads}</span><strong>{e["ads.removal"] ? t.yes : t.no}</strong></div>
