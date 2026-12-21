@@ -4,7 +4,7 @@ using Npgsql;
 namespace OkParty.Api.Billing;
 
 public sealed record EntitlementSnapshot(
-    Guid UserId,
+    Guid? UserId,
     IReadOnlyDictionary<string, JsonElement> Entitlements,
     DateTimeOffset ResolvedAt);
 
@@ -49,10 +49,20 @@ public sealed class EntitlementService(NpgsqlDataSource dataSource)
         ORDER BY entitlement_key;
         """;
 
-    public async Task<EntitlementSnapshot> ResolveAsync(Guid userId, CancellationToken ct)
+    public Task<EntitlementSnapshot> ResolveAsync(Guid userId, CancellationToken ct) => ResolveCoreAsync(userId, ct);
+
+    public async Task<EntitlementSnapshot> ResolveForIdentityAsync(string identityId, CancellationToken ct)
+    {
+        await using var lookup = dataSource.CreateCommand("SELECT user_id FROM guest_identities WHERE id = @identity_id");
+        lookup.Parameters.AddWithValue("identity_id", identityId);
+        var linkedUser = await lookup.ExecuteScalarAsync(ct);
+        return await ResolveCoreAsync(linkedUser is Guid userId ? userId : null, ct);
+    }
+
+    private async Task<EntitlementSnapshot> ResolveCoreAsync(Guid? userId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(ResolveSql);
-        command.Parameters.AddWithValue("user_id", userId);
+        command.Parameters.AddWithValue("user_id", userId is Guid value ? value : DBNull.Value);
         await using var reader = await command.ExecuteReaderAsync(ct);
 
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
