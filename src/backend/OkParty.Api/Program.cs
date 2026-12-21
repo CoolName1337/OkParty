@@ -698,6 +698,8 @@ rooms.MapPost("/{code}/me/game-role", async (string code, SetGameRoleRequest req
     if (room is null) return Results.NotFound();
     if (!string.Equals(room.GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase))
         return Results.BadRequest(new { error = "room.game_roles_not_supported" });
+    if (request.GameRole is not null && request.GameRole.ToLowerInvariant() is not ("host" or "player"))
+        return Results.BadRequest(new { error = "room.game_role_invalid" });
     try
     {
         room.SetOwnGameRole(member.MemberId, request.GameRole);
