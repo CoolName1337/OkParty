@@ -40,7 +40,7 @@ public sealed class ContentPublishingTests
         await CreateUserAsync(dataSource, reporterId);
 
         var types = new ContentTypeRegistry([new AliasWordsContentType()]);
-        var content = new ContentService(dataSource, types);
+        var content = new ContentService(dataSource, types, new OkParty.Api.Billing.EntitlementService(dataSource));
         var publishing = new ContentPublishingService(dataSource, types);
         using var payload = JsonDocument.Parse("""{"words":[{"text":"Шрек"},{"text":"Космос"}]}""");
         var created = await content.CreateAsync(ownerId,
@@ -82,7 +82,7 @@ public sealed class ContentPublishingTests
         var ownerId = Guid.NewGuid();
         await CreateUserAsync(dataSource, ownerId);
         var types = new ContentTypeRegistry([new AliasWordsContentType()]);
-        var content = new ContentService(dataSource, types);
+        var content = new ContentService(dataSource, types, new OkParty.Api.Billing.EntitlementService(dataSource));
         var publishing = new ContentPublishingService(dataSource, types);
         using var payload = JsonDocument.Parse("""{"words":[{"text":"Тайный набор"}]}""");
         var created = await content.CreateAsync(ownerId,
