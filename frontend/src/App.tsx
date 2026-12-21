@@ -990,7 +990,9 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const isHost = me.role === "Host";
   const active = session?.state;
   const myTurn = active?.currentTurnMemberId === me.memberId;
-  const playerCount = room.members.filter(x => !x.isBigScreen && (x.role === "Player" || x.role === "Host" && room.hostParticipatesAsPlayer)).length;
+  const playerCount = room.gameId === "jeopardy"
+     ? room.members.filter(x => !x.isBigScreen && x.gameRole === "player").length
+     : room.members.filter(x => !x.isBigScreen && (x.role === "Player" || x.role === "Host" && room.hostParticipatesAsPlayer)).length;
   const effectivePlayerLimit = Math.min(room.maximumPlayers, planPlayerLimit);
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
   const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
