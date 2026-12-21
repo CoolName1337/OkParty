@@ -96,6 +96,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
   const [billing, setBilling] = useState<BillingState | null>(null);
   const [selected, setSelected] = useState<PlanCode>("plus");
   const [detailsPlan, setDetailsPlan] = useState<PlanCode | null>(null);
+  const [purchaseNotice, setPurchaseNotice] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -160,11 +161,16 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
     plus: [`16 · ${t.players}`, `10 GB · ${t.storage}`, t.high, t.themes, t.effects, t.ads],
     pro: [`99* · ${t.players}`, `20 GB · ${t.storage}`, t.original, t.themes, t.effects, t.ads]
   };
-  const planDetails: Record<PlanCode, string[]> = {
-    free: [`До 6 игроков в комнате`, `120 MB общего медиахранилища`, `Загрузка файлов до ${formatBytes(10485760)}`, `Обычное качество скачивания`, `Реклама в поддерживаемых местах приложения`],
-    holidaypass: [`Все возможности тарифа Pro на ${t.hours24}`, `До 99 игроков в комнате* `, `20 GB общего медиахранилища`, `Исходные файлы без дополнительного сжатия`, `Без рекламы, премиальные темы и эффекты`],
-    plus: [`До 16 игроков в комнате`, `10 GB общего медиахранилища`, `Загрузка файлов до ${formatBytes(104857600)}`, `Повышенное качество скачивания медиа`, `Премиальные темы и дополнительные эффекты`, `Без рекламы`],
-    pro: [`До 99 игроков в комнате*`, `20 GB общего медиахранилища`, `Загрузка файлов до ${formatBytes(104857600)}`, `Исходный загруженный файл без дополнительного сжатия`, `Все темы, эффекты и расширенные инструменты Big Screen`, `Без рекламы`]
+  const planDetails: Record<PlanCode, string[]> = locale === "ru" ? {
+    free: ["До 6 игроков в комнате", "120 MB общего медиахранилища", "Загрузка файлов до 10 MB", "Обычный уровень доступа к скачиванию", "Реклама в поддерживаемых местах приложения"],
+    holidaypass: ["Все возможности тарифа Pro на 24 часа", "До 99 игроков в комнате*", "20 GB общего медиахранилища", "Доступ к исходным загруженным файлам", "Без рекламы, премиальные темы и эффекты"],
+    plus: ["До 16 игроков в комнате", "10 GB общего медиахранилища", "Загрузка файлов до 100 MB", "Расширенный уровень доступа к скачиванию", "Премиальные темы и дополнительные эффекты", "Без рекламы"],
+    pro: ["До 99 игроков в комнате*", "20 GB общего медиахранилища", "Загрузка файлов до 100 MB", "Доступ к исходному загруженному файлу", "Все темы, эффекты и расширенные инструменты Big Screen", "Без рекламы"]
+  } : {
+    free: ["Up to 6 players per room", "120 MB shared media storage", "Uploads up to 10 MB", "Standard download access", "Ads in supported app placements"],
+    holidaypass: ["All Pro features for 24 hours", "Up to 99 players per room*", "20 GB shared media storage", "Access to original uploaded files", "Ad-free, premium themes and effects"],
+    plus: ["Up to 16 players per room", "10 GB shared media storage", "Uploads up to 100 MB", "Enhanced download access", "Premium themes and extra player effects", "Ad-free"],
+    pro: ["Up to 99 players per room*", "20 GB shared media storage", "Uploads up to 100 MB", "Access to the original uploaded file", "All themes, effects, and extended Big Screen tools", "Ad-free"]
   };
   const detailName = detailsPlan === "holidaypass" ? t.holidayName : detailsPlan === "pro" ? t.proName : detailsPlan === "plus" ? t.plusName : t.freeName;
   const detailPrice = plans.find(plan => plan.code === detailsPlan)?.price ?? "$0";
@@ -214,7 +220,7 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
             <div className="billing-price">{plan.price}<small>{priceSuffix}</small></div>
             <p>{description}</p>
             <ul>{featureRows[plan.code].map(feature => <li key={feature}><Check size={14}/>{feature}</li>)}</ul>
-            <button className={isCurrent ? "button secondary wide" : "button primary wide"} onClick={() => setDetailsPlan(plan.code)}>{t.details}</button>
+            <button className={isCurrent ? "button secondary wide" : "button primary wide"} onClick={() => { setPurchaseNotice(false); setDetailsPlan(plan.code); }}>{t.details}</button>
           </article>;
         })}
       </section>
@@ -243,10 +249,10 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
         <h2 id="billing-plan-modal-title">{detailName}</h2>
         <div className="billing-price">{detailPrice}<small>{detailSuffix}</small></div>
         <ul>{planDetails[detailsPlan].map(item => <li key={item}><Check size={15}/>{item}</li>)}</ul>
-        <p className="billing-modal-note">{t.noPaymentNote}</p>
+        <p className="billing-modal-note">{t.noPaymentNote}</p>{purchaseNotice && <p className="billing-success"><ShieldCheck size={15}/>{t.purchaseSoon}</p>}
         <div className="billing-modal-actions">
           <button className="button secondary" onClick={() => setDetailsPlan(null)}>{t.close}</button>
-          <button className="button primary" onClick={() => { setNotice(t.purchaseSoon); setDetailsPlan(null); }}>{t.purchase}</button>
+          <button className="button primary" onClick={() => setPurchaseNotice(true)}>{t.purchase}</button>
         </div>
       </section>
     </div>}
