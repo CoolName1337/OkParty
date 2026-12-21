@@ -327,6 +327,136 @@ app.MapGet("/api/v1/account/entitlements", async (
     return Results.Ok(snapshot);
 });
 
+app.MapGet("/api/v1/account/billing", async (
+    HttpContext http, NpgsqlDataSource dataSource, EntitlementService entitlements, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+
+    string? subscriptionPlan = null;
+    string? subscriptionStatus = null;
+    DateTimeOffset? currentPeriodEnd = null;
+    await using (var subscription = dataSource.CreateCommand("""
+        SELECT plan_code, status, current_period_end
+        FROM subscriptions
+        WHERE user_id = @user_id
+          AND status IN ('active', 'trialing', 'grace_period')
+          AND (current_period_end IS NULL OR current_period_end > now())
+        ORDER BY current_period_end DESC NULLS LAST
+        LIMIT 1
+        """))
+    {
+        subscription.Parameters.AddWithValue("user_id", userId.Value);
+        await using var reader = await subscription.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            subscriptionPlan = reader.GetString(0);
+            subscriptionStatus = reader.GetString(1);
+            currentPeriodEnd = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
+        }
+    }
+
+    var devMaximumPlayers = 0;
+    DateTimeOffset? devExpiresAt = null;
+    var devOverride = false;
+    if (app.Environment.IsDevelopment())
+    {
+        await using var dev = dataSource.CreateCommand("""
+            SELECT
+                COALESCE(MAX(CASE WHEN entitlement_key = 'room.max_players'
+                    THEN (value #>> '{}')::integer END), 0),
+                MAX(expires_at)
+            FROM entitlement_grants
+            WHERE user_id = @user_id
+              AND source_type = 'admin'
+              AND source_id = @source_id
+              AND revoked_at IS NULL
+              AND starts_at <= now()
+              AND (expires_at IS NULL OR expires_at > now())
+            """);
+        dev.Parameters.AddWithValue("user_id", userId.Value);
+        dev.Parameters.AddWithValue("source_id", userId.Value);
+        await using var reader = await dev.ExecuteReaderAsync(ct);
+        if (await reader.ReadAsync(ct))
+        {
+            devMaximumPlayers = reader.GetInt32(0);
+            devExpiresAt = reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1);
+            devOverride = devMaximumPlayers > 0;
+        }
+    }
+
+    var devPlan = !devOverride ? null
+        : devMaximumPlayers == 16 ? "plus"
+        : devExpiresAt is not null ? "holidaypass"
+        : "pro";
+    var snapshot = await entitlements.ResolveAsync(userId.Value, ct);
+    return Results.Ok(new
+    {
+        planCode = devPlan ?? subscriptionPlan ?? "free",
+        subscriptionStatus = devPlan is not null ? "development_override" : subscriptionStatus,
+        currentPeriodEnd,
+        developmentOverride = devOverride,
+        developmentOverrideExpiresAt = devExpiresAt,
+        developmentToolsAvailable = app.Environment.IsDevelopment(),
+        entitlements = snapshot.Entitlements
+    });
+});
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapPost("/api/v1/dev/billing/plan", async (
+        DevBillingPlanRequest request, HttpContext http, NpgsqlDataSource dataSource, CancellationToken ct) =>
+    {
+        var userId = AccountService.GetUserId(http.User);
+        if (userId is null) return Results.Unauthorized();
+
+        var planCode = request.PlanCode?.Trim().ToLowerInvariant();
+        if (planCode is not ("free" or "plus" or "pro" or "holidaypass"))
+            return Results.BadRequest(new { error = "billing.dev.invalid_plan" });
+
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var revoke = new NpgsqlCommand("""
+            UPDATE entitlement_grants
+            SET revoked_at = now()
+            WHERE user_id = @user_id
+              AND source_type = 'admin'
+              AND source_id = @source_id
+              AND revoked_at IS NULL
+            """, connection, transaction))
+        {
+            revoke.Parameters.AddWithValue("user_id", userId.Value);
+            revoke.Parameters.AddWithValue("source_id", userId.Value);
+            await revoke.ExecuteNonQueryAsync(ct);
+        }
+
+        if (planCode != "free")
+        {
+            var sourcePlan = planCode == "holidaypass" ? "pro" : planCode;
+            await using var grant = new NpgsqlCommand("""
+                INSERT INTO entitlement_grants
+                    (id, user_id, entitlement_key, value, source_type, source_id, starts_at, expires_at)
+                SELECT
+                    gen_random_uuid(), @user_id, entitlement_key, value, 'admin', @source_id, now(),
+                    CASE WHEN @is_holiday THEN now() + interval '24 hours' ELSE NULL END
+                FROM plan_entitlements
+                WHERE plan_code = @plan_code
+                """, connection, transaction);
+            grant.Parameters.AddWithValue("user_id", userId.Value);
+            grant.Parameters.AddWithValue("source_id", userId.Value);
+            grant.Parameters.AddWithValue("is_holiday", planCode == "holidaypass");
+            grant.Parameters.AddWithValue("plan_code", sourcePlan);
+            var granted = await grant.ExecuteNonQueryAsync(ct);
+            if (granted == 0)
+                return Results.Problem(statusCode: 500, title: "billing.dev.plan_entitlements_missing");
+        }
+
+        await transaction.CommitAsync(ct);
+        return Results.Ok(new { planCode, developmentOverride = planCode != "free" });
+    });
+}
+
+
 var content = app.MapGroup("/api/v1/content");
 content.MapGet("/types", (ContentTypeRegistry types) => Results.Ok(types.GetAll()));
 content.MapGet("", async (HttpContext http, ContentService service, CancellationToken ct) =>
@@ -409,6 +539,8 @@ media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http,
     http.Response.Headers.CacheControl = "private, max-age=60";
     return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
 });
+
+public sealed record DevBillingPlanRequest(string? PlanCode);
 
 static async Task<int> GetRoomPlayerLimitAsync(EntitlementService entitlements, string? ownerIdentityId, CancellationToken ct)
 {
