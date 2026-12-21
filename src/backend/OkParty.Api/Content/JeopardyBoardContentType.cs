@@ -29,7 +29,8 @@ public sealed class JeopardyBoardContentType : IContentTypeDefinition
             var points = new HashSet<int>();
             foreach (var question in questions.EnumerateArray())
             {
-                if (!question.TryGetProperty("points", out var value) || !value.TryGetInt32(out var amount) ||
+                if (question.ValueKind != JsonValueKind.Object ||
+                    !question.TryGetProperty("points", out var value) || !value.TryGetInt32(out var amount) ||
                     amount is < 100 or > 10000 || !points.Add(amount) ||
                     !Text(question, "prompt", 1000) || !Text(question, "answer", 500))
                     return ContentValidationResult.Reject("content.jeopardy.question_invalid");
