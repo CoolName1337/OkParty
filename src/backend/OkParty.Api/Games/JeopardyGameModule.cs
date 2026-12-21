@@ -13,14 +13,13 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement Defaults = System.Text.Json.JsonDocument.Parse("""
-    {"buzzWindowSeconds":8,"answerWindowSeconds":15,"wrongAnswerPenalty":true,"allowHostAsPlayer":false}
+    {"buzzWindowSeconds":8,"answerWindowSeconds":15,"wrongAnswerPenalty":true}
     """).RootElement.Clone();
     private static readonly JsonElement Schema = System.Text.Json.JsonDocument.Parse("""
     {"type":"object","additionalProperties":false,"properties":{
       "buzzWindowSeconds":{"type":"integer","minimum":3,"maximum":30},
       "answerWindowSeconds":{"type":"integer","minimum":5,"maximum":60},
-      "wrongAnswerPenalty":{"type":"boolean"},
-      "allowHostAsPlayer":{"type":"boolean"}
+      "wrongAnswerPenalty":{"type":"boolean"}
     }}
     """).RootElement.Clone();
 
@@ -30,7 +29,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     public GameDefinitionDescriptor Definition { get; } = new(
         "jeopardy", 1, "Своя игра",
         "Выбирайте темы и стоимость вопросов, жмите на кнопку первыми и отвечайте быстрее соперников.",
-        2, 12, GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.ContentPacks,
+        2, 12, GameCapability.CustomSettings | GameCapability.ContentPacks,
         [new("host", "Ведущий"), new("contestant", "Игрок")], ["jeopardy.board"]);
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
@@ -46,7 +45,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         var supplied = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (supplied.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
-        var allowed = new HashSet<string>(["buzzWindowSeconds","answerWindowSeconds","wrongAnswerPenalty","allowHostAsPlayer"], StringComparer.Ordinal);
+        var allowed = new HashSet<string>(["buzzWindowSeconds","answerWindowSeconds","wrongAnswerPenalty"], StringComparer.Ordinal);
         foreach (var p in supplied.EnumerateObject())
             if (!allowed.Contains(p.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
         var merged = JsonNode.Parse(Defaults.GetRawText())!.AsObject();
@@ -54,7 +53,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         var normalized = JsonSerializer.SerializeToElement(merged);
         if (!Int(normalized, "buzzWindowSeconds", 3, 30) ||
             !Int(normalized, "answerWindowSeconds", 5, 60) ||
-            !Bool(normalized, "wrongAnswerPenalty") || !Bool(normalized, "allowHostAsPlayer"))
+            !Bool(normalized, "wrongAnswerPenalty"))
             return GameSetupValidation.Reject("jeopardy.settings_invalid");
         return GameSetupValidation.Accept(preset, normalized);
     }
@@ -69,7 +68,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         if (categories.Length is < 2 or > 8 || categories.Any(c => c.Questions.Length is < 3 or > 6))
             return StartReject("jeopardy.board_invalid");
         var state = new State("board", categories, contestants, null, null, null, null,
-            Array.Empty<string>(), null, 0, 0, null,
+            Array.Empty<string>(), null,
             IntValue(settings, "buzzWindowSeconds", 8), IntValue(settings, "answerWindowSeconds", 15),
             BoolValue(settings, "wrongAnswerPenalty", true), false);
         return new(true, null, JsonSerializer.SerializeToElement(state, Json),
@@ -171,10 +170,15 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             {
                 var locked = current.BuzzedMemberId is null ? current.LockedOutMemberIds :
                     current.LockedOutMemberIds.Append(current.BuzzedMemberId).Distinct(StringComparer.Ordinal).ToArray();
-                var nextPhase = current.Contestants.Length - locked.Length > 0 ? "buzzing" : "review";
-                return Accept(current with { Phase = nextPhase, LockedOutMemberIds = locked, BuzzedMemberId = null,
+                var contestants = current.Contestants.ToArray();
+                var timedOutIndex = current.BuzzedMemberId is null ? -1 : Array.FindIndex(contestants, p => p.MemberId == current.BuzzedMemberId);
+                var penalty = current.WrongAnswerPenalty && current.ActiveQuestion is not null ? current.ActiveQuestion.Points : 0;
+                if (timedOutIndex >= 0 && penalty > 0)
+                    contestants[timedOutIndex] = contestants[timedOutIndex] with { Score = contestants[timedOutIndex].Score - penalty };
+                var nextPhase = contestants.Length - locked.Length > 0 ? "buzzing" : "review";
+                return Accept(current with { Phase = nextPhase, Contestants = contestants, LockedOutMemberIds = locked, BuzzedMemberId = null,
                     DueAt = nextPhase == "buzzing" ? context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds) : null,
-                    Revealed = nextPhase == "review" }, "jeopardy.answer_timeout", new { anotherChance = nextPhase == "buzzing" });
+                    Revealed = nextPhase == "review" }, "jeopardy.answer_timeout", new { anotherChance = nextPhase == "buzzing", scorePenalty = penalty });
             }
         }
         return Reject(state, "platform.unknown_command");
@@ -241,8 +245,12 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     private static GameCommandResult Reject(JsonElement state, string error) => new(false, error, state.Clone(), Array.Empty<GameEvent>());
     private static GameCommandResult Accept(State state, string eventType, object payload) =>
         new(true, null, JsonSerializer.SerializeToElement(state, Json), [new(eventType, JsonSerializer.SerializeToElement(payload))]);
-    private static bool TryInt(JsonElement value, string name, out int result) =>
-        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out result) || (result = 0) != 0;
+    private static bool TryInt(JsonElement value, string name, out int result)
+    {
+        result = 0;
+        return value.ValueKind == JsonValueKind.Object &&
+            value.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out result);
+    }
     private static bool Int(JsonElement value, string name, int min, int max) => TryInt(value, name, out var n) && n >= min && n <= max;
     private static bool Bool(JsonElement value, string name) => value.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False;
     private static int IntValue(JsonElement value, string name, int fallback) => TryInt(value, name, out var n) ? n : fallback;
@@ -253,6 +261,6 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     private sealed record Contestant(string MemberId, string DisplayName, int Score);
     private sealed record State(string Phase, Category[] Categories, Contestant[] Contestants,
         int? ActiveCategoryIndex, int? ActiveQuestionIndex, Question? ActiveQuestion, string? BuzzedMemberId,
-        string[] LockedOutMemberIds, DateTimeOffset? DueAt, int Round, int QuestionCount, string? Winner,
+        string[] LockedOutMemberIds, DateTimeOffset? DueAt,
         int BuzzWindowSeconds, int AnswerWindowSeconds, bool WrongAnswerPenalty, bool Revealed);
 }
