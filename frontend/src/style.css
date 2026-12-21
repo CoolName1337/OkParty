@@ -1937,7 +1937,8 @@ body.alias-bigscreen-active .app-shell > .footer,
 
 /* ===== Lobby: the room is a sheet (full <-> docked <-> peek) ===== */
 body.lobby-sheet-open{overflow:hidden}
-.lobby-screen.lobby-sheet{--dock-h:88px;--peek-h:clamp(210px,30svh,320px);position:relative;overflow:visible;
+.lobby-screen.lobby-sheet,.room-catalog-overlay{--peek-h:clamp(210px,30svh,320px)}
+.lobby-screen.lobby-sheet{--dock-h:88px;position:relative;overflow:visible;
   transition:transform .56s cubic-bezier(.32,.72,0,1);animation:lobby-arrive .5s cubic-bezier(.22,1,.36,1) backwards}
 .lobby-sheet[data-layer="over"]{z-index:1300}
 .lobby-sheet[data-sheet="docked"]{transform:translateY(calc(100dvh - var(--sheet-top,76px) - var(--dock-h)))}
@@ -1960,10 +1961,10 @@ body.lobby-sheet-open{overflow:hidden}
 .dock-bar>.button{min-height:44px;min-width:210px;margin-left:auto;padding-inline:18px;white-space:nowrap}
 .dock-peek{flex:1 1 auto;min-height:0;overflow:auto;padding:2px clamp(18px,5vw,76px) 22px;opacity:0;transition:opacity .2s ease}
 .lobby-sheet[data-sheet="peek"] .dock-peek{opacity:1;transition:opacity .3s ease .28s}
-@media(max-width:760px){.lobby-screen.lobby-sheet{--peek-h:clamp(220px,38svh,360px)}.dock-bar>.button{min-width:0;padding-inline:12px;font-size:12px}}
+@media(max-width:760px){.lobby-screen.lobby-sheet,.room-catalog-overlay{--peek-h:clamp(220px,38svh,360px)}.dock-bar>.button{min-width:0;padding-inline:12px;font-size:12px}}
 
 /* catalog behind the sheet */
-.room-catalog-overlay{--peek-h:min(50svh,440px);transform:none;transition:padding-bottom .56s cubic-bezier(.32,.72,0,1);
+.room-catalog-overlay{transform:none;transition:padding-bottom .56s cubic-bezier(.32,.72,0,1);
   animation:catalog-in .5s cubic-bezier(.22,1,.36,1) .08s both}
 .room-catalog-overlay[data-sheet="peek"]{padding-bottom:calc(var(--peek-h) + 28px)}
 .room-catalog-overlay[data-state="closing"]{animation:catalog-out .42s ease .1s both;pointer-events:none}
