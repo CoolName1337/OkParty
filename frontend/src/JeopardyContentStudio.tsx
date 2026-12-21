@@ -26,7 +26,7 @@ export default function JeopardyContentStudio({account,onBack,initialItemId}:{ac
   setEditingId(id);setExpectedVersion(doc.item.currentVersion);setTitle(doc.item.title);setDescription(doc.item.description??"");
   setCategories(doc.payload.categories.map(c=>({title:c.title,questions:c.questions.map(q=>({...q,explanation:q.explanation??"",media:q.media??[]}))})));
  }catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setBusy(false);}};
- useEffect(()=>{if(initialItemId&&items.some(x=>x.id===initialItemId))void edit(initialItemId);},[initialItemId,items]);
+ useEffect(()=>{if(initialItemId&&items.some(x=>x.id===initialItemId))void edit(initialItemId);},[initialItemId,items.length]);
  const updateCategory=(index:number,patch:Partial<CategoryDraft>)=>setCategories(v=>v.map((c,i)=>i===index?{...c,...patch}:c));
  const updateQuestion=(ci:number,qi:number,patch:Partial<QuestionDraft>)=>setCategories(v=>v.map((c,i)=>i===ci?{...c,questions:c.questions.map((q,j)=>j===qi?{...q,...patch}:q)}:c));
  const save=async()=>{
