@@ -1,39 +1,47 @@
-# Своя игра — game module v1
+# Своя игра — game module v2
 
-## Format
+## Pack structure
 
-A host-led Jeopardy-style party game. The host runs the shared board on a TV/monitor and selects a category/question. Contestants use phones as buzzers. The host hears the spoken answer and adjudicates it; the server awards points. This preserves the social, room-based format while keeping the answer key private.
+A content pack contains 1–5 regular rounds. Each round contains 1–7 categories; each category contains 1–10 questions. An optional final round contains one topic and one question. Older v1 packs with a top-level `categories` array remain readable as a single round.
+
+Each question has a point value, mechanic type, prompt, answer, optional explanation, media shown with the prompt, and media shown after the answer is revealed. Media binaries are never embedded in content; the shared media platform owns upload, storage, MIME validation and playback URLs. Packs store asset IDs only.
+
+## Question mechanics
+
+- **Button** — contestants race to buzz; the first accepted player answers. A wrong answer can lock that player out and reopen the buzzer.
+- **Wager** — contestants raise bids from the question's base value up to their available all-in cap. The host closes bidding; the highest bidder answers and wins or loses the wager.
+- **Secret** — a designated contestant receives the secret and privately passes it to another contestant, who answers.
+- **Everyone** — every contestant submits an answer from their own controller. Answers are private from other contestants; only the host receives the submissions for grading.
+- **Everyone + wager** — every contestant privately submits an answer and a wager. The host grades each answer independently; the wager determines the score change.
+
+For everyone-answer questions, submitted answer text is visible only to the host. A player receives only their own submission status. The host can grade submissions one by one; the round advances after all submissions are graded. For secret questions, the topic, value, prompt and media are hidden from contestants until the recipient receives the hand-off; other contestants do not see the prompt.
 
 ## Roles and devices
 
-- Platform Host is the game presenter and receives host controls regardless of whether their device is Big Screen or a personal device.
-- Player is a contestant and receives the buzzer on a phone/tablet/desktop.
-- Big Screen receives the public board, question, timer and scoreboard. It never receives the answer key before reveal.
-- A host may be configured to participate as a contestant only in a later extension; v1 keeps the presenter separate.
+- Platform Host controls the board, closes auctions, reveals answers and grades submissions.
+- Contestants use phones/tablets as controllers.
+- Big Screen displays the board, question, public media, countdown and scoreboard.
+- The answer key and reveal media are withheld from contestants until the reveal phase.
+- The host remains a presenter, not a contestant, in the current setup.
 
-## Board content
+## Session and state machine
 
-A version-pinned `jeopardy.board` pack contains 2–8 categories, each with 3–6 questions. Questions have a point value, prompt, answer, optional explanation, and up to 10 media references. The media platform owns upload, storage, MIME validation and signed playback URLs; game content stores only asset IDs.
+The server owns the active round, used cells, auction leader and wager, secret hand-off, private submissions, answer grading, timers and scoring. The state machine includes board, buzzing, bidding, secret-passing, answering, all-answering, review and completed phases.
 
-## Session
+Timers use server receipt time. Commands are idempotent through the platform command envelope and are authorized by room role. Viewer projections omit the answer key and answer media until reveal. Player projections never include other contestants' submitted answer text.
 
-1. Host selects an unused cell on the board.
-2. Big Screen and player devices see the prompt and media. The answer is withheld from players until reveal.
-3. Players buzz from their controllers. The first accepted server command wins; later buzzes are rejected.
-4. The host adjudicates the spoken answer. Correct answers add the question value. Wrong answers optionally subtract it and reopen the buzzer for players who have not already answered.
-5. When the answer window expires, the player is treated as wrong. If no eligible player remains, the host reveals the answer.
-6. Host advances to the board. When all cells are used, the result screen ranks contestants by score.
+## Scoring
 
-## Rules
+- Button, secret and everyone questions use the question's base value.
+- Auction questions use the winning bid.
+- Everyone + wager questions use each contestant's own wager.
+- The existing wrong-answer penalty setting applies to incorrect answers and timeouts.
+- A contestant's all-in cap is at least the question's base value and otherwise their current score.
 
-- Buzz and answer deadlines are based on server receipt time, not client clocks.
-- Command idempotency, optimistic version checks, room authorization, persistence and realtime delivery remain platform responsibilities.
-- The module owns the game state machine, scoring, lockouts and viewer-specific answer projection.
-- Media binaries are never embedded in the session snapshot. They are resolved by the shared media projector.
+## Studio UX
 
-## Device layout
+The editor starts with one round, one category and one question. Round tabs sit above category tabs; question cards use compact fields and a mechanic selector. The optional final round is a single-topic, single-question block. Question and reveal media use the shared modal media library with type filters.
 
-- TV/monitor: category board, large point values, question presentation, countdown and standings; D-pad/keyboard focus.
-- Phone: large buzzer, current score, lockout/waiting feedback.
-- Desktop: responsive host console or contestant buzzer depending on room role.
-- The game supports the shared Big Screen + Controllers flow. The standard single-device room mode uses the same role projections and responsive UI.
+## Compatibility
+
+The game keeps content type ID `jeopardy.board` and schema version 1. The reader and validator accept legacy packs with top-level categories and normalize them to a single round.

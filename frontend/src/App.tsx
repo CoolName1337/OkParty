@@ -249,10 +249,7 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
       <button className="catalog-link" onClick={() => onOpen("/catalog")}><Gamepad2 size={17}/> Все режимы</button>
       <div className="catalog-group-label">ИГРЫ</div>
       {games.map(game => <button key={game.definition.gameId} className="catalog-link" onClick={() => onOpen(`/catalog?mode=${encodeURIComponent(game.definition.gameId)}`)}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
-            <div className="catalog-divider"/>
-      <button className="catalog-link catalog-soon" disabled><Plus size={16}/> Своя игра <small>скоро</small></button>
-
-    </aside>
+          </aside>
 
     <div className="home-main">
       <section className="hero home-hero">
@@ -338,7 +335,9 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
   };
   const compatible = packs.map(pack => ({ pack, game: games.find(game => game.definition.supportedContentTypeIds?.includes(pack.contentTypeId)) }))
     .filter(item => item.game && (gameFilter === "all" || item.game.definition.gameId === gameFilter));
-  const categories = Array.from(new Set(compatible.map(item => item.pack.contentTypeId)));
+  const categories = Array.from(new Set([...compatible.map(item => item.pack.contentTypeId), ...games.filter(game => gameFilter === "all" || game.definition.gameId === gameFilter).flatMap(game => game.definition.supportedContentTypeIds ?? [])]));
+  const categoryLabels: Record<string, string> = { "jeopardy.board": "Своя игра", "quiz.questions": "Квиз", "alias.words": "Alias", "whoami.identities": "WhoAmI" };
+  const categoryLabel = (value: string) => categoryLabels[value] ?? value;
   const normalizedQuery = query.trim().toLowerCase();
   const filtered = compatible.filter(({ pack }) =>
     (category === "all" || pack.contentTypeId === category) &&
@@ -410,10 +409,10 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
         </div>
         <div className="catalog-toolbar">
           <label className="pack-search"><Search size={16}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по названию и описанию..."/></label>
-          <select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Все категории</option>{categories.map(value => <option key={value} value={value}>{value}</option>)}</select>
+          <select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Все категории</option>{categories.map(value => <option key={value} value={value}>{categoryLabel(value)}</option>)}</select>
           <button type="button" className="room-catalog-sort-button" onClick={() => setSort(value => value === "popular" ? "name" : value === "name" ? "newest" : "popular")}><Filter size={15}/>{sort === "popular" ? "По умолчанию" : sort === "name" ? "По названию" : "Сначала новые"}<ChevronDown size={14}/></button>
         </div>
-        {selectedGame && <div className="catalog-quick-start"><div><strong>{selectedGame.definition.displayName}</strong><small>{selectedGame.definition.description}</small></div><button className="button primary" disabled={busy} onClick={() => void create(selectedGame)}>{busy ? <LoaderCircle className="spin" size={16}/> : <Play size={16}/>} Быстрый старт без пака</button></div>}
+        {selectedGame && selectedGame.definition.gameId !== "jeopardy" && <div className="catalog-quick-start"><div><strong>{selectedGame.definition.displayName}</strong><small>{selectedGame.definition.description}</small></div><button className="button primary" disabled={busy} onClick={() => void create(selectedGame)}>{busy ? <LoaderCircle className="spin" size={16}/> : <Play size={16}/>} Быстрый старт без пака</button></div>}
         {sorted.length ? <div className="room-catalog-grid pack-grid catalog-page-pack-grid">
           {sorted.map(({ pack, game }) => {
             const previewing = sheet !== "hidden" && preview?.id === pack.id;
@@ -712,7 +711,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftHostParticipates, setDraftHostParticipates] = useState(true);
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
-  const [draftJeopardySettings, setDraftJeopardySettings] = useState({ buzzWindowSeconds: 8, answerWindowSeconds: 15, wrongAnswerPenalty: true });
+  const [draftJeopardySettings, setDraftJeopardySettings] = useState({ buzzWindowSeconds: 8, answerWindowSeconds: 45, wrongAnswerPenalty: true });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -817,7 +816,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
         teamCount: Number(defaults.teamCount ?? 2)
       }));
     }
-    if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??15),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
+    if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -965,7 +964,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "jeopardy.bid" | "jeopardy.host.closeBidding" | "jeopardy.secret.pass" | "jeopardy.answer.submit" | "jeopardy.host.grade", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     try {
