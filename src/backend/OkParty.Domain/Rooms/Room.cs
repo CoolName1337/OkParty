@@ -180,8 +180,10 @@ public sealed class Room
         EnsureHost(requesterMemberId);
         if (!setup.AllowSpectators && _members.Any(x => x.Role == RoomRole.Spectator))
             throw new InvalidOperationException("Move or remove spectators before disabling spectators.");
-        var players = _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+        var players = string.Equals(setup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
+            ? _members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
+            : _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+                + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
         if (players > Math.Min(setup.MaximumPlayers, platformMaximumPlayers ?? setup.MaximumPlayers))
             throw new InvalidOperationException("The new settings would exceed the player limit.");
         var activityChanged = !string.Equals(GameSetup.GameId, setup.GameId, StringComparison.OrdinalIgnoreCase);
