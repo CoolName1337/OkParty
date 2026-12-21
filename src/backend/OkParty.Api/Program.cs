@@ -16,6 +16,8 @@ using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
 using OkParty.Games.Quiz;
+using OkParty.Games.Jeopardy;
+using OkParty.Games.Jeopardy.Content;
 using Prometheus;
 using StackExchange.Redis;
 
