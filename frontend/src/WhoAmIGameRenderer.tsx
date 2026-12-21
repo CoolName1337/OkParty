@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { BookOpen, Check, Flag, RotateCcw } from "lucide-react";
 import type { Member } from "./ui-models";
 
-type Player = { memberId: string; displayName: string; identity: string | null; guessed: boolean; attempts: number; lastGuess?: string | null; guessOrder?: number | null };
-type GuessEntry = { memberId: string; displayName: string; guess: string; correct: boolean; attempt: number; order?: number | null };
+type Player = { memberId: string; displayName: string; identity: string | null; guessed: boolean; lost?: boolean; attempts: number; lastGuess?: string | null; guessOrder?: number | null };
+type GuessEntry = { memberId: string; displayName: string; guess: string; correct: boolean; attempt: number; order?: number | null; eliminated?: boolean };
 export type WhoAmIState = {
   phase: "playing" | "completed";
   players: Player[];
   maxAttempts: number;
+  limitAttempts: boolean;
   showHints: boolean;
   winnerMemberId?: string | null;
   guessHistory?: GuessEntry[] | null;
@@ -45,11 +46,11 @@ export default function WhoAmIGameRenderer({
 
       <section className="whoami-grid">
         {active.players.map(player => (
-          <article className={"whoami-card " + (player.guessed ? "guessed" : "")} key={player.memberId}>
+          <article className={"whoami-card " + (player.guessed ? "guessed" : player.lost ? "lost" : "")} key={player.memberId}>
             <strong>{player.displayName}{player.memberId === me.memberId && !big ? " · это ты" : ""}</strong>
             {!big && <span>{player.identity ?? "Твоя карточка скрыта"}</span>}
             {big && player.guessed && <span className="whoami-revealed-word">{player.identity ?? "Слово раскрыто"}</span>}
-            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? <><span>Место</span> {player.guessOrder}</> : "Угадал(а)"}</small>}
+            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? <><span>Место</span> {player.guessOrder}</> : "Угадал(а)"}</small>}{player.lost && <small className="whoami-lost-label">Лимит исчерпан · проигрыш</small>}
           </article>
         ))}
       </section>
@@ -62,7 +63,7 @@ export default function WhoAmIGameRenderer({
               <li className={entry.correct ? "is-correct" : "is-wrong"} key={`${entry.memberId}-${entry.attempt}-${index}`}>
                 <span className="whoami-guess-sequence">{index+1}</span>
                 <div className="whoami-guess-copy"><strong>{entry.displayName}</strong><span>предположил(а): <b>{entry.guess}</b></span></div>
-                <em>{entry.correct ? <>Угадал(а) · <span>Место</span> {entry.order}</> : "Не угадал(а)"}</em>
+                <em>{entry.correct ? <>Угадал(а) · <span>Место</span> {entry.order}</> : entry.eliminated ? "Лимит исчерпан · проигрыш" : "Не угадал(а)"}</em>
               </li>
             ))}</ol>
           )}
@@ -76,9 +77,8 @@ export default function WhoAmIGameRenderer({
           <p>{active.players.map(player => player.displayName + (big ? "" : ": " + (player.identity ?? ""))).join(" · ")}</p>
           {isHost && <button className="button primary" onClick={onReturnToLobby}><RotateCcw size={16}/> Вернуться в комнату</button>}
         </section>
-      ) : !big && own && !own.guessed && own.attempts < active.maxAttempts ? (
+      ) : !big && own && !own.guessed && !own.lost ? (
         <section className="whoami-guess">
-          <div className="eyebrow">ТВОЙ ХОД</div>
           <h2>Как думаешь, кто ты?</h2>
           <p>Задавай вопросы другим игрокам и введи догадку. Остальные видят твою карточку, а ты — нет.</p>
           <form onSubmit={event => {
@@ -89,8 +89,10 @@ export default function WhoAmIGameRenderer({
             <input value={guess} onChange={event => setGuess(event.target.value)} placeholder="Твоя догадка…" maxLength={100}/>
             <button className="button primary" disabled={busy || !guess.trim()}><Check size={16}/> Проверить</button>
           </form>
-          <small>Попыток: {own.attempts} · Лимит: {active.maxAttempts}</small>
+          {active.limitAttempts && <small>Попыток: {own.attempts} · Лимит: {active.maxAttempts}</small>}
         </section>
+      ) : !big && own?.lost ? (
+        <section className="whoami-finish whoami-player-lost"><Flag size={24}/><h2>Ты проиграл(а)!</h2><p>Лимит попыток исчерпан. Твоё слово: <strong>{own.identity}</strong></p></section>
       ) : !big && (
         <p className="whoami-waiting">Ожидай остальных игроков или попроси ведущего раскрыть карточки.</p>
       )}
