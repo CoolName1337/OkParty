@@ -108,7 +108,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             if (!host) return Reject(state, "platform.host_only");
             if (current.Phase is "board" or "completed" or "paused" || current.ActiveQuestion is null)
                 return Reject(state, "jeopardy.nothing_to_skip");
-            return Accept(current with { Phase = "review", DueAt = null, Revealed = true,
+            return Accept(current with { Phase = "review", DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true,
                 BuzzedMemberId = null, SecretHolderMemberId = null }, "jeopardy.question_skipped", new { });
         }
 
@@ -254,7 +254,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             contestants[contestantIndex] = contestants[contestantIndex] with { Score = contestants[contestantIndex].Score + delta };
             var done = submissions.Length == contestants.Length && submissions.All(s => s.Correct is not null);
             return Accept(current with { Submissions = submissions, Contestants = contestants,
-                    Phase = done ? "review" : current.Phase, DueAt = done ? null : current.DueAt,
+                    Phase = done ? "review" : current.Phase, DueAt = done ? RevealDueAt(current, context.ReceivedAt) : current.DueAt,
                     Revealed = done },
                 "jeopardy.answer_graded", new { memberId = gradedMember, correct = isCorrect, scoreChange = delta, complete = done });
         }
@@ -277,11 +277,11 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 var locked = current.LockedOutMemberIds.Append(current.BuzzedMemberId).Distinct(StringComparer.Ordinal).ToArray();
                 var nextPhase = contestants.Length - locked.Length > 0 ? "buzzing" : "review";
                 return Accept(current with { Phase = nextPhase, Contestants = contestants, LockedOutMemberIds = locked,
-                    BuzzedMemberId = null, DueAt = nextPhase == "buzzing" ? context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds) : null,
-                    Revealed = nextPhase == "review", DueAt = nextPhase == "review" ? RevealDueAt(current, context.ReceivedAt) : context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds) },
+                    BuzzedMemberId = null, DueAt = nextPhase == "review" ? RevealDueAt(current, context.ReceivedAt) : context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds),
+                    Revealed = nextPhase == "review" },
                     "jeopardy.answer_wrong", new { memberId = current.BuzzedMemberId, scoreChange = delta, anotherChance = nextPhase == "buzzing" });
             }
-            return Accept(current with { Phase = "review", Contestants = contestants, DueAt = null, Revealed = true },
+            return Accept(current with { Phase = "review", Contestants = contestants, DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true },
                 correct ? "jeopardy.answer_correct" : "jeopardy.answer_wrong",
                 new { memberId = current.BuzzedMemberId, scoreChange = delta });
         }
@@ -327,7 +327,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             if (current.Phase == "review" && current.Revealed)
                 return AdvanceFromReview(current, context.ReceivedAt);
             if (current.Phase == "reading")
-                return Accept(current with { Phase = "review", DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.reading_timeout", new { });
+                return Reject(state, "jeopardy.reading_has_no_timeout");
             if (current.Phase == "secret-passing")
                 return Accept(current with { Phase = "review", SecretHolderMemberId = null, DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.secret_timeout", new { });
             if (current.Phase == "buzzing" || current.Phase == "bidding")
@@ -349,7 +349,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 var locked = current.BuzzedMemberId is null ? current.LockedOutMemberIds :
                     current.LockedOutMemberIds.Append(current.BuzzedMemberId).Distinct(StringComparer.Ordinal).ToArray();
                 return Accept(current with { Phase = nextPhase, Contestants = contestants, LockedOutMemberIds = locked,
-                    BuzzedMemberId = null, DueAt = nextPhase == "buzzing" ? context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds) : null,
+                    BuzzedMemberId = null, DueAt = nextPhase == "review" ? RevealDueAt(current, context.ReceivedAt) : context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds),
                     Revealed = nextPhase == "review" }, "jeopardy.answer_timeout", new { anotherChance = nextPhase == "buzzing", scorePenalty = penalty });
             }
             if (current.Phase == "all-answering")
