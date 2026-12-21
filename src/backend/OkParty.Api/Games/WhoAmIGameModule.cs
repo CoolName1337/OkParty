@@ -98,11 +98,12 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
                     var j = Random.Shared.Next(i + 1);
                     (order[i], order[j]) = (order[j], order[i]);
                 }
+                var submittedWords = players.Select(player => player.SubmittedWord).ToArray();
                 for (var i = 0; i < order.Length; i++)
                 {
                     var giver = order[i];
                     var receiver = order[(i + 1) % order.Length];
-                    players[receiver] = players[receiver] with { Identity = players[giver].SubmittedWord, SubmittedWord = null, HasSubmitted = false };
+                    players[receiver] = players[receiver] with { Identity = submittedWords[giver], SubmittedWord = null, HasSubmitted = false };
                 }
                 var playing = current with { Phase = "playing", Players = players, PackWords = Array.Empty<string>() };
                 return Accept(playing, "whoami.game_started", new { playerCount = players.Length });
