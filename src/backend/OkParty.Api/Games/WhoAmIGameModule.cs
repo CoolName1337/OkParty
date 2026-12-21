@@ -5,7 +5,7 @@ namespace OkParty.Api.Games;
 public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePresetProvider
 {
  private static readonly JsonSerializerOptions Options=new(JsonSerializerDefaults.Web);
- private static readonly JsonElement Defaults=JsonDocument.Parse("""{"limitAttempts":false,"maxAttempts":5,"showHints":true,"usePack":true,"customIdentities":[]}""").RootElement.Clone();
+ private static readonly JsonElement Defaults=JsonDocument.Parse("""{"limitAttempts":true,"maxAttempts":5,"showHints":true,"usePack":true,"customIdentities":[]}""").RootElement.Clone();
  private static readonly JsonElement Schema=JsonDocument.Parse("""{"type":"object","additionalProperties":false,"properties":{"limitAttempts":{"type":"boolean"},"maxAttempts":{"type":"integer","minimum":1,"maximum":20},"showHints":{"type":"boolean"},"usePack":{"type":"boolean"},"customIdentities":{"type":"array","maxItems":24,"items":{"type":"string","minLength":1,"maxLength":120}}}}""").RootElement.Clone();
  public string GameId=>"whoami"; string IGamePresetProvider.GameId=>GameId; public int ContractVersion=>1;
  public GameDefinitionDescriptor Definition{get;}=new("whoami",1,"Кто я?","Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.",2,24,GameCapability.HostMayPlay|GameCapability.ContentPacks,Array.Empty<GameRoleDefinition>(),new[]{"whoami.identities"});
@@ -16,11 +16,12 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
   var settings=request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null?Defaults:request.Settings;
   if(settings.ValueKind!=JsonValueKind.Object)return GameSetupValidation.Reject("game.settings_must_be_object");
   var max=5;if(settings.TryGetProperty("maxAttempts",out var a)){if(a.ValueKind!=JsonValueKind.Number||!a.TryGetInt32(out max))return GameSetupValidation.Reject("whoami.settings_invalid");}
-  var limitAttempts=false;if(settings.TryGetProperty("limitAttempts",out var l)){if(l.ValueKind is not (JsonValueKind.True or JsonValueKind.False))return GameSetupValidation.Reject("whoami.settings_invalid");limitAttempts=l.GetBoolean();}
+  var limitAttempts=true;if(settings.TryGetProperty("limitAttempts",out var l)){if(l.ValueKind is not (JsonValueKind.True or JsonValueKind.False))return GameSetupValidation.Reject("whoami.settings_invalid");limitAttempts=l.GetBoolean();}
   var hints=true;if(settings.TryGetProperty("showHints",out var h)){if(h.ValueKind is not (JsonValueKind.True or JsonValueKind.False))return GameSetupValidation.Reject("whoami.settings_invalid");hints=h.GetBoolean();}
   var usePack=true;if(settings.TryGetProperty("usePack",out var u)){if(u.ValueKind is not (JsonValueKind.True or JsonValueKind.False))return GameSetupValidation.Reject("whoami.settings_invalid");usePack=u.GetBoolean();}
   var customIdentities=new List<string>();if(settings.TryGetProperty("customIdentities",out var custom)){if(custom.ValueKind!=JsonValueKind.Array||custom.GetArrayLength()>24)return GameSetupValidation.Reject("whoami.settings_invalid");var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(var item in custom.EnumerateArray()){if(item.ValueKind!=JsonValueKind.String)return GameSetupValidation.Reject("whoami.settings_invalid");var word=item.GetString()?.Trim();if(string.IsNullOrWhiteSpace(word)||word.Length>120||!seen.Add(word))return GameSetupValidation.Reject("whoami.settings_invalid");customIdentities.Add(word);}}
-  if(max is <1 or >20||(!usePack&&customIdentities.Count<request.PlayerCount))return GameSetupValidation.Reject("whoami.settings_invalid");
+  if(max is <1 or >20)return GameSetupValidation.Reject("whoami.settings_invalid");
+  if(!usePack&&customIdentities.Count<request.PlayerCount)return GameSetupValidation.Reject("whoami.not_enough_identities");
   return GameSetupValidation.Accept(preset,JsonSerializer.SerializeToElement(new{limitAttempts,maxAttempts=max,showHints=hints,usePack,customIdentities}));
  }
  public GameStartResult Start(GameStartContext context,JsonElement settings){
@@ -34,7 +35,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
   var players=context.Participants.Select((p,i)=>new Player(p.MemberId,p.DisplayName,identities[i],false,0)).ToArray();
   var max=settings.TryGetProperty("maxAttempts",out var a)&&a.TryGetInt32(out var parsed)?parsed:5;
   var hints=!settings.TryGetProperty("showHints",out var h)||h.ValueKind==JsonValueKind.True;
-  var limitAttempts=settings.TryGetProperty("limitAttempts",out var limit)&&limit.ValueKind==JsonValueKind.True;
+  var limitAttempts=!settings.TryGetProperty("limitAttempts",out var limit)||limit.ValueKind==JsonValueKind.True;
   var state=new State("playing",players,max,hints,limitAttempts,null);
   return new(true,null,JsonSerializer.SerializeToElement(state,Options),[new("whoami.started",JsonSerializer.SerializeToElement(new{playerCount=players.Length}))]);
  }
