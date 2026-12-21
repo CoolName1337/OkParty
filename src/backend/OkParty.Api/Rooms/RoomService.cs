@@ -99,7 +99,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
         var playerCount = room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            + (!hostIsBigScreen ? 1 : 0);
+            + (hostParticipates && !hostIsBigScreen ? 1 : 0);
         var settings = request.Settings.ValueKind == JsonValueKind.Undefined
             ? JsonDocument.Parse("null").RootElement.Clone()
             : request.Settings.Clone();
