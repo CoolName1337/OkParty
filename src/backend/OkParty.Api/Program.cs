@@ -667,7 +667,39 @@ rooms.MapPost("/{code}/return-to-lobby", async (string code, IRoomRepository rep
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/leave", async (string code, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, IGameSessionRepository sessions, HttpContext http, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
+    if (initial is null) return Results.NotFound();
+    var initialMember = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (initialMember is null) return Results.Forbid();
+
+    await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
+    var room = await repository.GetByIdAsync(initial.Id, ct);
+    if (room is null) return Results.NotFound();
+    var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+    if (member is null) return Results.NotFound();
+
+    try
+    {
+        if (member.MemberId == room.HostMemberId)
+        {
+            room.Close(member.MemberId);
+            await sessions.DeleteAsync(room.Id, ct);
+            await repository.DeleteAsync(room, ct);
+            return Results.Ok(new { closed = true });
+        }
+
+        room.Leave(member.MemberId);
+        await repository.SaveAsync(room, ct);
+        return Results.Ok(new { left = true });
+    }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+
+rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, IGameSessionRepository sessions, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -681,8 +713,9 @@ rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, I
     try
     {
         room.Close(member.MemberId);
-        await repository.SaveAsync(room, ct);
-        return Results.Ok(new { status = room.Status.ToString() });
+        await sessions.DeleteAsync(room.Id, ct);
+        await repository.DeleteAsync(room, ct);
+        return Results.Ok(new { closed = true });
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
