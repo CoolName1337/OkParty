@@ -211,8 +211,10 @@ public sealed class Room
         Status = RoomStatus.Closed;
     }
 
-    private int PlayerCount => _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-        + (GameSetup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+    private int PlayerCount => string.Equals(GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
+        ? _members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
+        : _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
+            + (GameSetup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
 
     private int EffectiveMaximumPlayers(int? platformMaximumPlayers) =>
         Math.Min(GameSetup.MaximumPlayers, platformMaximumPlayers ?? GameSetup.MaximumPlayers);
