@@ -308,6 +308,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string; games
   const create = async (contentPackIds: string[] = []) => {
     const preset=game?.presets[0];
     if(!game || !preset) { setSheet(s=>s==="full"?"peek":s); return setError("Для этого режима пока нет доступного формата запуска."); }
+    if(game.definition.gameId==="jeopardy" && contentPackIds.length===0){setSheet("peek");setError("Для «Своей игры» сначала выбери или создай табло в Studio.");return;}
     if(!name.trim()) { setSheet(s=>s==="full"?"peek":s); return setError("Укажи имя игрока перед созданием комнаты."); }
     setBusy(true);setError("");
     try {
