@@ -63,8 +63,8 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         var contestants = context.Participants.Select(p => new Contestant(p.MemberId, p.DisplayName, 0)).ToArray();
         if (contestants.Length is < 2 or > 12) return StartReject("jeopardy.requires_two_to_twelve_players");
         var packs = context.ContentPacks?.Where(p => p.ContentTypeId == "jeopardy.board").ToArray() ?? [];
-        if (packs.Length == 0) return StartReject("jeopardy.board_required");
-        var categories = packs.SelectMany(ReadCategories).ToArray();
+        if (packs.Length != 1) return StartReject("jeopardy.board_required");
+        var categories = ReadCategories(packs[0]).ToArray();
         if (categories.Length is < 2 or > 8 || categories.Any(c => c.Questions.Length is < 3 or > 6))
             return StartReject("jeopardy.board_invalid");
         var state = new State("board", categories, contestants, null, null, null, null,
