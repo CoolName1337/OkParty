@@ -466,7 +466,18 @@ const translations:Record<string,string>={
   "game.settings_must_be_object": "Game settings must be an object.",
   "game.spectators_not_supported": "Spectators aren't supported in this mode.",
   "content.whoami.identities_invalid": "This card pack is invalid.",
-  "content.whoami.identity_invalid": "Each card must contain a unique, non-empty name."
+  "content.whoami.identity_invalid": "Each card must contain a unique, non-empty name.",
+  "Лимит попыток": "Attempt limit",
+  "завершили": "completed",
+  "После последней неверной догадки игрок проигрывает.": "A player loses after their final incorrect guess.",
+  "Использовать пак": "Use a pack",
+  "Выключи, чтобы ведущий задал слова вручную для игроков.": "Turn this off to let the host enter custom words for players.",
+  "СВОИ СЛОВА · ОДНО НА СТРОКУ": "CUSTOM WORDS · ONE PER LINE",
+  "Введи минимум по одному слову на игрока…": "Enter at least one word per player…",
+  "Укажи минимум по одному уникальному слову на каждого игрока.": "Enter at least one unique word for each player.",
+  "Лимит исчерпан · проигрыш": "Limit reached · eliminated",
+  "Ты проиграл(а)!": "You've lost!",
+  "Лимит попыток исчерпан. Твоё слово:": "You've run out of attempts. Your word was:"
 };
 const dynamicPrefixes:[string,string][]=[
  ["Команда ","Team "],["ВОПРОС ","QUESTION "],["Вопрос ","Question "],["Подтвердить ответ (","Submit answer ("],["ВАРИАНТЫ · ","OPTIONS · "],["ПРОВЕРКА РАУНДА · ","TURN REVIEW · "],["Ожидаем подтверждения игрока ","Waiting for player confirmation: "],["Выбрать команду для ","Choose a team for "],["Команды для ","Teams for "],["Название команды ","Team name "],["Название ","Name "],["Настройки ","Settings "],["Паки для ","Packs for "],["Вопрос ","Question "],["Вопросов ","Questions "],["Вариант ","Option "],["Победила ","Won by "],["Победитель — ","Winner — "],["Счёт: ","Score: "],["Попыток: ","Attempts: "],["Лимит: ","Limit: "],["Удалить ","Remove "],["Твой ответ за ","Your answer in "],["Бонус за скорость: +","Speed bonus: +"],["Бонус за серию: +","Streak bonus: +"],[" · нужно ещё "," · need "],[" · для "," · for "],["версия ","version "],["обновлён ","updated "]
@@ -491,6 +502,7 @@ function translateText(value:string):string {
    .replace(/^(\d+) наборов$/,"$1 packs")
    .replace(/^(\d+) вопросов$/,"$1 questions")
    .replace(/^(\d+) \/ (\d+) угадали$/,"$1 / $2 guessed")
+   .replace(/^(\d+) \/ (\d+) завершили$/,"$1 / $2 completed")
    .replace(/^(\d+) \/ (\d+) ответили$/,"$1 / $2 answered")
    .replace(/^ПАК · (.+)$/,"PACK · $1");
  return out;

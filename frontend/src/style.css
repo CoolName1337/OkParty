@@ -2019,3 +2019,26 @@ body.lobby-sheet-open{overflow:hidden}
 @keyframes whoami-card-reveal{0%{opacity:.6;transform:rotateY(80deg) scale(.96)}100%{opacity:1;transform:none}}
 @media(max-width:680px){.lobby-screen .room-lobby-general .room-lobby-code{font-size:clamp(21px,7vw,30px)}.whoami-bigscreen-feed{padding:14px}.whoami-guess-history li{grid-template-columns:30px minmax(0,1fr);gap:8px}.whoami-guess-history em{grid-column:2;text-align:left}}
 @media(prefers-reduced-motion:reduce){.whoami-big-screen .whoami-card.guessed,.whoami-guess-history li{animation:none!important}}
+
+.whoami-card.lost{border-color:#8b5141;background:#2b211d}.whoami-card.lost small,.whoami-lost-label{color:#ffad8d!important}.whoami-player-lost{border-color:#8b5141}.whoami-player-lost strong{color:#ffad8d}@media(max-width:720px){.whoami-guess form input{height:56px;font-size:17px;padding:0 16px}.whoami-guess form .button{min-height:52px}}
+
+
+/* WhoAmI player-driven word preparation */
+.whoami-preparation{width:min(100%,760px);margin:clamp(24px,5vh,56px) auto;padding:clamp(24px,4vw,42px);border:1px solid var(--line,rgba(255,255,255,.12));border-radius:24px;background:var(--surface,rgba(255,255,255,.035));text-align:center}
+.whoami-preparation-icon{width:58px;height:58px;margin:0 auto 18px;display:grid;place-items:center;border-radius:18px;background:rgba(160,125,255,.13);color:#bca4ff}
+.whoami-preparation h2{margin:10px 0;font-size:clamp(24px,4vw,34px)}
+.whoami-preparation>p{max-width:560px;margin:0 auto 24px;color:var(--muted,#a8a5b0);line-height:1.6}
+.whoami-preparation-progress{height:9px;overflow:hidden;border-radius:99px;background:rgba(255,255,255,.1);margin:22px 0 10px}
+.whoami-preparation-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#9874ff,#55d6bd);transition:width .3s ease}
+.whoami-preparation>small{color:var(--muted,#a8a5b0)}
+.whoami-word-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:28px auto 0;max-width:520px;text-align:left}
+.whoami-word-form label{grid-column:1/-1;font-weight:700}
+.whoami-word-form input{grid-column:1/-1;width:100%;min-height:58px;padding:0 18px;border:1px solid var(--line,rgba(255,255,255,.16));border-radius:14px;background:rgba(0,0,0,.18);color:inherit;font:inherit}
+.whoami-word-form button{min-height:52px;justify-content:center}
+.whoami-word-form button:only-of-type{grid-column:1/-1}
+.whoami-word-submitted{display:flex;align-items:center;justify-content:center;gap:10px;margin:26px auto 0;padding:15px 18px;border-radius:14px;background:rgba(85,214,189,.1);color:#75e3c9;font-weight:700}
+.whoami-preparation-players{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin:26px 0 0}
+.whoami-preparation-players span{display:flex;align-items:center;gap:7px;padding:8px 12px;border-radius:99px;background:rgba(255,255,255,.055);font-size:13px;color:var(--muted,#a8a5b0)}
+.whoami-preparation-players i{width:7px;height:7px;border-radius:50%;background:#a8a5b0}
+.whoami-preparation-players i.ready{background:#55d6bd;box-shadow:0 0 0 3px rgba(85,214,189,.13)}
+@media(max-width:560px){.whoami-preparation{margin:18px auto;padding:22px 16px;border-radius:19px}.whoami-word-form{grid-template-columns:1fr}.whoami-word-form button{grid-column:1/-1}.whoami-preparation-players{gap:7px}.whoami-preparation-players span{font-size:12px}}
