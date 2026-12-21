@@ -29,8 +29,6 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         if (preset is null) throw new ArgumentException("Unknown game preset.");
         if (preset.MinimumPlayers > platformMaximumPlayers)
             throw new ArgumentException("billing.room_player_limit_game_minimum");
-        if (preset.MinimumPlayers > platformMaximumPlayers)
-            throw new ArgumentException("billing.room_player_limit_game_minimum");
 
         var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
         var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
@@ -94,6 +92,8 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         var preset = game.Presets.FirstOrDefault(x =>
             string.Equals(x.PresetId, presetId, StringComparison.OrdinalIgnoreCase));
         if (preset is null) throw new ArgumentException("Unknown game preset.");
+        if (preset.MinimumPlayers > platformMaximumPlayers)
+            throw new ArgumentException("billing.room_player_limit_game_minimum");
 
         var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
         var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
