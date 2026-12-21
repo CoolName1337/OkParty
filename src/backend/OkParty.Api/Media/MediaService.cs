@@ -44,6 +44,7 @@ public sealed class MediaService(
         var now=DateTimeOffset.UtcNow;
         await using var connection=await dataSource.OpenConnectionAsync(ct);
         await using var transaction=await connection.BeginTransactionAsync(ct);
+        var storageWriteStarted = false;
         try
         {
             await using (var ownerLock = new NpgsqlCommand(
@@ -62,6 +63,7 @@ public sealed class MediaService(
                     throw new MediaValidationException("billing.media.storage_limit_reached");
             }
 
+            storageWriteStarted = true;
             await storage.SaveAsync(storageKey,input,ct);
             await using var command=new NpgsqlCommand("""
                 INSERT INTO media_assets(id,owner_user_id,storage_key,original_file_name,content_type,size_bytes,sha256,created_at)
@@ -80,7 +82,8 @@ public sealed class MediaService(
         }
         catch
         {
-            await storage.DeleteAsync(storageKey,CancellationToken.None);
+            if (storageWriteStarted)
+                await storage.DeleteAsync(storageKey,CancellationToken.None);
             throw;
         }
         return new MediaAssetResponse(id,fileName,contentType,file.Length,hash,now);
