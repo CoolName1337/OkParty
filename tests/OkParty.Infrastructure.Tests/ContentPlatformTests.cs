@@ -34,7 +34,7 @@ public sealed class ContentPlatformTests
             await user.ExecuteNonQueryAsync();
         }
 
-        var service = new ContentService(dataSource, new ContentTypeRegistry([new AliasWordsContentType()]));
+        var service = new ContentService(dataSource, new ContentTypeRegistry([new AliasWordsContentType()]), new OkParty.Api.Billing.EntitlementService(dataSource));
         using var firstPayload = JsonDocument.Parse("""
             {"words":[{"text":"Банан","difficulty":"easy","category":"Еда"},{"text":"Шрек"}]}
             """);
@@ -71,6 +71,35 @@ public sealed class ContentPlatformTests
     }
 
     [Fact]
+    public async Task Free_plan_cannot_create_more_than_three_content_packs()
+    {
+        await using var dataSource = await CreateDatabaseAsync();
+        var ownerId = Guid.NewGuid();
+        await using (var user = dataSource.CreateCommand(
+            "INSERT INTO users (id, email, display_name) VALUES (@id, @email, @name)"))
+        {
+            user.Parameters.AddWithValue("id", ownerId);
+            user.Parameters.AddWithValue("email", $"{ownerId}@example.test");
+            user.Parameters.AddWithValue("name", "Pack author");
+            await user.ExecuteNonQueryAsync();
+        }
+
+        var service = new ContentService(dataSource, new ContentTypeRegistry([new AliasWordsContentType()]),
+            new OkParty.Api.Billing.EntitlementService(dataSource));
+        using var payload = JsonDocument.Parse("""{"words":[{"text":"Космос"}]}""");
+        for (var index = 1; index <= 3; index++)
+            await service.CreateAsync(ownerId,
+                new CreateContentRequest("alias.words", $"Пак {index}", null, payload.RootElement),
+                CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<ContentValidationException>(() =>
+            service.CreateAsync(ownerId,
+                new CreateContentRequest("alias.words", "Четвёртый пак", null, payload.RootElement),
+                CancellationToken.None));
+        Assert.Equal("billing.content.pack_limit_reached", error.ErrorCode);
+    }
+
+    [Fact]
     public async Task Alias_content_rejects_duplicate_words_and_stale_version_updates()
     {
         await using var dataSource = await CreateDatabaseAsync();
@@ -84,7 +113,7 @@ public sealed class ContentPlatformTests
             await user.ExecuteNonQueryAsync();
         }
 
-        var service = new ContentService(dataSource, new ContentTypeRegistry([new AliasWordsContentType()]));
+        var service = new ContentService(dataSource, new ContentTypeRegistry([new AliasWordsContentType()]), new OkParty.Api.Billing.EntitlementService(dataSource));
         using var duplicatePayload = JsonDocument.Parse("""
             {"words":[{"text":"Банан"},{"text":" банан "}]}
             """);
