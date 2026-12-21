@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { BookOpen, Check, Flag, RotateCcw } from "lucide-react";
 import type { Member } from "./ui-models";
 
-type Player = { memberId: string; displayName: string; identity: string | null; guessed: boolean; attempts: number };
+type Player = { memberId: string; displayName: string; identity: string | null; guessed: boolean; attempts: number; lastGuess?: string | null; guessOrder?: number | null };
+type GuessEntry = { memberId: string; displayName: string; guess: string; correct: boolean; attempt: number; order?: number | null };
 export type WhoAmIState = {
   phase: "playing" | "completed";
   players: Player[];
   maxAttempts: number;
   showHints: boolean;
   winnerMemberId?: string | null;
+  guessHistory?: GuessEntry[] | null;
 };
 
 export default function WhoAmIGameRenderer({
@@ -46,10 +48,26 @@ export default function WhoAmIGameRenderer({
           <article className={"whoami-card " + (player.guessed ? "guessed" : "")} key={player.memberId}>
             <strong>{player.displayName}{player.memberId === me.memberId && !big ? " · это ты" : ""}</strong>
             {!big && <span>{player.identity ?? "Твоя карточка скрыта"}</span>}
-            {player.guessed && <small><Check size={13}/> Угадал(а)</small>}
+            {big && player.guessed && <span className="whoami-revealed-word">{player.identity ?? "Слово раскрыто"}</span>}
+            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? `${player.guessOrder}-й(ая) угадал(а)` : "Угадал(а)"}</small>}
           </article>
         ))}
       </section>
+
+      {big && (
+        <section className="whoami-bigscreen-feed" aria-live="polite">
+          <div className="whoami-feed-heading"><div><span className="eyebrow">LIVE · ДОГАДКИ</span><h2>Кто уже угадал?</h2></div><span>{active.guessHistory?.length ?? 0} попыток</span></div>
+          {!active.guessHistory?.length ? <p className="whoami-feed-empty">Пока никто не сделал первую догадку…</p> : (
+            <ol className="whoami-guess-history">{active.guessHistory.map((entry,index)=>(
+              <li className={entry.correct ? "is-correct" : "is-wrong"} key={`${entry.memberId}-${entry.attempt}-${index}`}>
+                <span className="whoami-guess-sequence">{index+1}</span>
+                <div className="whoami-guess-copy"><strong>{entry.displayName}</strong><span>предположил(а): <b>{entry.guess}</b></span></div>
+                <em>{entry.correct ? `Угадал(а) · место ${entry.order}` : "Не угадал(а)"}</em>
+              </li>
+            ))}</ol>
+          )}
+        </section>
+      )}
 
       {done ? (
         <section className="whoami-finish">
