@@ -147,6 +147,7 @@ const translations:Record<string,string>={
   "Пока никто не сделал первую догадку…": "No one has made the first guess yet…",
   "предположил(а):": "guessed:",
   "Угадал(а) · место": "Correct · place",
+  "Угадал(а) ·": "Correct ·",
   "Не угадал(а)": "Incorrect",
   "Слово раскрыто": "Word revealed",
   "Место": "Place",
