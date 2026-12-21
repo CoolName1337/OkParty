@@ -384,7 +384,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             current.Contestants, current.ActiveCategoryIndex, current.ActiveQuestionIndex, Question = projectedQuestion,
             current.BuzzedMemberId, current.SecretHolderMemberId, current.HighBidderMemberId, current.CurrentWager,
             current.LockedOutMemberIds, current.DueAt, current.BuzzWindowSeconds, current.AnswerWindowSeconds,
-            current.WrongAnswerPenalty, current.Phase == "paused", current.PausedRemainingSeconds, IsHost = isHost, MyBuzzed = current.BuzzedMemberId == viewer.MemberId,
+            current.WrongAnswerPenalty, IsPaused = current.Phase == "paused", PausedRemainingSeconds = current.PausedRemainingSeconds, IsHost = isHost, MyBuzzed = current.BuzzedMemberId == viewer.MemberId,
             CanBuzz = !isHost && current.Phase == "buzzing" && current.BuzzedMemberId is null &&
                 !current.LockedOutMemberIds.Contains(viewer.MemberId, StringComparer.Ordinal),
             CanPassSecret = !isHost && current.Phase == "secret-passing" && current.SecretHolderMemberId == viewer.MemberId,
@@ -494,5 +494,6 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         Category[] Categories, Contestant[] Contestants, int? ActiveCategoryIndex, int? ActiveQuestionIndex,
         Question? ActiveQuestion, string? BuzzedMemberId, string? SecretHolderMemberId, string? HighBidderMemberId,
         int CurrentWager, string[] LockedOutMemberIds, Submission[] Submissions, DateTimeOffset? DueAt,
-        int BuzzWindowSeconds, int AnswerWindowSeconds, bool WrongAnswerPenalty, bool Revealed);
+        int BuzzWindowSeconds, int AnswerWindowSeconds, bool WrongAnswerPenalty, bool Revealed,
+        string? PausedPhase = null, int? PausedRemainingSeconds = null);
 }
