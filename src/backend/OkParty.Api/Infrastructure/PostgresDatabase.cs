@@ -493,7 +493,7 @@ public static class PostgresDatabase
               SET description = 'Maximum shared media storage in bytes across all owned packs'
               WHERE entitlement_key = 'media.storage_bytes';
             UPDATE entitlement_definitions
-              SET description = 'Download file quality: standard optimized copy, enhanced copy when available, or original uploaded file'
+              SET description = 'Download access tier (standard, high, original); file quality processing is not implemented yet'
               WHERE entitlement_key = 'media.download.quality';
             """;
         await using var checkBillingLimits = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 7)", connection, transaction);
