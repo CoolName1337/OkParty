@@ -62,7 +62,7 @@ public sealed class EntitlementService(NpgsqlDataSource dataSource)
     private async Task<EntitlementSnapshot> ResolveCoreAsync(Guid? userId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(ResolveSql);
-        command.Parameters.AddWithValue("user_id", userId is Guid value ? value : DBNull.Value);
+        command.Parameters.AddWithValue("user_id", userId ?? Guid.Empty);
         await using var reader = await command.ExecuteReaderAsync(ct);
 
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
