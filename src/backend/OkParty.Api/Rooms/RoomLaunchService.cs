@@ -1,4 +1,5 @@
 using OkParty.Api.Games;
+using OkParty.Api.Billing;
 using OkParty.Api.Media;
 using OkParty.Contracts.Games;
 using OkParty.Domain.Rooms;
@@ -36,17 +37,6 @@ public sealed class RoomLaunchService(
             participants.Count, hostParticipatesAsPlayer, room.GameSetup.AllowSpectators, room.GameSetup.Settings);
         if (!validation.IsValid) return LaunchRoomResult.Conflict(validation.ErrorCode ?? "game.setup_invalid");
 
-        var startedAt = DateTimeOffset.UtcNow;
-        var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt,
-            room.GameSetup.ContentPacks?.Select(x => new GameContentPackSnapshot(
-                x.ContentId, x.ContentTypeId ?? "alias.words", x.Version, x.SchemaVersion, x.Title,
-                x.Payload.HasValue && x.Payload.Value.ValueKind != System.Text.Json.JsonValueKind.Undefined
-                    ? x.Payload.Value.Clone()
-                    : System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone(),
-                x.Words,
-                x.Cards?.Select(card => new AliasCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray()),
-            validation.NormalizedSettings);
-        if (!gameResult.Accepted) return LaunchRoomResult.Conflict(gameResult.ErrorCode ?? "game.start_rejected");
         var hostIdentityId = room.Members.Single(x => x.MemberId == room.HostMemberId).IdentityId;
         var entitlementSnapshot = hostIdentityId is null
             ? null
@@ -58,6 +48,18 @@ public sealed class RoomLaunchService(
                 : 6;
         try { room.Start(requesterMemberId, platformMaximumPlayers); }
         catch (InvalidOperationException ex) { return LaunchRoomResult.Conflict(ex.Message); }
+
+        var startedAt = DateTimeOffset.UtcNow;
+        var gameResult = module.Start(new GameStartContext(room.Id, participants, startedAt,
+            room.GameSetup.ContentPacks?.Select(x => new GameContentPackSnapshot(
+                x.ContentId, x.ContentTypeId ?? "alias.words", x.Version, x.SchemaVersion, x.Title,
+                x.Payload.HasValue && x.Payload.Value.ValueKind != System.Text.Json.JsonValueKind.Undefined
+                    ? x.Payload.Value.Clone()
+                    : System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone(),
+                x.Words,
+                x.Cards?.Select(card => new AliasCardSnapshot(card.Text, card.ForbiddenWords)).ToArray())).ToArray()),
+            validation.NormalizedSettings);
+        if (!gameResult.Accepted) return LaunchRoomResult.Conflict(gameResult.ErrorCode ?? "game.start_rejected");
 
         var session = new GameSession(room.Id, module.GameId, module.ContractVersion, 1,
             startedAt, gameResult.InitialState.Clone(), gameResult.Events);
