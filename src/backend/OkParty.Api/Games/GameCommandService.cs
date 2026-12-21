@@ -43,7 +43,8 @@ public sealed class GameCommandService(
         if (room.Status != RoomStatus.InGame) return new(false, "room.not_in_game", null, null);
         var member = room.Members.SingleOrDefault(x => x.MemberId == memberId);
         var isHostControl = request.CommandType.StartsWith("alias.host.", StringComparison.Ordinal)
-            || request.CommandType.StartsWith("quiz.host.", StringComparison.Ordinal);
+            || request.CommandType.StartsWith("quiz.host.", StringComparison.Ordinal)
+            || request.CommandType.StartsWith("whoami.host.", StringComparison.Ordinal);
         var isPlayingMember = member is not null && !member.IsBigScreen &&
             (member.Role == RoomRole.Player || member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer);
         if (member is null || isHostControl && member.Role != RoomRole.Host || !isHostControl && !isPlayingMember)
