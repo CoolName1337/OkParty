@@ -248,7 +248,6 @@ const translations:Record<string,string>={
   "Настройки игры": "Game settings",
   "Выйти из комнаты": "Leave room",
   "Закрыть комнату": "Close room",
-  "Подтвердить": "Confirm",
   "УЧАСТНИКИ КОМНАТЫ": "ROOM MEMBERS",
   "Игроки": "Players",
   "ТЫ": "YOU",
