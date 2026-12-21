@@ -23,6 +23,7 @@ The initial implementation is a **modular monolith**: one deployable backend wit
 A room has a stable platform-owned core: identity, room code, QR/join information, host, members, connection state, lifecycle, and selected game setup. Each game contributes its own preset, settings, player limits, participation rules, capabilities, and (where needed) game-specific roles. Those game-specific concerns must not leak into the shared room model.
 
 See:
+- [Billing and monetization architecture](docs/billing/architecture.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Room model and game-specific configuration](docs/architecture/room-model.md)
 - [Platform foundation](docs/platform-foundation.md)
