@@ -134,7 +134,7 @@ public sealed class Room
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
-        var isPlayingHost = member.Role == RoomRole.Host && !member.IsBigScreen;
+        var isPlayingHost = member.Role == RoomRole.Host && GameSetup.HostParticipatesAsPlayer && !member.IsBigScreen;
         if ((member.Role != RoomRole.Player && !isPlayingHost) || member.IsBigScreen)
             throw new InvalidOperationException("Only participating players can choose a team.");
         _members[index] = member with { TeamId = teamId };
