@@ -102,8 +102,8 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         if (commandType == "jeopardy.buzz")
         {
             if (host || playerIndex < 0) return Reject(state, "platform.not_a_player");
-            if (current.Phase != "buzzing") return Reject(state, "jeopardy.buzzer_closed");
             if (current.BuzzedMemberId is not null) return Reject(state, "jeopardy.already_claimed");
+            if (current.Phase != "buzzing") return Reject(state, "jeopardy.buzzer_closed");
             if (current.DueAt is null || context.ReceivedAt > current.DueAt) return Reject(state, "jeopardy.buzzer_closed");
             if (current.LockedOutMemberIds.Contains(context.MemberId, StringComparer.Ordinal)) return Reject(state, "jeopardy.locked_out");
             return Accept(current with { Phase = "answering", BuzzedMemberId = context.MemberId,
