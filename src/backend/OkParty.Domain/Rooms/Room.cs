@@ -106,7 +106,7 @@ public sealed class Room
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
-        if (role == RoomRole.Player && member.Role != RoomRole.Player && !member.IsBigScreen && PlayerCount >= GameSetup.MaximumPlayers)
+        if (role == RoomRole.Player && member.Role != RoomRole.Player && !member.IsBigScreen && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
         _members[index] = member with { Role = role, TeamId = role == RoomRole.Player ? member.TeamId : null };
     }
