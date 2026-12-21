@@ -252,7 +252,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             value.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out result);
     }
     private static bool Int(JsonElement value, string name, int min, int max) => TryInt(value, name, out var n) && n >= min && n <= max;
-    private static bool Bool(JsonElement value, string name) => value.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False;
+    private static bool Bool(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False;
     private static int IntValue(JsonElement value, string name, int fallback) => TryInt(value, name, out var n) ? n : fallback;
     private static bool BoolValue(JsonElement value, string name, bool fallback) => value.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : fallback;
 
