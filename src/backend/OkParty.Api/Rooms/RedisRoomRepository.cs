@@ -32,6 +32,16 @@ public sealed class RedisRoomRepository(IConnectionMultiplexer redis) : IRoomRep
         await _db.StringSetAsync(RoomKey(room.Id), JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions));
     }
 
+    public async Task DeleteAsync(Room room, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const string script = """
+            if redis.call('GET', KEYS[2]) == ARGV[1] then redis.call('DEL', KEYS[2]) end
+            return redis.call('DEL', KEYS[1])
+            """;
+        await _db.ScriptEvaluateAsync(script, [RoomKey(room.Id), CodeKey(room.Code)], [room.Id]);
+    }
+
     public async Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
