@@ -92,7 +92,7 @@ public sealed class RoomLaunchService(
         var module = games.GetModule(session.GameId);
         if (module is null) return null;
         var member = room.Members.Single(x => x.MemberId == memberId);
-        var viewerRole = session.GameId == "jeopardy" && member.Role == RoomRole.Host ? "Host" : member.IsBigScreen ? "BigScreen" : member.Role.ToString();
+        var viewerRole = session.GameId == "jeopardy" ? member.GameRole ?? "none" : member.IsBigScreen ? "BigScreen" : member.Role.ToString();
         var projected = module.ProjectState(session.State, new GameViewer(memberId, viewerRole));
         projected = mediaProjector.Project(projected, room.Id, memberId);
         return new GameSessionResponse(session.RoomId, session.GameId, session.ContractVersion, session.Version, session.StartedAt, projected);
