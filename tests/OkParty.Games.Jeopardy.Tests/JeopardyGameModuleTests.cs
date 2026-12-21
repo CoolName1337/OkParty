@@ -106,15 +106,17 @@ public sealed class JeopardyGameModuleTests
     }
 
     [Fact]
-    public void HostCannotBuzzAndPlayerCannotSelectBoardQuestions()
+    public void PlayersCanSelectBoardQuestionsButCannotUseHostCommandsOrBuzz()
     {
         var state = Start().InitialState;
-        var playerSelect = Command(state, "p1", "Player", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
-        Assert.False(playerSelect.Accepted);
-        Assert.Equal("platform.host_only", playerSelect.ErrorCode);
+        var hostOnlySelect = Command(state, "p1", "Player", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
+        Assert.False(hostOnlySelect.Accepted);
+        Assert.Equal("platform.host_only", hostOnlySelect.ErrorCode);
 
-        var selected = SelectQuestion(state);
-        var hostBuzz = Command(selected, "host", "Host", "jeopardy.buzz");
+        var playerSelect = Command(state, "p1", "Player", "jeopardy.select", new { categoryIndex = 0, questionIndex = 0 });
+        Assert.True(playerSelect.Accepted);
+
+        var hostBuzz = Command(playerSelect.State, "host", "Host", "jeopardy.buzz");
         Assert.False(hostBuzz.Accepted);
         Assert.Equal("platform.not_a_player", hostBuzz.ErrorCode);
     }
