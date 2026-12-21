@@ -20,7 +20,8 @@ public sealed class JeopardyBoardContentType : IContentTypeDefinition
         var categoryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var category in categories.EnumerateArray())
         {
-            if (!category.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.String ||
+            if (category.ValueKind != JsonValueKind.Object ||
+                !category.TryGetProperty("title", out var title) || title.ValueKind != JsonValueKind.String ||
                 string.IsNullOrWhiteSpace(title.GetString()) || title.GetString()!.Length > 80 ||
                 !categoryNames.Add(title.GetString()!.Trim()) ||
                 !category.TryGetProperty("questions", out var questions) || questions.ValueKind != JsonValueKind.Array ||
