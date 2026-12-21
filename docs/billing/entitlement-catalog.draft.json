@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "status": "draft",
+  "currency": "GBP",
+  "plans": {
+    "free": {
+      "price": { "amountMinor": 0, "interval": null },
+      "entitlements": {
+        "room.max_players": 6,
+        "content.max_packs": 3,
+        "media.storage_bytes": 125829120,
+        "media.max_upload_bytes": 10485760,
+        "media.download.quality": "standard",
+        "room.theme.custom": false,
+        "room.theme.premium_catalog": false,
+        "social.effects.extended": false,
+        "social.host_tools.advanced": false,
+        "ads.removal": false,
+        "big_screen.host_tools": false
+      }
+    },
+    "plus": {
+      "price": { "amountMinor": 499, "interval": "month" },
+      "entitlements": {
+        "room.max_players": 10,
+        "content.max_packs": 25,
+        "media.storage_bytes": 5368709120,
+        "media.max_upload_bytes": 104857600,
+        "media.download.quality": "high",
+        "room.theme.custom": true,
+        "room.theme.premium_catalog": true,
+        "social.effects.extended": true,
+        "social.host_tools.advanced": false,
+        "ads.removal": true,
+        "big_screen.host_tools": true
+      }
+    },
+    "pro": {
+      "price": { "amountMinor": 999, "interval": "month" },
+      "entitlements": {
+        "room.max_players": 16,
+        "content.max_packs": 100,
+        "media.storage_bytes": 21474836480,
+        "media.max_upload_bytes": 104857600,
+        "media.download.quality": "original",
+        "room.theme.custom": true,
+        "room.theme.premium_catalog": true,
+        "social.effects.extended": true,
+        "social.host_tools.advanced": true,
+        "ads.removal": true,
+        "big_screen.host_tools": true
+      }
+    },
+    "ultra": {
+      "price": { "amountMinor": null, "interval": null },
+      "entitlements": {
+        "room.max_players": 99,
+        "content.max_packs": 500,
+        "media.storage_bytes": 107374182400,
+        "media.max_upload_bytes": 104857600,
+        "media.download.quality": "original",
+        "room.theme.custom": true,
+        "room.theme.premium_catalog": true,
+        "social.effects.extended": true,
+        "social.host_tools.advanced": true,
+        "ads.removal": true,
+        "big_screen.host_tools": true
+      }
+    }
+  },
+  "oneTimeProducts": {
+    "holiday_pass": {
+      "price": { "amountMinor": 100, "currency": "GBP" },
+      "grantPlan": "pro",
+      "durationSeconds": 86400,
+      "autoRenew": false,
+      "activation": "on_confirmed_payment"
+    }
+  },
+  "notes": [
+    "All prices and quotas are launch hypotheses and must be approved before checkout is enabled.",
+    "room.max_players is a platform cap; the selected game can impose a lower maximum.",
+    "99 is a target cap, not a guarantee that every game supports 99 participants.",
+    "Media quotas are illustrative; align with actual storage and egress cost before launch."
+  ]
+}
