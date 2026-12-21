@@ -1,10 +1,11 @@
 using System.Text.Json;
 using Npgsql;
+using OkParty.Api.Billing;
 using OkParty.Contracts.Content;
 
 namespace OkParty.Api.Content;
 
-public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegistry types, OkParty.Api.Media.MediaService? media = null)
+public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegistry types, EntitlementService entitlements, OkParty.Api.Media.MediaService? media = null)
 {
     public async Task<IReadOnlyList<ContentItemResponse>> ListOwnedAsync(Guid ownerUserId, CancellationToken ct)
     {
@@ -80,8 +81,29 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
 
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
+        var entitlementSnapshot = await entitlements.ResolveAsync(ownerUserId, ct);
+        var packLimit = entitlementSnapshot.Entitlements.TryGetValue("content.max_packs", out var packLimitValue)
+            && packLimitValue.TryGetInt32(out var configuredLimit)
+                ? Math.Clamp(configuredLimit, 0, 100_000)
+                : 3;
+
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var ownerLock = new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock(hashtextextended(@owner_id::text, 0))", connection, transaction))
+        {
+            ownerLock.Parameters.AddWithValue("owner_id", ownerUserId);
+            await ownerLock.ExecuteScalarAsync(ct);
+        }
+        await using (var count = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM content_items WHERE owner_user_id = @owner_id", connection, transaction))
+        {
+            count.Parameters.AddWithValue("owner_id", ownerUserId);
+            var existingPacks = Convert.ToInt32(await count.ExecuteScalarAsync(ct));
+            if (existingPacks >= packLimit)
+                throw new ContentValidationException("billing.content.pack_limit_reached");
+        }
+
         await using (var item = new NpgsqlCommand("""
             INSERT INTO content_items (id, owner_user_id, content_type_id, title, description, visibility, status, current_version, created_at, updated_at)
             VALUES (@id, @owner_id, @type, @title, @description, 'private', 'draft', 1, @now, @now)
