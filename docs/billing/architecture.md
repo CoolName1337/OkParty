@@ -92,6 +92,7 @@ GET /api/v1/account/entitlements is for UI display only. Every protected operati
 - billing_customers: account-to-provider customer mappings.
 - subscriptions: provider subscription, account, plan/price, status, period and cancellation.
 - billing_purchases: one-time orders and fulfillment state.
+- billing_transactions: immutable charge/refund/dispute snapshots with presentment currency, settlement currency, gross/net/tax amounts, FX metadata and invoice reference.
 - entitlement_definitions and entitlement_grants: typed definitions and time-bounded access.
 - usage_counters: account + meter + period; update transactionally.
 - billing_webhook_events: unique provider event ID, payload hash, processing state and timestamps.
