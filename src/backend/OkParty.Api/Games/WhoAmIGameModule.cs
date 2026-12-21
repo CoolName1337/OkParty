@@ -88,7 +88,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
             if (word.Length > 120) return Reject(state, "whoami.word_too_long");
 
             var players = current.Players.ToArray();
-            players[index] = players[index] with { SubmittedWord = word };
+            players[index] = players[index] with { SubmittedWord = word, HasSubmitted = true };
             var ready = players.Count(x => x.SubmittedWord is not null);
             if (ready == players.Length)
             {
@@ -102,7 +102,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
                 {
                     var giver = order[i];
                     var receiver = order[(i + 1) % order.Length];
-                    players[receiver] = players[receiver] with { Identity = players[giver].SubmittedWord, SubmittedWord = null };
+                    players[receiver] = players[receiver] with { Identity = players[giver].SubmittedWord, SubmittedWord = null, HasSubmitted = false };
                 }
                 var playing = current with { Phase = "playing", Players = players, PackWords = Array.Empty<string>() };
                 return Accept(playing, "whoami.game_started", new { playerCount = players.Length });
@@ -171,7 +171,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
         new(true, null, JsonSerializer.SerializeToElement(state, Options), [new(type, JsonSerializer.SerializeToElement(payload))]);
 
     private sealed record Player(string MemberId, string DisplayName, string? Identity, bool Guessed, int Attempts,
-        string? LastGuess = null, int? GuessOrder = null, bool Lost = false, string? SubmittedWord = null);
+        string? LastGuess = null, int? GuessOrder = null, bool Lost = false, string? SubmittedWord = null, bool HasSubmitted = false);
     private sealed record GuessEntry(string MemberId, string DisplayName, string Guess, bool Correct, int Attempt, int? Order, bool Eliminated = false);
     private sealed record State(string Phase, Player[] Players, int MaxAttempts, bool ShowHints, bool LimitAttempts,
         string? WinnerMemberId, GuessEntry[]? GuessHistory = null, string[]? PackWords = null);
