@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { Member } from "./ui-models";
 
 type QuestionMedia={mediaAssetId:string;contentType:string;fileName:string;mediaUrl?:string};
@@ -17,7 +17,7 @@ export default function JeopardyGameRenderer({active,me,isHost,busy,send,onRetur
  if(active.phase==="completed")return <main className="jeopardy-session jeopardy-results"><div className="eyebrow">OKPARTY · СВОЯ ИГРА</div><h1>Игра завершена</h1><div className="jeopardy-leaderboard">{scores.map((p,i)=><div key={p.memberId}><span>{i+1}. {p.displayName}</span><strong>{p.score}</strong></div>)}</div>{isHost&&<button className="button primary" onClick={onReturnToLobby}>Вернуться в комнату</button>}</main>;
  if(active.phase==="board")return <main className={"jeopardy-session "+(me.isBigScreen?"is-big-screen":"is-controller")}>
   <header className="jeopardy-session-header"><div><div className="eyebrow">OKPARTY · СВОЯ ИГРА</div><h1>Выбери вопрос</h1></div><ScoreStrip scores={scores}/></header>
-  <div className="jeopardy-board" style={{"--jeopardy-columns":active.categories.length} as React.CSSProperties}>
+  <div className="jeopardy-board" style={{"--jeopardy-columns":active.categories.length} as CSSProperties}>
    {active.categories.map((category,ci)=><section className="jeopardy-board-category" key={ci}><h2>{category.title}</h2>{category.questions.map((cell,qi)=><button key={qi} disabled={!isHost||busy||cell.used} onClick={()=>send("jeopardy.host.select",{categoryIndex:ci,questionIndex:qi})}>{cell.used?"—":cell.points}</button>)}</section>)}
   </div>{!isHost&&<p className="jeopardy-player-note">Ведущий выбирает вопросы на общем экране. Следи за табло!</p>}
  </main>;
