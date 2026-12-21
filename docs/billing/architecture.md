@@ -1,134 +1,135 @@
-# Billing and monetization architecture
+# Billing and international monetization architecture
 
-Status: proposed implementation baseline (2026-12-21). Product prices and numeric quotas are launch hypotheses, not production promises.
+Status: implementation baseline, 2026-12-21. Prices outside the USD reference market and numeric quotas remain provisional. No live payment provider is configured.
 
 ## Product model
 
-OkParty uses a hybrid model:
-- recurring subscriptions: Free, Plus, Pro, Ultra;
-- one-time time-limited pass: HolidayPass (£1 for 24 hours of Pro-equivalent access);
-- advertising inventory for eligible Free experiences;
-- a provider-neutral payment boundary. Stripe is the first planned provider, not a dependency of the entitlement domain.
+Hybrid monetization:
+- Recurring subscriptions: Free, Plus and Pro.
+- One-time HolidayPass: $1 for 24 hours of Pro-equivalent access.
+- Contextual advertising on eligible Free surfaces.
+- Provider-neutral payment integration with multiple providers and routing by approved market/payment method.
 
-The product sells scale, creation capacity, media quality, room customization and social/co-hosting tools. Core game modes and the ability to join a friend's room should remain accessible.
+| Plan | Reference price | Room capacity | Positioning |
+| --- | ---: | ---: | --- |
+| Free | $0 | 6 | Core games, starter quotas, standard media, ads |
+| Plus | $4.99/month | 16 | Combined former Plus + Pro features: premium media, high-quality downloads, room themes, social effects, larger quotas, advanced Big Screen tools, no ads |
+| Pro | $9.99/month | 99 | Maximum platform room capacity where supported by the game, highest quotas and host tools, no ads |
+| HolidayPass | $1 / 24h | Pro-equivalent | One-time, non-renewing temporary grant |
 
-### Draft plan positioning
+USD prices are reference points requested by the product owner: 499/999/100 minor units. They are not global price promises. Local price points must be explicitly configured and approved. Do not calculate checkout amounts from live FX. All quotas remain provisional until operational cost review.
 
-| Plan | Draft price | Draft positioning |
-| --- | ---: | --- |
-| Free | £0 | Room capacity 6, starter pack quota, standard media, ads |
-| Plus | £4.99/month | Larger rooms, more packs/storage, high-quality exports, room themes, no ads |
-| Pro | £9.99/month | Room capacity 16, advanced social/co-op features, larger quotas, no ads |
-| Ultra | TBD | Up to 99+ where the selected game/runtime supports it, highest quotas and host tools, no ads |
-| HolidayPass | £1 / 24h | Temporary Pro-equivalent entitlement bundle; one-time purchase, no auto-renewal |
+## International pricing, currency and settlement
 
-All amounts, VAT treatment, billing intervals, quotas and included feature lists must be reviewed before enabling checkout. Ultra's 99+ is a platform ceiling target, not a guarantee that every game supports 99 players.
+Keep these separate:
+1. Display locale — language and formatting.
+2. Market/country — selected from verified billing country and market policy. IP may suggest a default, never prove billing country.
+3. Presentment currency — currency charged to the customer (USD, EUR, GBP, BYN or others only where legally and provider-supported).
+4. Settlement currency — currency paid by the provider to its merchant balance/bank.
+5. Payout jurisdiction — legal merchant entity, bank account and country receiving funds.
+
+billing_prices stores a fixed market/country/locale price, currency and provider mapping. Amounts are integer minor units, never floating point. Currency exponent metadata must handle zero-decimal currencies. Checkout locks the exact price row and stores a price snapshot. Do not silently convert a USD list price into local currency at checkout.
+
+Purchasing-power-adjusted local prices are commercial decisions with tax and fee margins, not just FX conversion. Store effective dates so existing subscribers retain their contracted recurring price until an explicit migration/consent policy applies. Persist presentment and settlement currencies independently.
+
+The first migration seeds only USD reference price points. EUR, GBP, BYN and other currencies are intentionally not invented. Add them after provider onboarding, tax review and price approval.
+
+## Belarus settlement and provider strategy
+
+The intended payout destination is a Belarusian settlement account. This is a merchant onboarding and legal-entity constraint, not a frontend setting. A gateway advertising international card acceptance does not guarantee onboarding for our entity, all card-issuing countries, recurring foreign-card payments, refunds/disputes, settlement to our actual bank, or approval to sell digital subscriptions in every target market.
+
+Stripe is NOT selected. Its official global availability list does not include Belarus as a supported merchant country, and Stripe states that users located in Belarus are not supported. Do not route Belarus-registered merchant revenue through Stripe or use another jurisdiction as a workaround without a genuine eligible entity, local substance, bank account and legal/compliance approval.
+
+Providers to request written offers and API documentation from (not approved integrations):
+- WEBPAY: publicly describes international card acquiring, recurring payments, and BYN/RUB/EUR/USD payment currencies with a Belarusian bank account. Confirm card issuer geography, SaaS subscription underwriting, foreign-card recurring rules, settlement currency, reserves and chargeback terms.
+- PLATIO: publicly describes acquiring, foreign cards and ERIP; international cards appear in its Corporate offering. Confirm recurring billing/tokenization, issuer geography, payout currencies and account eligibility.
+- PayHot: publicly describes recurring payments, ERIP and international cards. Confirm eligible merchant entities, accepted card issuers, fiat payout routes and settlement currencies.
+
+No provider is chosen here. Select only after written confirmation of the actual merchant jurisdiction, beneficial owners, Belarus bank, target card regions, recurring payments, refunds, disputes, tax documents and reserves. Do not design around cryptocurrency as a default workaround.
+
+Market routing is an explicit allowlist by customer country, card issuer region, payment method, provider account status and sanctions/compliance decision. If no approved route exists, checkout is unavailable with a localized explanation. Russia/Belarus-issued cards and sanctioned parties/regions require current legal/provider review; do not promise coverage across the CIS as one market.
 
 ## Core design rules
 
-1. Entitlements are the authorization contract. Features ask for a named capability or quota; application code must not branch on plan names.
-2. Account ownership, not room membership, grants paid benefits. The room host/creator's effective entitlements determine room-wide capacity and room-level presentation. A room must keep working if the host disconnects.
-3. Games remain authoritative about their own limits. Effective room capacity is min(platform entitlement limit, game definition maximum). Launch also validates the game's minimum and maximum.
-4. Join remains frictionless. Guests can join paid-host rooms without buying a plan. A guest creating a room receives Free limits unless the room is transferred to an entitled account under an explicit flow.
-5. Time-limited grants are first-class. HolidayPass is an entitlement grant with starts_at and expires_at, not a fake subscription or plan mutation. It grants the Pro capability bundle for exactly 24 hours after activation.
-6. Provider events are authoritative. Browser redirects never activate a purchase. Verified, idempotently processed provider webhooks update payment/subscription state and entitlement grants.
-7. Fail closed for paid features, fail open for core play. If billing is temporarily unavailable, previously persisted active grants remain usable until their known expiry; core room join/play must not be blocked by a billing outage.
-8. No destructive downgrade. When a quota falls, existing content is retained. Block new uploads/creation over quota and explain how to reduce usage or upgrade.
-9. No ad interruptions during active gameplay. Ad slots are explicit, contextual placements in non-gameplay surfaces. No overlays that obscure controllers, Big Screen game state, or game actions.
-10. Privacy-first advertising. No sensitive-category targeting or game-chat/content-based targeting. Consent, regional rules, age handling, frequency caps and provider policy must be implemented before serving third-party ads.
+1. Entitlements are the authorization contract. Features request named capabilities/quotas; code does not branch on plan names.
+2. Account ownership, not room membership, grants paid benefits. The room host/creator's entitlements determine room-wide capacity and presentation. Guests may join paid-host rooms for free.
+3. Games own their own limits. Effective room capacity is min(platform entitlement, selected game's maximum). Enforce at room creation, join and launch. Big Screen devices do not count as human players.
+4. HolidayPass is a time-bounded grant, not a plan mutation or subscription. It starts only after confirmed payment and expires exactly 24 hours later.
+5. Verified, idempotently processed provider webhooks update payment state and grants. Browser redirects never activate purchases.
+6. Paid features fail closed; core play fails open. Persisted grants remain valid until known expiry during billing outages.
+7. Downgrades never delete content. Block new usage over quota and explain options.
+8. No ads during active gameplay. Use explicit non-gameplay placements only.
+9. Advertising is privacy-first: no sensitive-category targeting or game-chat/content targeting. Consent, regional rules, age handling and frequency caps are prerequisites.
+10. Taxes, disclosures and cancellation are country-aware. Review VAT/GST/sales tax, digital services, renewal notices, refunds and consumer withdrawal rights.
 
 ## Entitlement vocabulary
 
-Use stable keys, not plan names. Initial keys:
-- room.max_players (integer quota)
-- content.max_packs (integer quota)
-- media.storage_bytes (integer quota)
-- media.max_upload_bytes (integer quota)
-- media.download.quality (enum: standard/high/original)
+- room.max_players (integer)
+- content.max_packs (integer)
+- media.storage_bytes (integer)
+- media.max_upload_bytes (integer)
+- media.download.quality (standard/high/original)
 - room.theme.custom (boolean)
 - room.theme.premium_catalog (boolean)
-- social.effects.extended (boolean; all effects need mute/report/safety controls)
+- social.effects.extended (boolean; effects require mute/report/safety controls)
 - social.host_tools.advanced (boolean)
 - ads.removal (boolean)
 - big_screen.host_tools (boolean)
 
-The catalog is data-driven. Unknown keys must not silently grant access. Quotas are evaluated against current usage and the requested operation.
+Unknown keys never grant access. Numeric quotas use the highest active grant; booleans are enabled if any active grant enables them; quality uses standard < high < original. New non-monotonic entitlement types need explicit merge rules.
 
 ## Effective entitlement resolution
 
-Resolve grants for an account from its current subscription (active or explicitly supported grace state), active one-time purchases (HolidayPass), and future promotional/admin grants.
+Resolve the account's baseline from its current active subscription, or Free if none exists, then merge active purchase/promotion/admin grants. A grant stores source, entitlement key, typed JSON value, start, expiry and revocation metadata. HolidayPass adds the Pro bundle temporarily without changing the recurring plan.
 
-A grant contains source, entitlement key, typed value, start, expiry, and revocation metadata. Resolution is deterministic: for boolean features, any active grant can enable; for numeric quotas, use the highest active value; for enum quality, use the highest rank. Never trust client-supplied plan names or entitlement values.
+GET /api/v1/account/entitlements is for UI display only. Every protected operation must resolve entitlements on the server.
 
-Room creation/configuration stores the host account identity as owner and resolves room.max_players on the server. The selected game definition supplies its own maximum. The API returns the effective maximum to the client. At join and launch, enforce the same server-side result. Do not count Big Screen display devices as players.
+## Persistence model
 
-## Persistence model (PostgreSQL)
+- billing_plans and plan_entitlements: stable plan catalog and capabilities.
+- billing_prices: fixed market/country/locale prices, presentment currency, minor-unit amount, provider/account mapping, settlement currency and tax behavior.
+- billing_provider_accounts and billing_provider_routes: approved merchant accounts and explicit market/payment-method routing.
+- billing_customers: account-to-provider customer mappings.
+- subscriptions: provider subscription, account, plan/price, status, period and cancellation.
+- billing_purchases: one-time orders and fulfillment state.
+- entitlement_definitions and entitlement_grants: typed definitions and time-bounded access.
+- usage_counters: account + meter + period; update transactionally.
+- billing_webhook_events: unique provider event ID, payload hash, processing state and timestamps.
+- billing_price_books: market/currency/locale grouping.
 
-- billing_plans: stable plan code, display metadata, active flag.
-- billing_prices: provider-neutral price points, currency, interval, provider price reference, effective dates.
-- billing_customers: account-to-provider customer mapping.
-- subscriptions: provider subscription ID, account, plan/price, status, period boundaries, cancellation state.
-- billing_purchases: one-time orders and fulfillment state (HolidayPass and future add-ons).
-- entitlement_definitions: key, value type, validation metadata.
-- plan_entitlements: plan-to-entitlement values.
-- entitlement_grants: account grants from subscription, purchase, promotion or admin source, with effective dates.
-- usage_counters: account + meter + period counters; use transactional updates for quota enforcement.
-- billing_webhook_events: provider event ID unique per provider, payload hash, processing state, timestamps and error.
-- ad_placements / ad_impressions only if OkParty owns serving and measurement. Prefer a provider adapter and minimal event retention; do not store unnecessary personal profiles.
-
-Use UUID account references and foreign keys. Monetary values are integer minor units plus ISO currency code; never floating-point money. Store provider payloads only when necessary, restrict access, and apply retention limits.
+Use UUID account references and foreign keys. Money is integer minor units plus ISO currency code. Never infer settlement currency from presentment currency. Restrict provider payload access and retention.
 
 ## API boundary (target)
 
-Authenticated account endpoints:
 - GET /api/v1/billing/overview
-- GET /api/v1/billing/plans
+- GET /api/v1/billing/plans?country=...&locale=...
 - POST /api/v1/billing/checkout/subscription
 - POST /api/v1/billing/checkout/holiday-pass
 - POST /api/v1/billing/portal
 - GET /api/v1/billing/transactions
-
-Provider webhook endpoint:
-- POST /api/v1/billing/webhooks/{provider} (signature verification, idempotency, replay protection).
-
-Entitlement endpoint:
-- GET /api/v1/account/entitlements for UI display only. Authorization must always resolve entitlements on the server.
-
-Ads:
-- GET /api/v1/ads/placements/{placementKey} returns a safe placement decision/ad payload or no-fill. It must not be a client-side entitlement authority.
-- Record impressions/clicks with consent and frequency limits; avoid personal data beyond provider-required consent signals.
+- POST /api/v1/billing/webhooks/{provider}
+- GET /api/v1/account/entitlements (implemented for UI display; server authorization remains mandatory)
+- GET /api/v1/ads/placements/{placementKey} (future)
 
 ## Provider boundary
 
-IPaymentProvider owns customer creation, subscription checkout, one-time checkout, portal sessions, webhook signature verification and event normalization. Billing domain services consume normalized events and never depend on Stripe SDK types. Stripe is the first adapter after the core entitlement foundation is tested.
-
-## Suggested module layout
-
-src/backend/OkParty.Api/Billing/
-  BillingEndpoints.cs
-  BillingService.cs
-  SubscriptionService.cs
-  EntitlementService.cs
-  UsageService.cs
-  AdvertisingService.cs
-  IPaymentProvider.cs
-  WebhookEndpoints.cs
-  Models/
+IPaymentProvider owns customer creation, subscription/one-time checkout, portal sessions, webhook signature verification, refunds and normalized provider events. Billing services do not depend on vendor SDK types. Multiple providers can coexist; routing selects only an explicitly enabled provider account. Checkout remains disabled while provider status is pending.
 
 ## Delivery sequence
 
-1. Foundation: entitlement definitions/catalog, persistence migration, resolver, account entitlement endpoint, tests.
-2. Enforcement: pack count/storage/upload/export limits and room capacity, including host identity propagation and game-specific caps.
-3. Billing UI: plan comparison, current grants, usage, HolidayPass activation/purchase entry point.
-4. Advertising: explicit placements, no-gameplay rule, consent/frequency caps, provider adapter and no-fill behavior.
-5. Payments: provider adapter, checkout/portal, webhook verification/idempotency, refunds/cancellation/grace handling.
-6. Production hardening: audit logs, metrics, reconciliation jobs, abuse controls, tax/legal review, load tests.
+1. Foundation: schema, plan/entitlement catalog, resolver and account endpoint (current PR).
+2. Enforcement: room capacity, pack count, storage/upload/download quality and server checks.
+3. Billing UI: plan comparison, local prices, current grants, usage and HolidayPass.
+4. Provider onboarding: written PSP comparison, settlement validation, legal/tax review and route allowlist.
+5. Advertising: placements, consent, frequency caps, no-gameplay rule and no-fill behavior.
+6. Payments: provider adapters, checkout/portal, verified idempotent webhooks, refunds, cancellations, grace handling and reconciliation.
+7. Hardening: audit logs, metrics, fraud/abuse controls, tax/invoice handling and load tests.
 
-## Open product decisions before live checkout
+## Launch blockers
 
-- Confirm Plus and Pro pricing and monthly/annual options.
-- Confirm Plus room cap and exact pack/storage/export quotas.
-- Confirm whether HolidayPass is activated immediately at successful payment or can be stored and activated later. Recommended: activation on confirmed payment, with exact 24-hour expiry.
-- Confirm Ultra pricing and whether it is self-serve or contact/special purchase.
-- Select advertising provider and consent-management approach for UK/EU/other regions.
-- Define the social-effect catalogue and safety controls before enabling effects that target another player.
+- Confirm legal merchant entity, beneficial owners and Belarus bank settlement details.
+- Obtain written PSP confirmation for international card acceptance and recurring SaaS subscriptions.
+- Decide launch countries/card-issuer regions and explicitly exclude unsupported/sanctioned routes.
+- Approve EUR/GBP/BYN and other local prices; decide tax-inclusive/exclusive display rules.
+- Confirm annual subscriptions, renewal notice, cancellation, refund and consumer-rights policies.
+- Approve quotas and HolidayPass activation/expiry/refund behavior.
