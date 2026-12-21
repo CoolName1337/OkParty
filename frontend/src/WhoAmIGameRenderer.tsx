@@ -49,20 +49,20 @@ export default function WhoAmIGameRenderer({
             <strong>{player.displayName}{player.memberId === me.memberId && !big ? " · это ты" : ""}</strong>
             {!big && <span>{player.identity ?? "Твоя карточка скрыта"}</span>}
             {big && player.guessed && <span className="whoami-revealed-word">{player.identity ?? "Слово раскрыто"}</span>}
-            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? `Место ${player.guessOrder}` : "Угадал(а)"}</small>}
+            {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? <><span>Место</span> {player.guessOrder}</> : "Угадал(а)"}</small>}
           </article>
         ))}
       </section>
 
       {big && (
         <section className="whoami-bigscreen-feed" aria-live="polite">
-          <div className="whoami-feed-heading"><div><span className="eyebrow">LIVE · ДОГАДКИ</span><h2>Кто уже угадал?</h2></div><span>{active.guessHistory?.length ?? 0} попыток</span></div>
+          <div className="whoami-feed-heading"><div><span className="eyebrow">LIVE · ДОГАДКИ</span><h2>Кто уже угадал?</h2></div><span>{active.guessHistory?.length ?? 0} <small>попыток</small></span></div>
           {!active.guessHistory?.length ? <p className="whoami-feed-empty">Пока никто не сделал первую догадку…</p> : (
             <ol className="whoami-guess-history">{active.guessHistory.map((entry,index)=>(
               <li className={entry.correct ? "is-correct" : "is-wrong"} key={`${entry.memberId}-${entry.attempt}-${index}`}>
                 <span className="whoami-guess-sequence">{index+1}</span>
                 <div className="whoami-guess-copy"><strong>{entry.displayName}</strong><span>предположил(а): <b>{entry.guess}</b></span></div>
-                <em>{entry.correct ? `Угадал(а) · место ${entry.order}` : "Не угадал(а)"}</em>
+                <em>{entry.correct ? <>Угадал(а) · <span>Место</span> {entry.order}</> : "Не угадал(а)"}</em>
               </li>
             ))}</ol>
           )}
