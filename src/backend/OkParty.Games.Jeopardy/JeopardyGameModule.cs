@@ -204,7 +204,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             if (!host) return Reject(state, "platform.host_only");
             if (current.Phase != "bidding") return Reject(state, "jeopardy.bidding_closed");
             if (current.HighBidderMemberId is null)
-                return Accept(current with { Phase = "review", DueAt = null, Revealed = true }, "jeopardy.no_bids", new { });
+                return Accept(current with { Phase = "review", DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.no_bids", new { });
             return Accept(current with { Phase = "answering", BuzzedMemberId = current.HighBidderMemberId,
                 DueAt = context.ReceivedAt.AddSeconds(current.AnswerWindowSeconds) },
                 "jeopardy.bidding_won", new { memberId = current.HighBidderMemberId, amount = current.CurrentWager });
@@ -331,8 +331,6 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 return AutoSelectQuestion(current, context.ReceivedAt);
             if (current.Phase == "review" && current.Revealed)
                 return AdvanceFromReview(current, context.ReceivedAt);
-            if (current.Phase == "reading")
-                return Reject(state, "jeopardy.reading_has_no_timeout");
             if (current.Phase == "secret-passing")
                 return Accept(current with { Phase = "review", SecretHolderMemberId = null, DueAt = RevealDueAt(current, context.ReceivedAt), Revealed = true }, "jeopardy.secret_timeout", new { });
             if (current.Phase == "buzzing" || current.Phase == "bidding")
