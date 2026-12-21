@@ -2110,3 +2110,22 @@ body.lobby-sheet-open{overflow:hidden}
 .upgrade-modal-actions{justify-content:center}
 .room-capacity-trigger{border:0;border-bottom:1px dashed #d8f36a;background:transparent;color:var(--lime);font:inherit;padding:0 0 2px;cursor:pointer}
 @media(max-width:620px){.billing-modal-actions,.upgrade-modal-actions{flex-direction:column-reverse}.billing-modal-actions .button,.upgrade-modal-actions .button{width:100%}.billing-plan-modal,.upgrade-modal{padding:23px 18px}}
+
+
+/* Unified public catalog page: reuse the in-room mode filters and pack-picker rhythm. */
+.catalog-page-mode-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;margin:4px 0 14px;scrollbar-width:thin}
+.catalog-page-mode-chips button{flex:0 0 auto;white-space:nowrap}
+.catalog-quick-start{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:16px 0;padding:16px 18px;border:1px solid #414438;border-radius:13px;background:#20221b}
+.catalog-quick-start>div{display:grid;gap:5px;min-width:0}
+.catalog-quick-start strong{font:700 15px Manrope,sans-serif;color:#f5f2e9}
+.catalog-quick-start small{color:#99998d;font-size:11px;line-height:1.5}
+.catalog-page-pack-grid{margin-top:16px}
+@media(max-width:680px){.catalog-quick-start{align-items:stretch;flex-direction:column}.catalog-quick-start .button{width:100%}}
+
+/* WhoAmI Big Screen remains a normal vertically scrollable document on TV browsers. */
+.whoami-session-shell.is-big-screen{height:auto;max-height:none;min-height:calc(100dvh - 76px);overflow:visible;flex:1 0 auto}
+body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height:none;min-height:calc(100svh - 76px);overflow:visible}
+.whoami-shell{padding-bottom:clamp(44px,8vh,100px)}
+.whoami-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.whoami-return-button{white-space:nowrap;min-height:48px}
+@media(max-width:680px){.whoami-header{align-items:flex-start}.whoami-header-actions{align-items:flex-end;flex-direction:column;gap:8px}}

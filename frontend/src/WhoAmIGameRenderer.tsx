@@ -45,9 +45,12 @@ export default function WhoAmIGameRenderer({
     <main className={big ? "whoami-shell whoami-big-screen" : "whoami-shell whoami-player"}>
       <header className="whoami-header">
         <div><span className="eyebrow">OKPARTY · WHO AM I?</span><h1>Кто я?</h1></div>
-        {preparing
-          ? <span className="whoami-progress">{readyCount} / {active.players.length} подготовили слова</span>
-          : <span className="whoami-progress">{active.players.filter(player => player.guessed || player.lost).length} / {active.players.length} завершили</span>}
+        <div className="whoami-header-actions">
+          {preparing
+            ? <span className="whoami-progress">{readyCount} / {active.players.length} подготовили слова</span>
+            : <span className="whoami-progress">{active.players.filter(player => player.guessed || player.lost).length} / {active.players.length} завершили</span>}
+          {big && isHost && <button className="button secondary whoami-return-button" disabled={busy} onClick={onReturnToLobby}><RotateCcw size={16}/> В лобби</button>}
+        </div>
       </header>
 
       {preparing ? (
@@ -113,7 +116,6 @@ export default function WhoAmIGameRenderer({
               <Flag size={28}/>
               <h2>Игра завершена!</h2>
               <p>{active.players.map(player => player.displayName + (big ? "" : ": " + (player.identity ?? ""))).join(" · ")}</p>
-              {isHost && <button className="button primary" onClick={onReturnToLobby}><RotateCcw size={16}/> Вернуться в комнату</button>}
             </section>
           ) : !big && own && !own.guessed && !own.lost ? (
             <section className="whoami-guess">

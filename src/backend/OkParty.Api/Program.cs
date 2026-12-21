@@ -821,8 +821,8 @@ rooms.MapPost("/{code}/return-to-lobby", async (string code, IRoomRepository rep
     var member = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
     if (member?.Role != RoomRole.Host) return Results.Forbid();
     var session = await sessions.GetByRoomIdAsync(initial.Id, ct);
-    if (session is null || !session.State.TryGetProperty("phase", out var phase) || phase.GetString() != "completed")
-        return Results.Conflict(new { error = "game.not_completed" });
+    if (session is null)
+        return Results.Conflict(new { error = "game.not_active" });
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();

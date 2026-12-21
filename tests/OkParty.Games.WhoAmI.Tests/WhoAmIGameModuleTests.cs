@@ -74,6 +74,24 @@ public sealed class WhoAmIGameModuleTests
     }
 
     [Fact]
+    public void PlayerView_HidesOwnIdentityButShowsOtherPlayers()
+    {
+        var state = Start().InitialState;
+        state = Submit(state, "p1", "Cat", 1).State;
+        state = Submit(state, "p2", "Dog", 2).State;
+        state = Submit(state, "p3", "Fox", 3).State;
+        var identities = Identities(state);
+
+        var p1View = _module.ProjectState(state, new GameViewer("p1", "Player"));
+        var players = p1View.GetProperty("players").EnumerateArray()
+            .ToDictionary(player => player.GetProperty("memberId").GetString()!, player => player.GetProperty("identity"));
+
+        Assert.Equal(JsonValueKind.Null, players["p1"].ValueKind);
+        Assert.Equal(identities["p2"], players["p2"].GetString());
+        Assert.Equal(identities["p3"], players["p3"].GetString());
+    }
+
+    [Fact]
     public void PackButton_SubmitsARandomPackWordThroughTheSamePreparationFlow()
     {
         var packPayload = JsonDocument.Parse("""{"identities":["Cat","Dog","Fox"]}""").RootElement.Clone();
