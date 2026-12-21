@@ -1,6 +1,7 @@
 using System.Text.Json;
-using OkParty.Api.Content;
+using OkParty.Games.Jeopardy.Content;
 using OkParty.Api.Games;
+using OkParty.Games.Jeopardy;
 using OkParty.Contracts.Games;
 using Xunit;
 
