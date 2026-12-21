@@ -243,12 +243,10 @@ function HomePage({ games, onOpen, tvMode }: { games: Game[]; onOpen: (path: str
   return <main className={tvMode ? "home-layout tv-home-layout tv-home" : "home-layout"}>
     <aside className="catalog-sidebar">
       <div className="catalog-sidebar-heading">КАТАЛОГ</div>
-      <button className="catalog-link active" onClick={() => document.getElementById("popular-modes")?.scrollIntoView({ behavior: "smooth" })}><Gamepad2 size={17}/> Все режимы</button>
+      <button className="catalog-link" onClick={() => onOpen("/catalog")}><Gamepad2 size={17}/> Все режимы</button>
       <div className="catalog-group-label">ИГРЫ</div>
-      {games.map(game => <button key={game.definition.gameId} className={selectedGame === game.definition.gameId ? "catalog-link selected" : "catalog-link"} onClick={() => onOpen(`/catalog/${game.definition.gameId}`)}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
-      <button className="catalog-link catalog-soon" disabled><Users size={16}/> WhoAmI <small>скоро</small></button>
-      
-      <div className="catalog-divider"/>
+      {games.map(game => <button key={game.definition.gameId} className="catalog-link" onClick={() => onOpen(`/catalog?mode=${encodeURIComponent(game.definition.gameId)}`)}><Gamepad2 size={16}/>{game.definition.displayName}</button>)}
+            <div className="catalog-divider"/>
       <button className="catalog-link catalog-soon" disabled><Plus size={16}/> Своя игра <small>скоро</small></button>
 
     </aside>
