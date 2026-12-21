@@ -12,6 +12,18 @@ public sealed class JeopardyGameModuleTests
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-12-21T12:00:00Z");
 
     [Fact]
+    public void CatalogRejectsPresenterParticipationWhenTheGameRequiresASeparateHost()
+    {
+        var catalog = new GameCatalog([_module], [_module], [_module]);
+        using var settings = JsonDocument.Parse("""{"buzzWindowSeconds":8,"answerWindowSeconds":15,"wrongAnswerPenalty":true}""");
+
+        var result = catalog.ValidateSetup("jeopardy", "classic", 2, true, false, settings.RootElement);
+
+        Assert.False(result.IsValid);
+        Assert.Equal("game.host_participation_not_supported", result.ErrorCode);
+    }
+
+    [Fact]
     public void Start_RequiresBoardAndCreatesPublicBoardState()
     {
         var result = Start();
