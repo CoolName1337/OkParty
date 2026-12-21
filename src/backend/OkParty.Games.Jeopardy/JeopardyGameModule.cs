@@ -68,13 +68,13 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         var current = state.Deserialize<State>(Json);
         if (current is null) return Reject(state, "jeopardy.invalid_state");
         if (current.Phase == "completed") return Reject(state, "jeopardy.completed");
-        var host = context.Role == "Host";
+        var host = string.Equals(context.Role, "host", StringComparison.OrdinalIgnoreCase);
         var playerIndex = Array.FindIndex(current.Contestants, p => p.MemberId == context.MemberId);
         var question = current.ActiveQuestion;
 
-        if (commandType == "jeopardy.host.select")
+        if (commandType is "jeopardy.host.select" or "jeopardy.select")
         {
-            if (!host) return Reject(state, "platform.host_only");
+            if (!host && playerIndex < 0) return Reject(state, "platform.not_a_player");
             if (current.Phase != "board") return Reject(state, "jeopardy.question_in_progress");
             if (!TryInt(payload, "categoryIndex", out var category) || !TryInt(payload, "questionIndex", out var cell) ||
                 category < 0 || category >= current.Categories.Length || cell < 0 || cell >= current.Categories[category].Questions.Length)
@@ -299,7 +299,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     {
         var current = state.Deserialize<State>(Json);
         if (current is null) return state.Clone();
-        var isHost = viewer.Role == "Host";
+        var isHost = string.Equals(viewer.Role, "host", StringComparison.OrdinalIgnoreCase);
         var question = current.ActiveQuestion;
         var type = question is null ? "button" : NormalizeType(question.Type);
         var canSeeSecret = question is null || NormalizeType(question.Type) != "secret" || isHost ||
