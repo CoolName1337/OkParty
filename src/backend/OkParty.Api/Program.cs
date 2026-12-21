@@ -197,6 +197,7 @@ app.Use(async (context, next) =>
     if (context.Response.StatusCode is < 200 or >= 300
         || context.Request.Method is "GET" or "HEAD" or "OPTIONS")
         return;
+
     var segments = context.Request.Path.Value?
         .Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
     if (segments.Length < 4
@@ -396,7 +397,8 @@ media.MapGet("/{id:guid}", async (Guid id, HttpContext http, MediaService servic
 {
     var userId = AccountService.GetUserId(http.User);
     if (userId is null) return Results.Unauthorized();
-    var asset = await service.GetOwnedAsync(userId.Value, id, ct);    return asset is null ? Results.NotFound() : Results.Ok(asset);
+    var asset = await service.GetOwnedAsync(userId.Value, id, ct);
+    return asset is null ? Results.NotFound() : Results.Ok(asset);
 });
 media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http, MediaService service, CancellationToken ct) =>
 {
@@ -609,7 +611,8 @@ rooms.MapPut("/{code}/activity", async (
     GuestIdentityService identities, HttpContext http, RoomService service, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
-    if (identity is null) return Results.Unauthorized();    var initial = await repository.GetByCodeAsync(code, ct);
+    if (identity is null) return Results.Unauthorized();
+    var initial = await repository.GetByCodeAsync(code, ct);
     if (initial is null) return Results.NotFound();
     var host = initial.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
     if (host?.Role != RoomRole.Host) return Results.Forbid();
