@@ -120,6 +120,8 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             if (!host) return Reject(state, "platform.host_only");
             if (current.Phase != "answering" || current.BuzzedMemberId is null || current.ActiveQuestion is null)
                 return Reject(state, "jeopardy.no_answer_to_review");
+            if (current.DueAt is null || context.ReceivedAt > current.DueAt)
+                return Reject(state, "jeopardy.answer_window_closed");
             var correct = commandType.EndsWith(".correct", StringComparison.Ordinal);
             var contestants = current.Contestants.ToArray();
             var index = Array.FindIndex(contestants, p => p.MemberId == current.BuzzedMemberId);
