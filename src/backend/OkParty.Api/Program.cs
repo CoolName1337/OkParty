@@ -540,8 +540,6 @@ media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http,
     return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
 });
 
-public sealed record DevBillingPlanRequest(string? PlanCode);
-
 static async Task<int> GetRoomPlayerLimitAsync(EntitlementService entitlements, string? ownerIdentityId, CancellationToken ct)
 {
     if (ownerIdentityId is null) return 6;
@@ -889,3 +887,5 @@ rooms.MapPost("/{code}/close", async (string code, IRoomRepository repository, I
 });
 app.MapHub<RoomHub>("/hubs/rooms");
 app.Run();
+
+public sealed record DevBillingPlanRequest(string? PlanCode);
