@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace OkParty.Domain.Rooms;
 
-public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null);
+public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null, string? GameRole = null);
 public sealed record RoomContentCardSnapshot(string Text, IReadOnlyList<string> ForbiddenWords);
 // Payload is opaque to the platform. Words/Cards remain optional for snapshots written by older Alias builds.
 public sealed record RoomContentPackSnapshot(
@@ -111,6 +111,31 @@ public sealed class Room
         _members[index] = member with { Role = role, TeamId = role == RoomRole.Player ? member.TeamId : null };
     }
 
+    /// <summary>Assigns a game-specific role without changing the member's platform room role.</summary>
+    public void SetGameRole(string requesterMemberId, string memberId, string? gameRole)
+    {
+        EnsureWaiting();
+        EnsureHost(requesterMemberId);
+        SetGameRoleCore(memberId, gameRole);
+    }
+
+    /// <summary>Allows a connected member to choose their own game role in the lobby.</summary>
+    public void SetOwnGameRole(string memberId, string? gameRole)
+    {
+        EnsureWaiting();
+        SetGameRoleCore(memberId, gameRole);
+    }
+
+    private void SetGameRoleCore(string memberId, string? gameRole)
+    {
+        if (gameRole is not null && (string.IsNullOrWhiteSpace(gameRole) || gameRole.Length > 32 ||
+            gameRole.Any(char.IsControl) || gameRole != gameRole.Trim()))
+            throw new InvalidOperationException("Game role must be a valid identifier.");
+        var index = _members.FindIndex(x => x.MemberId == memberId);
+        if (index < 0) throw new InvalidOperationException("Room member was not found.");
+        _members[index] = _members[index] with { GameRole = gameRole?.ToLowerInvariant() };
+    }
+
     public void SetTeam(string requesterMemberId, string memberId, string? teamId)
     {
         EnsureWaiting();
@@ -155,7 +180,7 @@ public sealed class Room
         if (activityChanged)
         {
             for (var i = 0; i < _members.Count; i++)
-                _members[i] = _members[i] with { TeamId = null };
+                _members[i] = _members[i] with { TeamId = null, GameRole = null };
         }
         if (_members.Single(x => x.MemberId == HostMemberId).IsBigScreen || !setup.HostParticipatesAsPlayer)
         {
