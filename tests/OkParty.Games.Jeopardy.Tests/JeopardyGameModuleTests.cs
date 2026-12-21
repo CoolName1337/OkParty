@@ -16,7 +16,7 @@ public sealed class JeopardyGameModuleTests
     public void CatalogRejectsPresenterParticipationWhenTheGameRequiresASeparateHost()
     {
         var catalog = new GameCatalog([_module], [_module], [_module]);
-        using var settings = JsonDocument.Parse("""{"buzzWindowSeconds":8,"answerWindowSeconds":15,"wrongAnswerPenalty":true}""");
+        using var settings = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":false,"buzzWindowSeconds":8,"answerWindowSeconds":15,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""");
 
         var result = catalog.ValidateSetup("jeopardy", "classic", 2, true, false, settings.RootElement);
 
@@ -161,7 +161,9 @@ public sealed class JeopardyGameModuleTests
             {
                 var selected = Command(state, "host", "Host", "jeopardy.host.select", new { categoryIndex = category, questionIndex = question });
                 Assert.True(selected.Accepted);
-                var buzzed = Command(selected.State, "p1", "Player", "jeopardy.buzz");
+                var opened = Command(selected.State, "host", "Host", "jeopardy.host.openBuzzer");
+                Assert.True(opened.Accepted);
+                var buzzed = Command(opened.State, "p1", "Player", "jeopardy.buzz");
                 Assert.True(buzzed.Accepted);
                 var correct = Command(buzzed.State, "host", "Host", "jeopardy.host.correct");
                 Assert.True(correct.Accepted);
@@ -220,7 +222,8 @@ public sealed class JeopardyGameModuleTests
     {
         var auction = StartWithPayload("""{"rounds":[{"title":"Round","categories":[{"title":"Auction","questions":[{"points":200,"type":"button","prompt":"Warm-up","answer":"A"},{"points":100,"type":"wager","prompt":"Q","answer":"A"}]}]}]}""");
         var warmup = Command(auction, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
-        var warmupBuzz = Command(warmup.State, "p2", "Player", "jeopardy.buzz");
+        var warmupOpened = Command(warmup.State, "host", "Host", "jeopardy.host.openBuzzer");
+        var warmupBuzz = Command(warmupOpened.State, "p2", "Player", "jeopardy.buzz");
         var warmupCorrect = Command(warmupBuzz.State, "host", "Host", "jeopardy.host.correct");
         var board = Command(warmupCorrect.State, "host", "Host", "jeopardy.host.next");
         var selected = Command(board.State, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 1 });
@@ -267,7 +270,8 @@ public sealed class JeopardyGameModuleTests
     {
         var state = StartWithPayload("""{"rounds":[{"title":"Round","categories":[{"title":"Wagers","questions":[{"points":200,"prompt":"Warm-up","answer":"A"},{"points":100,"type":"allWager","prompt":"Q","answer":"A"}]}]}]}""");
         var warmup = Command(state, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
-        var buzz = Command(warmup.State, "p2", "Player", "jeopardy.buzz");
+        var warmupOpened = Command(warmup.State, "host", "Host", "jeopardy.host.openBuzzer");
+        var buzz = Command(warmupOpened.State, "p2", "Player", "jeopardy.buzz");
         var correct = Command(buzz.State, "host", "Host", "jeopardy.host.correct");
         var board = Command(correct.State, "host", "Host", "jeopardy.host.next");
         var selected = Command(board.State, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 1 });
@@ -285,13 +289,15 @@ public sealed class JeopardyGameModuleTests
         var state = StartWithPayload("""{"rounds":[{"title":"Round one","categories":[{"title":"One","questions":[{"points":100,"prompt":"Q1","answer":"A1"}]}]},{"title":"Round two","categories":[{"title":"Two","questions":[{"points":200,"prompt":"Q2","answer":"A2"}]}]}],"finalRound":{"title":"Final","question":{"points":500,"prompt":"QF","answer":"AF"}}}""");
         Assert.Equal(3, state.GetProperty("rounds").GetArrayLength());
         var selected = Command(state, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
-        var buzzed = Command(selected.State, "p1", "Player", "jeopardy.buzz");
+        var opened = Command(selected.State, "host", "Host", "jeopardy.host.openBuzzer");
+        var buzzed = Command(opened.State, "p1", "Player", "jeopardy.buzz");
         var correct = Command(buzzed.State, "host", "Host", "jeopardy.host.correct");
         var next = Command(correct.State, "host", "Host", "jeopardy.host.next");
         Assert.Equal(1, next.State.GetProperty("roundIndex").GetInt32());
         Assert.Equal("Round two", next.State.GetProperty("roundTitle").GetString());
         var secondQuestion = Command(next.State, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
-        var secondBuzz = Command(secondQuestion.State, "p1", "Player", "jeopardy.buzz");
+        var secondOpened = Command(secondQuestion.State, "host", "Host", "jeopardy.host.openBuzzer");
+        var secondBuzz = Command(secondOpened.State, "p1", "Player", "jeopardy.buzz");
         var secondCorrect = Command(secondBuzz.State, "host", "Host", "jeopardy.host.correct");
         var finalBoard = Command(secondCorrect.State, "host", "Host", "jeopardy.host.next");
         Assert.True(finalBoard.State.GetProperty("isFinalRound").GetBoolean());
@@ -304,7 +310,7 @@ public sealed class JeopardyGameModuleTests
         using var payloadDocument = JsonDocument.Parse(payload);
         var pack = new GameContentPackSnapshot(Guid.NewGuid(), "jeopardy.board", 1, 1, "Test board", payloadDocument.RootElement.Clone());
         var context = new GameStartContext("room", [new("p1", "Player one"), new("p2", "Player two")], Now, [pack]);
-        using var settings = JsonDocument.Parse("""{"buzzWindowSeconds":8,"answerWindowSeconds":45,"wrongAnswerPenalty":true}""");
+        using var settings = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":false,"buzzWindowSeconds":8,"answerWindowSeconds":45,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""");
         var result = _module.Start(context, settings.RootElement);
         Assert.True(result.Accepted, result.ErrorCode);
         return result.InitialState;
@@ -328,7 +334,7 @@ public sealed class JeopardyGameModuleTests
         var context = new GameStartContext("room", [
             new("p1", "Player one"), new("p2", "Player two"), new("p3", "Player three")
         ], Now, [pack]);
-        using var settings = JsonDocument.Parse("""{"buzzWindowSeconds":8,"answerWindowSeconds":15,"wrongAnswerPenalty":true}""");
+        using var settings = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":false,"buzzWindowSeconds":8,"answerWindowSeconds":15,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""");
         return _module.Start(context, settings.RootElement);
     }
 
@@ -336,7 +342,9 @@ public sealed class JeopardyGameModuleTests
     {
         var result = Command(state, "host", "Host", "jeopardy.host.select", new { categoryIndex = 0, questionIndex = 0 });
         Assert.True(result.Accepted);
-        return result.State;
+        var opened = Command(result.State, "host", "Host", "jeopardy.host.openBuzzer");
+        Assert.True(opened.Accepted);
+        return opened.State;
     }
 
     private GameCommandResult Command(JsonElement state, string memberId, string role, string type, object? payload = null, DateTimeOffset? receivedAt = null)
