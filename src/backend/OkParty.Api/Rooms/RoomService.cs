@@ -8,13 +8,16 @@ using OkParty.Contracts.Content;
 
 namespace OkParty.Api.Rooms;
 
-public sealed class RoomService(IRoomRepository repository, GameCatalog games, ContentPublishingService content)
+public sealed class RoomService(IRoomRepository repository, GameCatalog games, ContentPublishingService content, EntitlementService entitlements)
 {
     public async Task<Room> CreateAsync(CreateRoomRequest request, GuestIdentity identity, Guid? ownerUserId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.GameId) || string.IsNullOrWhiteSpace(request.HostDisplayName))
             throw new ArgumentException("GameId and host display name are required.");
 
+        var entitlementSnapshot = await entitlements.ResolveForIdentityAsync(ownerIdentityId, ct);
+        var ownerUserId = entitlementSnapshot.UserId;
+        var platformMaximumPlayers = ReadPlayerLimit(entitlementSnapshot);
         var game = games.Find(request.GameId.Trim());
         if (game is null) throw new ArgumentException("Unknown game.");
         var presetId = string.IsNullOrWhiteSpace(request.PresetId)
@@ -70,7 +73,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
 
     public async Task UpdateActivityAsync(
         Room room, string requesterMemberId, UpdateRoomActivityRequest request,
-        Guid? ownerUserId, CancellationToken ct)
+        string ownerIdentityId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.GameId))
             throw new ArgumentException("GameId is required.");
@@ -118,7 +121,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
 
         room.UpdateGameSetup(requesterMemberId, new RoomGameSetup(
             game.Definition.GameId, preset.PresetId, preset.MinimumPlayers, preset.MaximumPlayers,
-            hostParticipates, allowSpectators, validation.NormalizedSettings, contentPacks));
+            hostParticipates, allowSpectators, validation.NormalizedSettings, contentPacks), platformMaximumPlayers);
     }
 
     public static RoomResponse ToResponse(Room room, string? publicBaseUrl)
@@ -132,6 +135,11 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
             room.GameSetup.ContentPacks?.Select(pack => new RoomContentPackResponse(
                 pack.ContentId, pack.ContentTypeId ?? "alias.words", pack.Version, pack.Title)).ToArray());
     }
+
+    private static int ReadPlayerLimit(EntitlementSnapshot snapshot) =>
+        snapshot.Entitlements.TryGetValue("room.max_players", out var value) && value.TryGetInt32(out var limit)
+            ? Math.Clamp(limit, 1, 99)
+            : 6;
 
     private static string CreateCode()
     {
