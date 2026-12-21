@@ -109,7 +109,7 @@ public sealed class ContentPlatformTests
             await user.ExecuteNonQueryAsync();
         }
 
-        var service = new ContentService(dataSource, new ContentTypeRegistry([new AliasWordsContentType()]), new OkParty.Api.Billing.EntitlementService(dataSource));
+        var service = new ContentService(dataSource, new ContentTypeRegistry([new AliasWordsContentType()]));
         using var duplicatePayload = JsonDocument.Parse("""
             {"words":[{"text":"Банан"},{"text":" банан "}]}
             """);
