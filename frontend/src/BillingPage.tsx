@@ -156,10 +156,10 @@ export default function BillingPage({ locale, account, onBack }: { locale: Local
   const qualityLabel = quality === "original" ? t.original : quality === "high" ? t.high : t.standard;
   const qualityDescription = quality === "original" ? t.qualityOriginal : quality === "high" ? t.qualityHigh : t.qualityStandard;
   const featureRows: Record<PlanCode, string[]> = {
-    free: [`6 · ${t.players}`, `120 MB · ${t.storage}`, t.standard, t.no],
-    holidaypass: [t.proName, t.hours24, t.included],
-    plus: [`16 · ${t.players}`, `10 GB · ${t.storage}`, t.high, t.themes, t.effects, t.ads],
-    pro: [`99* · ${t.players}`, `20 GB · ${t.storage}`, t.original, t.themes, t.effects, t.ads]
+    free: [`6 · ${t.players}`, `120 MB · ${t.storage}`, `10 MB · ${t.upload}`, `${t.quality}: ${t.standard}`, `${t.ads}: ${t.no}`],
+    holidaypass: [t.proName, t.hours24, `20 GB · ${t.storage}`, `${t.ads}: ${t.yes}`],
+    plus: [`16 · ${t.players}`, `10 GB · ${t.storage}`, `100 MB · ${t.upload}`, `${t.quality}: ${t.high}`, t.themes, t.effects, `${t.ads}: ${t.yes}`],
+    pro: [`99* · ${t.players}`, `20 GB · ${t.storage}`, `100 MB · ${t.upload}`, `${t.quality}: ${t.original}`, t.themes, t.effects, `${t.ads}: ${t.yes}`]
   };
   const planDetails: Record<PlanCode, string[]> = locale === "ru" ? {
     free: ["До 6 игроков в комнате", "120 MB общего медиахранилища", "Загрузка файлов до 10 MB", "Обычный уровень доступа к скачиванию", "Реклама в поддерживаемых местах приложения"],
