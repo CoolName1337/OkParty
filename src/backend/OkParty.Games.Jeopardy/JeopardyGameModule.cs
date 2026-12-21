@@ -148,7 +148,12 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
                 current.Contestants.Any(p => p.MemberId == requestedHolder) ? requestedHolder :
                 type == "secret" ? current.Contestants[(current.RoundIndex + category + cell) % current.Contestants.Length].MemberId : null;
             var phase = type switch { "wager" => "bidding", "secret" => "secret-passing", "all" or "allWager" => "all-answering", _ => "reading" };
-            DateTimeOffset? due = type is "all" or "allWager" ? context.ReceivedAt.AddSeconds(current.AnswerWindowSeconds) : null;
+            DateTimeOffset? due = type switch
+            {
+                "all" or "allWager" => context.ReceivedAt.AddSeconds(current.AnswerWindowSeconds),
+                "button" => null,
+                _ => context.ReceivedAt.AddSeconds(current.BuzzWindowSeconds)
+            };
             var next = current with { Phase = phase, Categories = categories, ActiveCategoryIndex = category,
                 ActiveQuestionIndex = cell, ActiveQuestion = selected, BuzzedMemberId = null,
                 SecretHolderMemberId = holder, HighBidderMemberId = null, CurrentWager = 0,
@@ -452,7 +457,12 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
             categories[categoryIndex] = categories[categoryIndex] with { Questions = questions };
             var type = NormalizeType(selected.Type);
             var phase = type switch { "wager" => "bidding", "secret" => "secret-passing", "all" or "allWager" => "all-answering", _ => "reading" };
-            DateTimeOffset? due = type is "all" or "allWager" ? now.AddSeconds(state.AnswerWindowSeconds) : null;
+            DateTimeOffset? due = type switch
+            {
+                "all" or "allWager" => now.AddSeconds(state.AnswerWindowSeconds),
+                "button" => null,
+                _ => now.AddSeconds(state.BuzzWindowSeconds)
+            };
             var holder = type == "secret" ? state.Contestants[(state.RoundIndex + categoryIndex + questionIndex) % state.Contestants.Length].MemberId : null;
             var next = state with { Phase = phase, Categories = categories, ActiveCategoryIndex = categoryIndex,
                 ActiveQuestionIndex = questionIndex, ActiveQuestion = selected, BuzzedMemberId = null,
