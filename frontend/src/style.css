@@ -2322,3 +2322,15 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .j2-editor .media-asset-picker-actions .button{border-color:#4b563c;background:#252d20;color:#d7f66d}
 .j2-editor .media-asset-picker-actions .button:disabled{opacity:.45}
 .j2-editor .j2-question-card .field{margin:0}
+
+
+/* Jeopardy controller roles and host-only controls */
+.member-game-roles{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+.member-game-roles label{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted,#8b8b8b);white-space:nowrap}
+.member-game-roles input{accent-color:var(--accent,#b7f36b);width:14px;height:14px}
+.jeopardy-host-toolbar{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding:12px 0}
+.jeopardy-paused-banner{display:flex;align-items:center;justify-content:center;gap:16px;padding:14px 18px;margin:12px 0;border:1px solid rgba(255,190,80,.35);border-radius:14px;background:rgba(255,190,80,.08)}
+.jeopardy-score-adjust{display:inline-flex;gap:4px;margin-left:8px}
+.jeopardy-score-adjust button{width:24px;height:24px;border:1px solid var(--line,rgba(255,255,255,.15));border-radius:7px;background:transparent;color:inherit;cursor:pointer}
+.jeopardy-score-adjust button:hover{background:rgba(255,255,255,.1)}
+@media(max-width:700px){.member-game-roles{width:100%;margin:6px 0 0}.jeopardy-host-toolbar{position:sticky;bottom:8px;z-index:2;background:var(--surface,#171717)}}
