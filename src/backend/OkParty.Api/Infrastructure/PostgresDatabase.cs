@@ -216,11 +216,17 @@ public static class PostgresDatabase
                 id uuid PRIMARY KEY,
                 plan_code varchar(32) NULL REFERENCES billing_plans(code),
                 product_code varchar(64) NULL,
+                market_code varchar(32) NOT NULL DEFAULT 'global',
                 country_code char(2) NULL,
+                display_locale varchar(16) NOT NULL DEFAULT 'en',
                 currency_code char(3) NOT NULL,
                 amount_minor bigint NOT NULL CHECK (amount_minor >= 0),
                 billing_interval varchar(16) NOT NULL CHECK (billing_interval IN ('month', 'year', 'one_time')),
                 provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL DEFAULT 'pending',
+                settlement_currency_code char(3) NULL,
+                tax_behavior varchar(16) NOT NULL DEFAULT 'unspecified'
+                    CHECK (tax_behavior IN ('unspecified', 'inclusive', 'exclusive')),
                 provider_price_reference text NULL,
                 valid_from timestamptz NOT NULL DEFAULT now(),
                 valid_until timestamptz NULL,
@@ -228,8 +234,36 @@ public static class PostgresDatabase
                 CHECK ((plan_code IS NOT NULL) <> (product_code IS NOT NULL))
             );
             CREATE INDEX ix_billing_prices_lookup
-                ON billing_prices (plan_code, country_code, currency_code, valid_from DESC)
+                ON billing_prices (plan_code, market_code, country_code, currency_code, valid_from DESC)
                 WHERE is_active = true;
+
+            CREATE TABLE billing_provider_accounts (
+                provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL,
+                merchant_country_code char(2) NOT NULL,
+                settlement_currency_code char(3) NOT NULL,
+                account_status varchar(16) NOT NULL DEFAULT 'pending'
+                    CHECK (account_status IN ('pending', 'active', 'restricted', 'disabled')),
+                capabilities jsonb NOT NULL DEFAULT '{}'::jsonb,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (provider_code, provider_account_code)
+            );
+
+            CREATE TABLE billing_provider_routes (
+                id uuid PRIMARY KEY,
+                market_code varchar(32) NOT NULL,
+                customer_country_code char(2) NULL,
+                payment_method_code varchar(40) NOT NULL,
+                provider_code varchar(40) NOT NULL,
+                provider_account_code varchar(80) NOT NULL,
+                priority integer NOT NULL DEFAULT 100,
+                is_enabled boolean NOT NULL DEFAULT false,
+                FOREIGN KEY (provider_code, provider_account_code)
+                    REFERENCES billing_provider_accounts(provider_code, provider_account_code)
+            );
+            CREATE INDEX ix_billing_provider_routes_lookup
+                ON billing_provider_routes (market_code, customer_country_code, payment_method_code, priority)
+                WHERE is_enabled = true;
 
             CREATE TABLE billing_customers (
                 id uuid PRIMARY KEY,
@@ -394,14 +428,14 @@ public static class PostgresDatabase
             -- USD is the initial reference market. Other currencies/markets are configured
             -- explicitly after provider and settlement onboarding; no FX is guessed here.
             INSERT INTO billing_prices
-                (id, plan_code, country_code, currency_code, amount_minor, billing_interval, provider_code)
+                (id, plan_code, market_code, country_code, display_locale, currency_code, amount_minor, billing_interval, provider_code, provider_account_code, settlement_currency_code)
             VALUES
-                ('10000000-0000-0000-0000-000000000001', 'plus', 'US', 'USD', 499, 'month', 'unconfigured'),
-                ('10000000-0000-0000-0000-000000000002', 'pro', 'US', 'USD', 999, 'month', 'unconfigured');
+                ('10000000-0000-0000-0000-000000000001', 'plus', 'north-america', 'US', 'en-US', 'USD', 499, 'month', 'unconfigured', 'pending', 'USD'),
+                ('10000000-0000-0000-0000-000000000002', 'pro', 'north-america', 'US', 'en-US', 'USD', 999, 'month', 'unconfigured', 'pending', 'USD');
             INSERT INTO billing_prices
-                (id, product_code, country_code, currency_code, amount_minor, billing_interval, provider_code)
+                (id, product_code, market_code, country_code, display_locale, currency_code, amount_minor, billing_interval, provider_code, provider_account_code, settlement_currency_code)
             VALUES
-                ('10000000-0000-0000-0000-000000000003', 'holiday_pass', 'US', 'USD', 100, 'one_time', 'unconfigured')
+                ('10000000-0000-0000-0000-000000000003', 'holiday_pass', 'north-america', 'US', 'en-US', 'USD', 100, 'one_time', 'unconfigured', 'pending', 'USD')
             ON CONFLICT (id) DO NOTHING;
             """;
         await using var checkBilling = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 6)", connection, transaction);
