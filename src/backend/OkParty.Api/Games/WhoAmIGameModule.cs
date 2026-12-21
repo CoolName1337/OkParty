@@ -57,7 +57,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
         var max = settings.TryGetProperty("maxAttempts", out var a) && a.TryGetInt32(out var parsed) ? parsed : 5;
         var hints = !settings.TryGetProperty("showHints", out var h) || h.ValueKind == JsonValueKind.True;
         var limit = !settings.TryGetProperty("limitAttempts", out var l) || l.ValueKind == JsonValueKind.True;
-        var state = new State("preparing", players, max, hints, limit, null, null, packWords.ToArray());
+        var state = new State("preparing", players, max, hints, limit, null, null, packWords.ToArray(), packWords.Count > 0);
         return new(true, null, JsonSerializer.SerializeToElement(state, Options),
             [new("whoami.preparation_started", JsonSerializer.SerializeToElement(new { playerCount = players.Length, hasPackWords = packWords.Count > 0 }))]);
     }
@@ -174,7 +174,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
         string? LastGuess = null, int? GuessOrder = null, bool Lost = false, string? SubmittedWord = null, bool HasSubmitted = false);
     private sealed record GuessEntry(string MemberId, string DisplayName, string Guess, bool Correct, int Attempt, int? Order, bool Eliminated = false);
     private sealed record State(string Phase, Player[] Players, int MaxAttempts, bool ShowHints, bool LimitAttempts,
-        string? WinnerMemberId, GuessEntry[]? GuessHistory = null, string[]? PackWords = null);
+        string? WinnerMemberId, GuessEntry[]? GuessHistory = null, string[]? PackWords = null, bool HasPackWords = false);
 }
 
 public sealed class WhoAmIIdentitiesContentType : IContentTypeDefinition
