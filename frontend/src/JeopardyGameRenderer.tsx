@@ -16,9 +16,9 @@ export type JeopardyState={
  submissions?:Submission[];revealed:boolean;
 };
 type Command="jeopardy.host.select"|"jeopardy.buzz"|"jeopardy.host.correct"|"jeopardy.host.wrong"|"jeopardy.host.reveal"|"jeopardy.host.next"|"jeopardy.bid"|"jeopardy.host.closeBidding"|"jeopardy.secret.pass"|"jeopardy.answer.submit"|"jeopardy.host.grade";
-type Props={active:JeopardyState;me:Member;isHost:boolean;busy:boolean;locale:"ru"|"en";send:(type:Command,payload?:Record<string,unknown>)=>void;onReturnToLobby:()=>void};
+type Props={active:JeopardyState;me:Member;isHost:boolean;canReturnToLobby?:boolean;busy:boolean;locale:"ru"|"en";send:(type:Command,payload?:Record<string,unknown>)=>void;onReturnToLobby:()=>void};
 const mechanics=(type:string,en:boolean)=>{const labels:Record<string,string>={button:en?"Buzz first":"На кнопку",wager:en?"Auction":"Со ставкой",secret:en?"Secret hand-off":"Секрет",all:en?"Everyone answers":"Для всех",allWager:en?"Everyone + wager":"Для всех со ставкой"};return labels[type]??(en?"Question":"Вопрос");};
-export default function JeopardyGameRenderer({active,me,isHost,busy,locale,send,onReturnToLobby}:Props){
+export default function JeopardyGameRenderer({active,me,isHost,canReturnToLobby=false,busy,locale,send,onReturnToLobby}:Props){
  const en=locale==="en"; const t=en?{
   game:"OKPARTY · JEOPARDY",completed:"Game over",choose:"Choose a question",first:"Buzz first",answering:"Player answering",review:"Answer review",playerNote:"Choose a question from your controller, or wait for the host.",
   hostBuzz:"Players can buzz now. The first player gets to answer.",buzz:"BUZZ!",buzzed:"YOU BUZZED!",used:"ATTEMPT USED",sayAnswer:"Answer out loud. The host will confirm the result.",
@@ -42,7 +42,7 @@ export default function JeopardyGameRenderer({active,me,isHost,busy,locale,send,
  const allGraded=submissions.length===active.contestants.length&&submissions.every(s=>s.correct!==null); const canAdvance=!allMode||allGraded;
  const maxStake=(memberId:string)=>Math.max(current?.points??100,active.contestants.find(p=>p.memberId===memberId)?.score??0);
  const questionLabel=useMemo(()=>mechanics(type,en),[type,en]);
- if(active.phase==="completed")return <main className="jeopardy-session jeopardy-results"><div className="eyebrow">{t.game}</div><h1>{t.completed}</h1><div className="jeopardy-leaderboard">{scores.map((p,i)=><div key={p.memberId}><span>{i+1}. {p.displayName}</span><strong>{p.score}</strong></div>)}</div>{isHost&&<button className="button primary" onClick={onReturnToLobby}>{t.backLobby}</button>}</main>;
+ if(active.phase==="completed")return <main className="jeopardy-session jeopardy-results"><div className="eyebrow">{t.game}</div><h1>{t.completed}</h1><div className="jeopardy-leaderboard">{scores.map((p,i)=><div key={p.memberId}><span>{i+1}. {p.displayName}</span><strong>{p.score}</strong></div>)}</div>{canReturnToLobby&&<button className="button primary" onClick={onReturnToLobby}>{t.backLobby}</button>}</main>;
  if(active.phase==="board")return <main className={"jeopardy-session "+(me.isBigScreen?"is-big-screen":"is-controller")}>
   <header className="jeopardy-session-header"><div><div className="eyebrow">{isFinalRound?t.final:`${t.round} ${roundIndex+1} · ${roundTitle}`}</div><h1>{t.choose}</h1></div><ScoreStrip scores={scores}/></header>
   <div className="jeopardy-round-progress">{rounds.map((r,i)=><span key={i} className={i===roundIndex?"active":i<roundIndex?"done":""}>{r.title}</span>)}</div>
