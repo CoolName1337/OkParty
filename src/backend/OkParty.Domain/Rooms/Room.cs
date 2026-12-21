@@ -133,6 +133,8 @@ public sealed class Room
             throw new InvalidOperationException("Game role must be a valid identifier.");
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
+        if (_members[index].IsBigScreen && gameRole is not null)
+            throw new InvalidOperationException("A BigScreen display cannot take a game role.");
         _members[index] = _members[index] with { GameRole = gameRole?.ToLowerInvariant() };
     }
 
