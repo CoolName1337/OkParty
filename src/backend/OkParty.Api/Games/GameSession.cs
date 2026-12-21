@@ -42,6 +42,9 @@ public sealed class InMemoryGameSessionRepository : IGameSessionRepository
     {
         cancellationToken.ThrowIfCancellationRequested();
         _sessions.TryRemove(roomId, out _);
+        var prefix = roomId + ":";
+        foreach (var key in _commands.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)))
+            _commands.TryRemove(key, out _);
         return Task.CompletedTask;
     }
 
