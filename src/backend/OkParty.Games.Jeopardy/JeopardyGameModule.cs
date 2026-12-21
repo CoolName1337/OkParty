@@ -118,7 +118,8 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
 
         if (commandType is "jeopardy.host.select" or "jeopardy.select")
         {
-            if (!host && playerIndex < 0) return Reject(state, "platform.not_a_player");
+            if (commandType == "jeopardy.host.select" && !host) return Reject(state, "platform.host_only");
+            if (commandType == "jeopardy.select" && playerIndex < 0) return Reject(state, "platform.not_a_player");
             if (current.Phase != "board") return Reject(state, "jeopardy.question_in_progress");
             if (!TryInt(payload, "categoryIndex", out var category) || !TryInt(payload, "questionIndex", out var cell) ||
                 category < 0 || category >= current.Categories.Length || cell < 0 || cell >= current.Categories[category].Questions.Length)
