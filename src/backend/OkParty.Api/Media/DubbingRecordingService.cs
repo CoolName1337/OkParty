@@ -103,13 +103,15 @@ public sealed class DubbingRecordingService(
         {
             await using var command = dataSource.CreateCommand("""
                 INSERT INTO dubbing_takes
-                    (id, room_id, member_id, storage_key, original_file_name, content_type,
+                    (id, room_id, member_id, scene_index, line_id, storage_key, original_file_name, content_type,
                      size_bytes, sha256, duration_ms, created_at)
-                VALUES (@id, @room, @member, @key, @name, @type, @size, @hash, @duration, now())
+                VALUES (@id, @room, @member, @scene, @line, @key, @name, @type, @size, @hash, @duration, now())
                 """);
             command.Parameters.AddWithValue("id", id);
             command.Parameters.AddWithValue("room", room.Id);
             command.Parameters.AddWithValue("member", memberId);
+            command.Parameters.AddWithValue("scene", sceneIndex);
+            command.Parameters.AddWithValue("line", lineId);
             command.Parameters.AddWithValue("key", storageKey);
             command.Parameters.AddWithValue("name", fileName);
             command.Parameters.AddWithValue("type", contentType);
@@ -127,17 +129,20 @@ public sealed class DubbingRecordingService(
         return new DubbingTakeResponse(id, lineId, sceneIndex, fileName, contentType, file.Length, durationMs, DateTimeOffset.UtcNow);
     }
 
-    public async Task<bool> IsOwnedByMemberAsync(string roomId, string memberId, Guid takeId, CancellationToken ct)
+    public async Task<bool> IsOwnedByMemberAsync(string roomId, string memberId, Guid takeId, string lineId, int sceneIndex, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
             SELECT EXISTS (
                 SELECT 1 FROM dubbing_takes
                 WHERE id = @id AND room_id = @room AND member_id = @member
+                  AND line_id = @line AND scene_index = @scene
             )
             """);
         command.Parameters.AddWithValue("id", takeId);
         command.Parameters.AddWithValue("room", roomId);
         command.Parameters.AddWithValue("member", memberId);
+        command.Parameters.AddWithValue("line", lineId);
+        command.Parameters.AddWithValue("scene", sceneIndex);
         return (bool)(await command.ExecuteScalarAsync(ct))!;
     }
 
