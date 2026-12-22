@@ -2142,3 +2142,30 @@ body.lobby-sheet-open{overflow:hidden}
 .jeopardy-host-answer summary{color:#f8d66d;font-weight:700;cursor:pointer}
 .jeopardy-host-answer strong{display:block;margin-top:12px;font-size:clamp(20px,3vw,30px)}
 .jeopardy-host-answer p{color:#c8d3f1}
+
+
+/* Dubbing module */
+.dubbing-session{width:min(1280px,calc(100% - 32px));margin:24px auto 56px;color:var(--text,#f5f5f5);display:grid;gap:22px}
+.dubbing-header,.dubbing-progress .room-catalog-section-title{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.dubbing-header h1{margin:5px 0 0;font-size:clamp(28px,4vw,46px)}
+.dubbing-phase{border:1px solid var(--line,rgba(255,255,255,.12));border-radius:999px;padding:8px 13px;color:var(--muted,#aaa);font-size:13px}
+.dubbing-stage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);gap:18px;align-items:stretch}
+.dubbing-video{background:#08090c;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:20px;overflow:hidden;min-height:220px;display:grid;place-items:center}
+.dubbing-video video{width:100%;max-height:65vh;aspect-ratio:16/9;object-fit:contain}
+.dubbing-line-panel,.dubbing-role-panel,.dubbing-progress,.dubbing-results{background:var(--surface,rgba(255,255,255,.04));border:1px solid var(--line,rgba(255,255,255,.1));border-radius:20px;padding:22px}
+.dubbing-line-panel h2{font-size:clamp(22px,3vw,34px);line-height:1.25;margin:14px 0}
+.dubbing-line-panel p,.dubbing-role-panel p{color:var(--muted,#aaa)}
+.dubbing-recording-note{padding:14px;border-radius:12px;background:rgba(255,190,70,.09);color:var(--muted,#ddd);font-size:13px;line-height:1.5}
+.dubbing-host-controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.dubbing-role-list{display:grid;gap:9px;margin:18px 0}
+.dubbing-role-list label{display:flex;align-items:center;gap:10px;padding:11px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:12px}
+.dubbing-progress{display:grid;gap:16px}
+.dubbing-progress-row{display:grid;grid-template-columns:minmax(130px,220px) 1fr 48px;gap:14px;align-items:center}
+.dubbing-progress-row>div:first-child{display:grid;gap:3px}.dubbing-progress-row span{font-size:12px;color:var(--muted,#aaa)}
+.dubbing-progress-track{height:9px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+.dubbing-progress-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#8b5cf6,#22c5a5)}
+.dubbing-progress-row>b{text-align:right;font-variant-numeric:tabular-nums}
+.dubbing-results{display:grid;gap:12px}.dubbing-results h2{display:flex;align-items:center;gap:9px}
+.dubbing-take{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.1))}
+.dubbing-take audio{max-width:320px;width:55%}
+@media(max-width:760px){.dubbing-stage{grid-template-columns:1fr}.dubbing-progress-row{grid-template-columns:1fr 42px}.dubbing-progress-track{grid-column:1/-1;grid-row:2}.dubbing-take{align-items:flex-start;flex-direction:column}.dubbing-take audio{width:100%;max-width:none}}
