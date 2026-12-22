@@ -730,7 +730,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     if (requestSequence !== refreshSequence.current) return;
     setRoom(result.room); setMe(result.member);
     if (result.room.status === "InGame") {
-      const current = await api<Session>(`/api/v1/rooms/${code}/game`);
+      const current = await api<{ version: number }>(`/api/v1/rooms/${code}/game`);
       if (requestSequence !== refreshSequence.current) return;
       setSession(current);
     } else setSession(null);
