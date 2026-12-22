@@ -2551,3 +2551,30 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .dubbing-player-layout .dubbing-parallel-line-picker select{background:#11140f;color:#f1f2e9;border-color:#414638}
 .dubbing-player-layout button:focus-visible{outline:2px solid #c4e65c;outline-offset:3px}
 @media(max-width:760px){.dubbing-studio .dubbing-lines-column{max-height:720px}.dubbing-waveform{height:76px}.dubbing-player-layout .dubbing-stem-controls{justify-content:flex-start}.dubbing-player-layout .dubbing-stem-controls input[type=range]{width:100%;max-width:none}}
+
+
+/* Dubbing final render state */
+.dubbing-render-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 24px;
+  margin: 18px 0;
+  border: 1px solid var(--border-subtle, rgba(255,255,255,.12));
+  border-radius: 16px;
+  color: var(--text-primary, inherit);
+}
+.dubbing-render-status span {
+  flex-basis: 100%;
+  text-align: center;
+  color: var(--text-secondary, #999);
+  font-size: .9rem;
+}
+.dubbing-loader {
+  animation: dubbing-loader-spin 1s linear infinite;
+}
+@keyframes dubbing-loader-spin {
+  to { transform: rotate(360deg); }
+}

@@ -69,7 +69,7 @@ public sealed class DubbingCompositionService(
         {
             await using var claim = new NpgsqlCommand("""
                 SELECT id, room_code, scene_index FROM dubbing_render_jobs
-                WHERE status = 'queued' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+                WHERE status = 'queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
                 """, connection, transaction);
             await using var reader = await claim.ExecuteReaderAsync(ct);
             if (!await reader.ReadAsync(ct)) return false;
@@ -89,7 +89,15 @@ public sealed class DubbingCompositionService(
             done.Parameters.AddWithValue("id", jobId);
             await done.ExecuteNonQueryAsync(ct);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            await using var retry = dataSource.CreateCommand("""
+                UPDATE dubbing_render_jobs SET status = 'queued', updated_at = now() WHERE id = @id
+                """);
+            retry.Parameters.AddWithValue("id", jobId);
+            await retry.ExecuteNonQueryAsync(CancellationToken.None);
+            throw;
+        }
         catch (Exception)
         {
             await using var failed = dataSource.CreateCommand("""
