@@ -15,7 +15,7 @@ type DubbingLine = { id: string; roleId: string; text: string; startMs: number; 
 type DubbingAudioStem = { mediaAssetId: string; mediaUrl?: string };
 type DubbingCommand =
   | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit"
-  | "dubbing.host.next" | "dubbing.host.previous";
+  | "dubbing.host.next" | "dubbing.host.previous" | "dubbing.host.finish";
 type DubbingActive = {
   phase: string;
   sceneIndex: number;
@@ -37,6 +37,9 @@ type DubbingActive = {
   progress: { memberId: string; displayName: string; completedLines: number; totalLines: number; percentage: number }[];
   myRecordings: { id: string; mediaAssetId: string; lineId: string; durationMs: number }[];
   results?: { memberId: string; displayName: string; completedLines: number; percentage: number }[] | null;
+  totalLineCount?: number;
+  recordedLineCount?: number;
+  canFinish?: boolean;
   scenes?: { index: number; id: string; title: string; video: { mediaAssetId: string; mediaUrl?: string }; audio?: { background?: DubbingAudioStem | null; dialogue?: DubbingAudioStem | null; backgroundVolume?: number }; roles: { id: string; name: string }[]; lines: DubbingLine[] }[] | null;
 };
 const recorderMime = () => ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find(x => MediaRecorder.isTypeSupported(x)) ?? "";
@@ -161,6 +164,7 @@ export default function DubbingGameRenderer({
   };
   useEffect(() => {
     let cancelled = false;
+    if (me.isBigScreen) return () => { cancelled = true; };
     const buildWaveform = async (url: string | null, startMs: number, endMs: number, setSamples: (samples: number[]) => void) => {
       if (!url || endMs <= startMs) { setSamples([]); return; }
       try {
@@ -194,7 +198,7 @@ export default function DubbingGameRenderer({
       void buildWaveform(lineTakeUrl, 0, lineTake?.durationMs ?? (line.endMs - line.startMs), setTakeWaveform);
     }
     return () => { cancelled = true; };
-  }, [dialogueAudioUrl, video, line?.id, line?.startMs, line?.endMs, lineTakeUrl, lineTake?.durationMs]);
+  }, [dialogueAudioUrl, video, line?.id, line?.startMs, line?.endMs, lineTakeUrl, lineTake?.durationMs, me.isBigScreen]);
 
   useEffect(() => {
     const player = videoRef.current;
@@ -323,14 +327,14 @@ export default function DubbingGameRenderer({
   };
 
   useEffect(() => {
-    if (active.phase !== "recording" || active.paused || !line || recording) return;
+    if (me.isBigScreen || active.phase !== "recording" || active.paused || !line || recording) return;
     if (preservePreviewAfterTakeRef.current) { preservePreviewAfterTakeRef.current = false; return; }
     const player = videoRef.current;
     if (!player) return;
     const startAt = line.startMs / 1000;
     if (Math.abs(player.currentTime - startAt) > 0.4) player.currentTime = startAt;
     void player.play().catch(() => undefined);
-  }, [active.phase, active.scene.id, line?.id, active.paused]);
+  }, [active.phase, active.scene.id, line?.id, active.paused, me.isBigScreen]);
 
   useEffect(() => {
     if (active.paused) {
@@ -387,11 +391,39 @@ export default function DubbingGameRenderer({
     }
   };
 
-  const toggleRole = (roleId: string, checked: boolean) => {
-    setDraftRoleIds(current => checked
-      ? [...current, roleId]
-      : current.filter(id => id !== roleId));
+  const toggleRole = (roleId: string) => {
+    const next = selected.has(roleId) ? draftRoleIds.filter(id => id !== roleId) : [...draftRoleIds, roleId];
+    send("dubbing.roles.select", { roleIds: next });
   };
+  const roleLineCount = (roleId: string) => active.scene.lines.filter(item => item.roleId === roleId).length;
+  const totalLines = active.totalLineCount ?? active.scene.lines.length;
+  const recordedLines = active.recordedLineCount ?? active.progress.reduce((sum, item) => sum + item.completedLines, 0);
+  const teamPercentage = Math.min(100, Math.round(recordedLines * 100 / Math.max(1, totalLines)));
+
+  const autoComposeKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (active.phase !== "completed") { autoComposeKey.current = null; return; }
+    const key = roomCode + ":" + active.sceneIndex;
+    if (autoComposeKey.current === key) return;
+    autoComposeKey.current = key;
+    void composeAll();
+  }, [active.phase, active.sceneIndex, roomCode]);
+
+  if (me.isBigScreen) return <main className="dubbing-session dubbing-player-layout is-big-screen">
+    <header className="dubbing-player-topbar"><div className="dubbing-player-brand"><span className="dubbing-brand-mark">▣</span><strong>{active.scene.title}</strong></div><div className="dubbing-player-counter">{active.phase === "role-selection" ? "РАСПРЕДЕЛЕНИЕ РОЛЕЙ" : active.phase === "recording" ? "ХОД ОЗВУЧКИ" : "РЕЗУЛЬТАТЫ"}</div></header>
+    {active.phase !== "completed" ? <section className="dubbing-bigscreen-progress">
+      <div className="dubbing-bigscreen-heading"><span>{active.phase === "role-selection" ? "Подготовка сцены" : "Озвучка в процессе"}</span><strong>{recordedLines} / {totalLines} реплик</strong></div>
+      <div className="dubbing-progress-track dubbing-team-progress"><i style={{width:teamPercentage+"%"}}/></div>
+      {active.phase === "role-selection" && <div className="dubbing-bigscreen-assignments">{active.scene.roles.map(role => {
+        const owners = active.members.filter(member => member.roleIds.includes(role.id));
+        return <div key={role.id}><strong>{role.name}</strong><span>{roleLineCount(role.id)} реплик</span><small>{owners.map(owner => owner.displayName).join(", ") || "Ожидаем исполнителя"}</small></div>;
+      })}</div>}
+      <div className="dubbing-progress">{active.progress.map(item => <div className="dubbing-progress-row" key={item.memberId}><div><strong>{item.displayName}</strong><span>{item.completedLines} реплик</span></div><div className="dubbing-progress-track"><i style={{width:item.percentage+"%"}}/></div><b>{item.percentage}%</b></div>)}</div>
+      {active.phase === "role-selection" && isHost && <button className="button primary dubbing-begin-button" disabled={busy || (active.participationMode === "by-role" && missingRoles.length > 0)} onClick={() => send("dubbing.host.begin")}><Play size={16}/> Подтвердить роли и начать озвучку</button>}
+      {active.phase === "recording" && isHost && active.canFinish && <button className="button primary dubbing-finish-button" disabled={busy} onClick={() => send("dubbing.host.finish")}><Check size={16}/> Перейти к результату</button>}
+      {active.phase === "recording" && !active.canFinish && <p className="dubbing-bigscreen-hint">Когда все реплики будут озвучены, здесь появится переход к результату.</p>}
+    </section> : <section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>{composing ? "Создаём финальное видео…" : Object.keys(renderUrls).length ? "Видео готово" : "Ожидаем сборку видео…"}</strong><span>Сборка запускается автоматически при переходе к результатам.</span></div>{composeError && <><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={() => void composeAll()}>Повторить сборку</button></>}{completedScenes.map(scene => renderUrls[scene.index] && <div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-" + (scene.index + 1) + ".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
+  </main>;
 
   return <main className={"dubbing-session dubbing-player-layout " + (me.isBigScreen ? "is-big-screen" : "is-controller")}>
     <header className="dubbing-player-topbar"><div className="dubbing-player-brand"><span className="dubbing-brand-mark">▣</span><strong>{active.scene.title}</strong></div><div className="dubbing-player-counter">{active.phase==="recording"?`РЕПЛИКА ${lineNumber}/${displayedLineCount}`:active.phase==="role-selection"?"ПОДГОТОВКА":"РЕЗУЛЬТАТЫ"}</div><div className="dubbing-player-clock">{line?`${Math.max(0,(line.endMs-videoTimeMs)/1000).toFixed(1)} сек`:"—"}</div></header>
@@ -402,7 +434,7 @@ export default function DubbingGameRenderer({
         </div>
         <div className="dubbing-player-subtitle" aria-live="polite">{line?<><span>{roleForLine?.name??"Персонаж"}</span><strong>{line.text}</strong></>:<span>Ожидаем следующую реплику</span>}</div>
         {active.phase==="role-selection"?<section className="dubbing-role-panel"><div className="eyebrow">{active.participationMode==="by-role"?"РАСПРЕДЕЛЕНИЕ ПЕРСОНАЖЕЙ":"ПОДГОТОВКА СЕССИИ"}</div><h2>{active.participationMode==="by-role"?"Выбери своих персонажей":"Готовимся к озвучке"}</h2>
-          {active.participationMode==="by-role"?<><p>Отметь персонажей, которых будешь озвучивать. Одному участнику можно выбрать несколько ролей.</p><div className="dubbing-role-list">{active.scene.roles.map(role=>{const owners=active.members.filter(member=>member.roleIds.includes(role.id)&&member.memberId!==me.memberId);const taken=owners.length>0;return <label key={role.id} className={selected.has(role.id)?"selected":""}><input type="checkbox" checked={selected.has(role.id)} disabled={busy||!canPlay||taken} onChange={event=>toggleRole(role.id,event.target.checked)}/><span><strong>{role.name}</strong><small>{selected.has(role.id)?"Выбрано тобой":owners.length?"Уже выбрано: "+owners.map(x=>x.displayName).join(", "):"Свободный персонаж"}</small></span></label>;})}</div><button className="button primary" disabled={busy||!canPlay||draftRoleIds.length===0} onClick={()=>send("dubbing.roles.select",{roleIds:draftRoleIds})}><Check size={15}/> Сохранить персонажей</button></>:<p>Все участники смогут записывать реплики по очереди.</p>}
+          {active.participationMode==="by-role"?<><p>Нажми на плитку персонажа, чтобы сразу взять или освободить роль. Можно выбрать несколько.</p><div className="dubbing-role-list">{active.scene.roles.map(role=>{const owners=active.members.filter(member=>member.roleIds.includes(role.id)&&member.memberId!==me.memberId);const taken=owners.length>0;const isSelected=selected.has(role.id);return <button type="button" key={role.id} className={isSelected?"selected":""} disabled={busy||!canPlay||(taken&&!isSelected)} onClick={()=>toggleRole(role.id)}><span><strong>{role.name}</strong><small>{roleLineCount(role.id)} реплик · {isSelected?"Выбрано тобой":taken?"Занято: "+owners.map(x=>x.displayName).join(", "):"Свободно"}</small></span><b>{isSelected?"✓":"＋"}</b></button>;})}</div></>:<p>Все участники смогут записывать реплики по очереди.</p>}
           {active.participationMode==="by-role"&&<div className="dubbing-assignment-summary"><strong><Users size={15}/> Участники и персонажи</strong>{active.members.map(member=><div key={member.memberId}><span>{member.displayName}{member.memberId===me.memberId?" · ты":""}</span><small>{member.roleIds.map(id=>active.scene.roles.find(role=>role.id===id)?.name).filter(Boolean).join(", ")||"Роли ещё не выбраны"}</small></div>)}</div>}
           {isHost&&<button className="button primary dubbing-begin-button" disabled={busy||(active.participationMode==="by-role"&&missingRoles.length>0)} onClick={()=>send("dubbing.host.begin")}><Play size={15}/> Начать озвучку</button>}
           {isHost&&missingRoles.length>0&&active.participationMode==="by-role"&&<small className="dubbing-audio-warning">Распределите персонажей с репликами: {missingRoles.map(id=>active.scene.roles.find(role=>role.id===id)?.name??id).join(", ")}.</small>}
@@ -411,13 +443,13 @@ export default function DubbingGameRenderer({
           <section className="dubbing-player-line"><div className="dubbing-player-line-meta"><span>{roleForLine?.name??"РЕПЛИКА"}</span><span>{line?`${(line.startMs/1000).toFixed(2)} — ${(line.endMs/1000).toFixed(2)}`:""}</span></div><strong>{line?.text??"Сейчас озвучивает другой участник"}</strong>{active.performanceMode==="sequential"&&<small>Ход участника: {activeActor?.displayName??"—"}</small>}</section>
           <div className="dubbing-waveform" role="img" aria-label="Звуковая дорожка: оригинал голубым, запись оранжевым"><div className="dubbing-waveform-bars dubbing-waveform-original">{originalWaveform.map((peak,index)=><i key={index} style={{height:Math.max(4,peak*100)+"%"}}/>)}</div>{takeWaveform.length>0&&<div className="dubbing-waveform-bars dubbing-waveform-take">{takeWaveform.map((peak,index)=><i key={index} style={{height:Math.max(4,peak*100)+"%"}}/>)}</div>}<div className="dubbing-waveform-playhead" ref={waveformPlayheadRef}/></div>
           <div className="dubbing-stem-controls"><Volume2 size={16}/><strong>Громкость оригинала</strong><input aria-label="Громкость оригинала" type="range" min="0" max="1" step="0.05" value={originalVolume} onChange={event=>setOriginalVolume(Number(event.target.value))}/><b>{Math.round(originalVolume*100)}%</b>{backgroundAudioUrl&&<label><input type="checkbox" checked={playBackgroundStem} onChange={event=>setPlayBackgroundStem(event.target.checked)}/> Фон и эффекты</label>}{dialogueAudioUrl&&<label><input type="checkbox" checked={playDialogueStem} onChange={event=>setPlayDialogueStem(event.target.checked)}/> Голоса</label>}</div>
-          <div className="dubbing-player-actions">{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-nav" disabled={busy||recording||uploading||active.activeLineIndex<=0} onClick={()=>send("dubbing.host.previous")}><ChevronLeft size={17}/> НАЗАД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex<=0} onClick={()=>setSelectedLineId(active.scene.lines[Math.max(0,currentLineIndex-1)].id)}><ChevronLeft size={17}/> НАЗАД</button>}<button className="dubbing-action-original" disabled={!line||busy||recording||uploading} onClick={()=>{const player=videoRef.current;if(!player||!line)return;stopTakePlayback();pauseStemPlayback();void ensureAudioGraph();player.currentTime=line.startMs/1000;void player.play().catch(()=>undefined);}}><Play size={16}/> ОРИГИНАЛ</button><button className="dubbing-action-record" disabled={busy||uploading||(!recording&&!canRecord)} onClick={()=>recording?stopRecording():void startRecording()}>{recording?<><Square size={16}/> ОСТАНОВИТЬ</>:<><Mic size={16}/> ЗАПИСАТЬ</>}</button><button className="dubbing-action-take" disabled={!lineTakeUrl||recording||uploading||busy} onClick={()=>{const player=videoRef.current;if(!player||!line)return;pauseStemPlayback();stopTakePlayback();player.muted=true;player.currentTime=line.startMs/1000;const audio=new Audio(lineTakeUrl!);takeAudioRef.current=audio;audio.currentTime=0;audio.onended=()=>{cancelAnimationFrame(takePlaybackFrameRef.current);player.pause();player.muted=hasDialogueStem;if(waveformPlayheadRef.current)waveformPlayheadRef.current.style.left="0%";};audio.ontimeupdate=()=>{if(takeAudioRef.current!==audio)return;const target=line.startMs/1000+audio.currentTime;if(Math.abs(player.currentTime-target)>.18)player.currentTime=target;};void Promise.all([audio.play(),player.play()]).then(()=>{const tick=()=>{if(takeAudioRef.current!==audio||audio.paused)return;if(waveformPlayheadRef.current){const p=Math.max(0,Math.min(1,audio.currentTime/Math.max(.1,audio.duration||(line.endMs-line.startMs)/1000)));waveformPlayheadRef.current.style.left=(p*100)+"%";}takePlaybackFrameRef.current=requestAnimationFrame(tick);};tick();}).catch(()=>{audio.pause();player.pause();player.muted=hasDialogueStem;setError("Не удалось воспроизвести запись этой реплики.");});}}><Play size={15}/> МОЙ ДУБЛЬ</button>{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-next" disabled={busy||recording||uploading} onClick={()=>send("dubbing.host.next")}><SkipForward size={16}/> ВПЕРЁД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex>=active.scene.lines.length-1} onClick={()=>setSelectedLineId(active.scene.lines[Math.min(active.scene.lines.length-1,currentLineIndex+1)].id)}><ChevronRight size={17}/> ВПЕРЁД</button>}</div>
+          <div className="dubbing-player-actions">{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-nav" disabled={busy||recording||uploading||active.activeLineIndex<=0} onClick={()=>send("dubbing.host.previous")}><ChevronLeft size={17}/> НАЗАД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex<=0} onClick={()=>setSelectedLineId(active.scene.lines[Math.max(0,currentLineIndex-1)].id)}><ChevronLeft size={17}/> НАЗАД</button>}<button className="dubbing-action-original" disabled={!line||busy||recording||uploading} onClick={()=>{const player=videoRef.current;if(!player||!line)return;stopTakePlayback();pauseStemPlayback();void ensureAudioGraph();player.currentTime=line.startMs/1000;void player.play().catch(()=>undefined);}}><Play size={16}/> ОРИГИНАЛ</button><button className="dubbing-action-record" disabled={busy||uploading||(!recording&&!canRecord)} onClick={()=>recording?stopRecording():void startRecording()}>{recording?<><Square size={16}/> ОСТАНОВИТЬ</>:<><Mic size={16}/> ЗАПИСАТЬ</>}</button><button className="dubbing-action-take" disabled={!lineTakeUrl||recording||uploading||busy} onClick={()=>{const player=videoRef.current;if(!player||!line)return;pauseStemPlayback();stopTakePlayback();player.muted=true;player.currentTime=line.startMs/1000;const audio=new Audio(lineTakeUrl!);takeAudioRef.current=audio;audio.currentTime=0;audio.onended=()=>{cancelAnimationFrame(takePlaybackFrameRef.current);player.pause();player.muted=hasDialogueStem;if(waveformPlayheadRef.current)waveformPlayheadRef.current.style.left="0%";};audio.ontimeupdate=()=>{if(takeAudioRef.current!==audio)return;const target=line.startMs/1000+audio.currentTime;if(Math.abs(player.currentTime-target)>.18)player.currentTime=target;};void Promise.all([audio.play(),player.play()]).then(()=>{const tick=()=>{if(takeAudioRef.current!==audio||audio.paused)return;if(waveformPlayheadRef.current){const p=Math.max(0,Math.min(1,audio.currentTime/Math.max(.1,audio.duration||(line.endMs-line.startMs)/1000)));waveformPlayheadRef.current.style.left=(p*100)+"%";}takePlaybackFrameRef.current=requestAnimationFrame(tick);};tick();}).catch(()=>{audio.pause();player.pause();player.muted=hasDialogueStem;setError("Не удалось воспроизвести запись этой реплики.");});}}><Play size={15}/> МОЙ ДУБЛЬ</button>{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-next" disabled={busy||recording||uploading||active.activeLineIndex>=active.scene.lines.length-1} onClick={()=>send("dubbing.host.next")}><SkipForward size={16}/> ВПЕРЁД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex>=active.scene.lines.length-1} onClick={()=>setSelectedLineId(active.scene.lines[Math.min(active.scene.lines.length-1,currentLineIndex+1)].id)}><ChevronRight size={17}/> ВПЕРЁД</button>}</div>
           <div className="dubbing-player-footer"><span>{active.progress.find(item=>item.memberId===me.memberId)?.completedLines??0} реплик записано тобой</span>{uploading&&<span>Сохраняем запись…</span>}</div>
         </>}
         {error&&<div className="inline-error">{error}</div>}
       </section>
-      <section className="dubbing-progress"><div className="room-catalog-section-title"><h2>Прогресс команды</h2><span>{active.progress.length} участников</span></div>{active.progress.map(item=><div className="dubbing-progress-row" key={item.memberId}><div><strong>{item.displayName}</strong><span>{item.completedLines} реплик</span></div><div className="dubbing-progress-track"><i style={{width:item.percentage+"%"}}/></div><b>{item.percentage}%</b></div>)}</section>
+      <section className="dubbing-progress"><div className="room-catalog-section-title"><h2>Прогресс команды</h2><span>{recordedLines}/{totalLines} реплик · {active.progress.length} участников</span></div><div className="dubbing-progress-track dubbing-team-progress"><i style={{width:teamPercentage+"%"}}/></div>{active.progress.map(item=><div className="dubbing-progress-row" key={item.memberId}><div><strong>{item.displayName}</strong><span>{item.completedLines} реплик</span></div><div className="dubbing-progress-track"><i style={{width:item.percentage+"%"}}/></div><b>{item.percentage}%</b></div>)}</section>{isHost&&active.canFinish&&<button className="button primary dubbing-finish-button" disabled={busy||recording||uploading} onClick={()=>send("dubbing.host.finish")}><Check size={16}/> Перейти к результату</button>}
     </>}
-    {active.phase==="completed"&&<section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><p>Финальная дорожка содержит новые голоса и отдельный stem фона, если он загружен.</p>{!composing&&Object.keys(renderUrls).length===0&&<button className="button primary" onClick={()=>void composeAll()}>Создать финальное видео <Play size={15}/></button>}{composing&&<div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>Создаём финальное видео…</strong><span>Сборка выполняется в фоне.</span></div>}{composeError&&<><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={()=>void composeAll()}>Повторить сборку <Play size={15}/></button></>}{completedScenes.map(scene=>renderUrls[scene.index]&&<div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-"+(scene.index+1)+".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
+    {active.phase==="completed"&&<section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><p>Финальная дорожка содержит новые голоса и отдельный stem фона, если он загружен.</p>{composing&&<div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>Создаём финальное видео…</strong><span>Сборка выполняется в фоне.</span></div>}{composeError&&<><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={()=>void composeAll()}>Повторить сборку <Play size={15}/></button></>}{completedScenes.map(scene=>renderUrls[scene.index]&&<div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-"+(scene.index+1)+".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
   </main>;
 }
