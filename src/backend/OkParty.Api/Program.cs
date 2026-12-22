@@ -298,8 +298,21 @@ app.MapGet("/api/v1/auth/google/complete", async (
     }
 
     var guest = await identities.GetOrCreateAsync(http, ct);
-    var account = await accounts.SignInWithGoogleAsync(
-        subject, email, displayName, guest.Id, ct);
+    AccountProfile account;
+    try
+    {
+        account = await accounts.SignInWithGoogleAsync(
+            subject, email, displayName, guest.Id, ct);
+    }
+    catch (InvalidOperationException ex) when (ex.Message == "identity.guest_already_linked")
+    {
+        // A stale browser cookie may refer to an identity owned by another account.
+        // Never reassign that identity; revoke this browser session and continue with a fresh guest.
+        app.Logger.LogInformation("Rotating conflicting guest identity during Google sign-in.");
+        guest = await identities.RotateAsync(http, ct);
+        account = await accounts.SignInWithGoogleAsync(
+            subject, email, displayName, guest.Id, ct);
+    }
 
     var appPrincipal = AccountClaimsFactory.Create(account);
     await http.SignInAsync(
