@@ -152,6 +152,42 @@ export default function DubbingContentStudio({
     setRoleFilter("all");
     setPlaybackMs(0);
   };
+  const capturePreviewFrame = async (): Promise<string | null> => {
+    const assetId = scene.video[0]?.mediaAssetId;
+    if (!assetId) return null;
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = scene.video[0].mediaUrl ?? "/api/v1/media/" + assetId + "/file";
+    await new Promise<void>((resolve, reject) => {
+      video.onloadeddata = () => resolve();
+      video.onerror = () => reject(new Error("Не удалось подготовить превью видео."));
+      video.load();
+    });
+    try {
+      if (video.currentTime !== 0) {
+        video.currentTime = 0;
+        await new Promise<void>((resolve, reject) => {
+          video.onseeked = () => resolve();
+          video.onerror = () => reject(new Error("Не удалось перейти к первому кадру видео."));
+        });
+      }
+      const width = 480;
+      const height = Math.max(1, Math.round(width * video.videoHeight / Math.max(1, video.videoWidth)));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = Math.min(height, 480);
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.72);
+    } finally {
+      video.removeAttribute("src");
+      video.load();
+    }
+  };
+
   const save = async () => {
     if (!title.trim()) { setError("Укажи название сцены."); return; }
     if (!scene.title.trim() || !scene.video[0]?.mediaAssetId || !scene.roles.length ||
@@ -161,27 +197,31 @@ export default function DubbingContentStudio({
       setError("Нужны видео, роли и заполненные реплики с корректными таймкодами.");
       return;
     }
-    const payload = {
-      title: title.trim(),
-      description: description.trim() || null,
-      payload: {
-        scene: {
-          id: scene.id,
-          title: title.trim(),
-          video: { mediaAssetId: scene.video[0].mediaAssetId },
+    setBusy(true);
+    setError("");
+    try {
+      let previewImage: string | null = null;
+      try { previewImage = await capturePreviewFrame(); }
+      catch { previewImage = null; }
+      const payload = {
+        title: title.trim(),
+        description: description.trim() || null,
+        payload: {
+          scene: {
+            id: scene.id,
+            title: title.trim(),
+            ...(previewImage ? { previewImage } : {}),
+            video: { mediaAssetId: scene.video[0].mediaAssetId },
           audio: {
             background: scene.backgroundAudio[0] ? { mediaAssetId: scene.backgroundAudio[0].mediaAssetId } : null,
             dialogue: scene.dialogueAudio[0] ? { mediaAssetId: scene.dialogueAudio[0].mediaAssetId } : null,
             backgroundVolume: scene.backgroundVolume
           },
-          roles: scene.roles,
-          lines: scene.lines
+            roles: scene.roles,
+            lines: scene.lines
+          }
         }
-      }
-    };
-    setBusy(true);
-    setError("");
-    try {
+      };
       if (editingId) {
         await req("/api/v1/content/" + editingId, {
           method: "PUT", body: JSON.stringify({ ...payload, expectedVersion: version })
