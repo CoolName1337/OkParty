@@ -990,8 +990,21 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "jeopardy.bid" | "jeopardy.host.closeBidding" | "jeopardy.secret.pass" | "jeopardy.answer.submit" | "jeopardy.host.grade" | "jeopardy.select" | "jeopardy.host.pause" | "jeopardy.host.resume" | "jeopardy.host.skip" | "jeopardy.host.score" | "jeopardy.host.openBuzzer" | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit" | "dubbing.host.next" | "dubbing.host.finish" | "dubbing.host.pause" | "dubbing.host.resume", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
+    const commandId = createCommandId();
+    const submit = (expectedVersion: number) => api(`/api/v1/rooms/${code}/commands`, {
+      method: "POST", body: JSON.stringify({ commandId, expectedVersion, commandType, payload })
+    });
     try {
-      await api(`/api/v1/rooms/${code}/commands`, { method: "POST", body: JSON.stringify({ commandId: createCommandId(), expectedVersion: session.version, commandType, payload }) });
+      try {
+        await submit(session.version);
+      } catch (firstError) {
+        if (!commandType.startsWith("dubbing.")) throw firstError;
+        // Parallel takes and role selections can race. Refresh the authoritative
+        // version and retry with the same idempotency key once.
+        await refresh();
+        const latest = await api<Session>(`/api/v1/rooms/${code}/game`);
+        await submit(latest.version);
+      }
       await refresh();
     } catch (e) { setError(prettyError(e)); await refresh().catch(() => undefined); } finally { setBusy(false); }
   };
