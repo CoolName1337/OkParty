@@ -85,6 +85,7 @@ export default function DubbingGameRenderer({
   const micContextRef = useRef<AudioContext | null>(null);
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
   const micFrameRef = useRef(0);
+  const preservePreviewAfterTakeRef = useRef(false);
 
   const myRoles = active.members.find(x => x.memberId === me.memberId)?.roleIds ?? [];
   const myRoleKey = myRoles.join("|");
@@ -167,9 +168,12 @@ export default function DubbingGameRenderer({
     const buildWaveform = async (url: string | null, startMs: number, endMs: number, setSamples: (samples: number[]) => void) => {
       if (!url || endMs <= startMs) { setSamples([]); return; }
       try {
-        const response = await fetch(url, { credentials: "include" });
-        if (!response.ok) throw new Error("Не удалось загрузить аудио для волны");
-        const buffer = await getDecodedAudioBuffer(url, response);
+        let buffer = await decodedAudioCache.get(url)!;
+        if (!buffer) {
+          const response = await fetch(url, { credentials: "include" });
+          if (!response.ok) throw new Error("Не удалось загрузить аудио для волны");
+          buffer = await getDecodedAudioBuffer(url, response);
+        }
         {
           if (cancelled) return;
           const channel = buffer.getChannelData(0);
@@ -225,6 +229,7 @@ export default function DubbingGameRenderer({
   }, [line?.id, line?.startMs, line?.endMs, active.phase]);
 
   const stopRecording = () => {
+    preservePreviewAfterTakeRef.current = true;
     videoRef.current?.pause();
     pauseStemPlayback();
     stopMicMeter();
@@ -236,6 +241,7 @@ export default function DubbingGameRenderer({
 
   const startRecording = async () => {
     if (!line || !canRecord) return;
+    stopTakePlayback();
     setError("");
     if (!window.isSecureContext) { setError("Для доступа к микрофону открой OkParty по HTTPS или на localhost. Браузеры блокируют запись на обычном HTTP."); return; }
     if (!navigator.mediaDevices?.getUserMedia) { setError("Браузер не предоставил доступ к микрофону. Проверь разрешение микрофона для сайта."); return; }
@@ -316,6 +322,7 @@ export default function DubbingGameRenderer({
 
   useEffect(() => {
     if (active.phase !== "recording" || active.paused || !line || recording) return;
+    if (preservePreviewAfterTakeRef.current) { preservePreviewAfterTakeRef.current = false; return; }
     const player = videoRef.current;
     if (!player) return;
     const startAt = line.startMs / 1000;
