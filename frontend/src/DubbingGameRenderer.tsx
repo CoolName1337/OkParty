@@ -15,7 +15,7 @@ type DubbingLine = { id: string; roleId: string; text: string; startMs: number; 
 type DubbingAudioStem = { mediaAssetId: string; mediaUrl?: string };
 type DubbingCommand =
   | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit"
-  | "dubbing.host.next" | "dubbing.host.previous";
+  | "dubbing.host.next" | "dubbing.host.previous" | "dubbing.host.finish";
 type DubbingActive = {
   phase: string;
   sceneIndex: number;
