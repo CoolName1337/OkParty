@@ -5,7 +5,7 @@ import MediaAssetPicker from "./MediaAssetPicker";
 
 type LineDraft = { id: string; roleId: string; text: string; startMs: number; endMs: number };
 type RoleDraft = { id: string; name: string };
-type SceneDraft = { id: string; title: string; video: MediaAssetReference[]; backgroundAudio: MediaAssetReference[]; dialogueAudio: MediaAssetReference[]; backgroundVolume: number; roles: RoleDraft[]; lines: LineDraft[] };
+type SceneDraft = { id: string; title: string; previewImage?: string; video: MediaAssetReference[]; backgroundAudio: MediaAssetReference[]; dialogueAudio: MediaAssetReference[]; backgroundVolume: number; roles: RoleDraft[]; lines: LineDraft[] };
 type DubbingDocument = { item: ContentItem; payload: { scene?: any; scenes?: any[] } };
 
 const id = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
@@ -84,6 +84,7 @@ export default function DubbingContentStudio({
         setScene({
           id: saved.id,
           title: saved.title ?? document.item.title,
+          previewImage: typeof saved.previewImage === "string" ? saved.previewImage : undefined,
           video: [{ mediaAssetId: saved.video.mediaAssetId, contentType: "video/mp4", fileName: "Исходное видео" }],
           backgroundAudio: (saved.audio?.background?.mediaAssetId ?? saved.audio?.backgroundMediaAssetId) ? [{ mediaAssetId: saved.audio?.background?.mediaAssetId ?? saved.audio?.backgroundMediaAssetId, contentType: "audio/wav", fileName: "Фон / музыка / эффекты" }] : [],
           dialogueAudio: (saved.audio?.dialogue?.mediaAssetId ?? saved.audio?.dialogueMediaAssetId) ? [{ mediaAssetId: saved.audio?.dialogue?.mediaAssetId ?? saved.audio?.dialogueMediaAssetId, contentType: "audio/wav", fileName: "Оригинальные голоса" }] : [],
@@ -199,9 +200,11 @@ export default function DubbingContentStudio({
     setBusy(true);
     setError("");
     try {
-      let previewImage: string | null = null;
-      try { previewImage = await capturePreviewFrame(); }
-      catch { previewImage = null; }
+      let capturedPreview: string | null = null;
+      try { capturedPreview = await capturePreviewFrame(); }
+      catch { capturedPreview = null; }
+      // Keep an existing poster if the browser cannot decode the source video this time.
+      const previewImage = capturedPreview ?? scene.previewImage ?? null;
       const payload = {
         title: title.trim(),
         description: description.trim() || null,
@@ -212,10 +215,10 @@ export default function DubbingContentStudio({
             ...(previewImage ? { previewImage } : {}),
             video: { mediaAssetId: scene.video[0].mediaAssetId },
             audio: {
-            background: scene.backgroundAudio[0] ? { mediaAssetId: scene.backgroundAudio[0].mediaAssetId } : null,
-            dialogue: scene.dialogueAudio[0] ? { mediaAssetId: scene.dialogueAudio[0].mediaAssetId } : null,
-            backgroundVolume: scene.backgroundVolume
-          },
+              background: scene.backgroundAudio[0] ? { mediaAssetId: scene.backgroundAudio[0].mediaAssetId } : null,
+              dialogue: scene.dialogueAudio[0] ? { mediaAssetId: scene.dialogueAudio[0].mediaAssetId } : null,
+              backgroundVolume: scene.backgroundVolume
+            },
             roles: scene.roles,
             lines: scene.lines
           }
