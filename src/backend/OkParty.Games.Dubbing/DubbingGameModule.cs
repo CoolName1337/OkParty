@@ -178,8 +178,8 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         var current = state.Deserialize<State>(Json);
         if (current is null) return state.Clone();
         var scene = current.Scenes[current.SceneIndex];
-        var isBigScreen = viewer.Role == "BigScreen";
-        var isHost = viewer.Role == "Host";
+        var isBigScreen = viewer.Role is "BigScreen" or "HostBigScreen";
+        var isHost = viewer.Role is "Host" or "HostBigScreen";
         var me = current.Members.SingleOrDefault(x => x.MemberId == viewer.MemberId);
         var visibleLines = scene.Lines.Where(line =>
             isBigScreen || isHost || current.ParticipationMode == "by-line" ||
