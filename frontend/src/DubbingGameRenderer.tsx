@@ -3,6 +3,7 @@ import { Check, Download, Mic, Pause, Play, SkipForward, Square, Trophy, Volume2
 import type { Member } from "./ui-models";
 
 type DubbingLine={id:string;roleId:string;text:string;startMs:number;endMs:number};
+type DubbingCommand="dubbing.roles.select"|"dubbing.host.begin"|"dubbing.recording.submit"|"dubbing.host.next"|"dubbing.host.finish"|"dubbing.host.pause"|"dubbing.host.resume";
 type DubbingActive={
  phase:string;sceneIndex:number;activeLineIndex:number;activeMemberIndex:number;performanceMode:string;participationMode:string;paused:boolean;
  scene:{id:string;title:string;video:{mediaAssetId:string;mediaUrl?:string};roles:{id:string;name:string}[];lines:DubbingLine[]};
@@ -16,7 +17,7 @@ type DubbingActive={
 };
 const recorderMime=()=>["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/mp4"].find(x=>MediaRecorder.isTypeSupported(x))??"";
 
-export default function DubbingGameRenderer({active,me,isHost,busy,send,roomCode,onReturnToLobby}:{active:DubbingActive;me:Member;isHost:boolean;busy:boolean;send:(command:string,payload?:unknown)=>void;roomCode:string;onReturnToLobby:()=>void}){
+export default function DubbingGameRenderer({active,me,isHost,busy,send,roomCode,onReturnToLobby}:{active:DubbingActive;me:Member;isHost:boolean;busy:boolean;send:(command:DubbingCommand,payload?:Record<string,unknown>)=>void;roomCode:string;onReturnToLobby:()=>void}){
  const [recording,setRecording]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState(""),[previewUrl,setPreviewUrl]=useState<string|null>(null);
  const [composing,setComposing]=useState(false),[renderUrls,setRenderUrls]=useState<Record<number,string>>({}),[composeError,setComposeError]=useState("");
  const recorder=useRef<MediaRecorder|null>(null),streamRef=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),startedAt=useRef(0);
