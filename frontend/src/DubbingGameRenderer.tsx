@@ -14,8 +14,6 @@ type DubbingActive = {
   activeMemberIndex: number;
   performanceMode: "sequential" | "parallel";
   participationMode: "by-line" | "by-role";
-  allowDuplicateRoles: boolean;
-  maxRetakes: number;
   paused: boolean;
   scene: {
     id: string;
@@ -240,158 +238,31 @@ export default function DubbingGameRenderer({
       : current.filter(id => id !== roleId));
   };
 
-  return <main className={"dubbing-session " + (me.isBigScreen ? "is-big-screen" : "is-controller")}>
-    <header className="dubbing-header">
-      <div><div className="eyebrow">OKPARTY · ДУБЛЯЖ</div><h1>{active.phase === "completed" ? "Премьера состоялась" : active.scene.title}</h1></div>
-      <span className="dubbing-phase">{active.phase === "role-selection" ? "Распределение персонажей" : active.phase === "recording" ? "Запись дубляжа" : "Результаты"}</span>
-    </header>
-
-    {active.phase !== "completed" && <>
-      <section className="dubbing-stage">
-        <div className="dubbing-video dubbing-game-video">
-          <video
-            ref={videoRef}
-            src={video}
-            controls
-            playsInline
-            preload="metadata"
-            muted={hasSeparatedAudio}
-            onPlay={syncStemPlayback}
-            onPause={pauseStemPlayback}
-            onSeeked={syncStemPlayback}
-            onTimeUpdate={event => {
-              const currentMs = Math.round(event.currentTarget.currentTime * 1000);
-              setVideoTimeMs(currentMs);
-              syncStemPlayback();
-              if (active.phase === "recording" && line && currentMs >= line.endMs) {
-                event.currentTarget.pause();
-                if (recording) stopRecording();
-              }
-            }}
-          />
-          {backgroundAudioUrl && <audio ref={backgroundAudioRef} src={backgroundAudioUrl} preload="auto"/>}
-          {dialogueAudioUrl && <audio ref={dialogueAudioRef} src={dialogueAudioUrl} preload="auto"/>}
-          <div className="dubbing-subtitle-overlay" aria-live="polite">
-            {line && videoTimeMs >= line.startMs && videoTimeMs <= line.endMs
-              ? <><span>{roleForLine?.name ?? "Персонаж"}</span><strong>{line.text}</strong></>
-              : <span className="dubbing-subtitle-placeholder">Ожидаем следующую реплику</span>}
-          </div>
+  return <main className={"dubbing-session dubbing-player-layout " + (me.isBigScreen ? "is-big-screen" : "is-controller")}>
+    <header className="dubbing-player-topbar"><div className="dubbing-player-brand"><span className="dubbing-brand-mark">▣</span><strong>{active.scene.title}</strong></div><div className="dubbing-player-counter">{active.phase==="recording"?`РЕПЛИКА ${lineNumber}/${displayedLineCount}`:active.phase==="role-selection"?"ПОДГОТОВКА":"РЕЗУЛЬТАТЫ"}</div><div className="dubbing-player-clock">{line?`${Math.max(0,(line.endMs-videoTimeMs)/1000).toFixed(1)} сек`:"—"}</div></header>
+    {active.phase!=="completed"&&<>
+      <section className="dubbing-player-stage">
+        <div className="dubbing-video dubbing-game-video"><video ref={videoRef} src={video} playsInline preload="metadata" muted={hasSeparatedAudio} onPlay={syncStemPlayback} onPause={pauseStemPlayback} onSeeked={syncStemPlayback} onTimeUpdate={event=>{const ms=Math.round(event.currentTarget.currentTime*1000);setVideoTimeMs(ms);syncStemPlayback();if(active.phase==="recording"&&line&&ms>=line.endMs){event.currentTarget.pause();if(recording)stopRecording();}}}/>
+          {backgroundAudioUrl&&<audio ref={backgroundAudioRef} src={backgroundAudioUrl} preload="auto"/>}{dialogueAudioUrl&&<audio ref={dialogueAudioRef} src={dialogueAudioUrl} preload="auto"/>}
+          <div className="dubbing-subtitle-overlay" aria-live="polite">{line&&videoTimeMs>=line.startMs&&videoTimeMs<=line.endMs?<><span>{roleForLine?.name??"Персонаж"}</span><strong>{line.text}</strong></>:<span className="dubbing-subtitle-placeholder">Ожидаем следующую реплику</span>}</div>
         </div>
-        {(backgroundAudioUrl || dialogueAudioUrl) ? <div className="dubbing-stem-controls">
-          <strong>Звук сцены</strong>
-          {backgroundAudioUrl && <label><input type="checkbox" checked={playBackgroundStem} onChange={event => setPlayBackgroundStem(event.target.checked)}/> Фон и эффекты</label>}
-          {dialogueAudioUrl && <label><input type="checkbox" checked={playDialogueStem} onChange={event => setPlayDialogueStem(event.target.checked)}/> Оригинальные голоса</label>}
-          <small>Видео приглушено: воспроизводятся отдельные дорожки, синхронизированные с изображением.</small>
-        </div> : <small className="dubbing-audio-warning">Сцена пока звучит из исходного видео. Этот смешанный звук нужен только для ориентира и не попадёт в финальный микс. Для сохранения музыки и эффектов добавь отдельный stem фона в конструкторе.</small>}
-
-        {active.phase === "role-selection" ? <section className="dubbing-role-panel">
-          {active.participationMode === "by-role" ? <div className="eyebrow">РАСПРЕДЕЛЕНИЕ ПЕРСОНАЖЕЙ</div> : <div className="eyebrow">ПОДГОТОВКА СЕССИИ</div>}
-          <h2>{active.participationMode === "by-role" ? "Выбери своих персонажей" : "Готовимся к озвучке"}</h2>
-          {active.participationMode === "by-role" ? <>
-            <p>Отметь одного или нескольких персонажей. Один участник может забрать сразу несколько ролей.</p>
-            <div className="dubbing-role-list">
-              {active.scene.roles.map(role => {
-                const owners = active.members.filter(member => member.roleIds.includes(role.id) && member.memberId !== me.memberId);
-                const taken = owners.length > 0 && !active.allowDuplicateRoles;
-                return <label key={role.id} className={selected.has(role.id) ? "selected" : ""}>
-                  <input type="checkbox" checked={selected.has(role.id)} disabled={busy || !canPlay || taken}
-                    onChange={event => toggleRole(role.id, event.target.checked)}/>
-                  <span><strong>{role.name}</strong><small>{selected.has(role.id) ? "Выбрано тобой" : owners.length ? "Выбрано: " + owners.map(x => x.displayName).join(", ") : "Свободный персонаж"}</small></span>
-                </label>;
-              })}
-            </div>
-            <button className="button primary" disabled={busy || !canPlay || draftRoleIds.length === 0}
-              onClick={() => send("dubbing.roles.select", { roleIds: draftRoleIds })}>
-              <Check size={15}/> Сохранить мои роли
-            </button>
-          </> : <>
-            <p>Ведущий будет открывать реплики по очереди. На каждой реплике можно будет записать свой дубль.</p>
-          </>}
-          {active.participationMode === "by-role" && <div className="dubbing-assignment-summary">
-            <strong><Users size={15}/> Участники и персонажи</strong>
-            {active.members.map(member => {
-              const names = member.roleIds.map(id => active.scene.roles.find(role => role.id === id)?.name).filter(Boolean);
-              return <div key={member.memberId}><span>{member.displayName}{member.memberId === me.memberId ? " · ты" : ""}</span><small>{names.length ? names.join(", ") : "Роли ещё не выбраны"}</small></div>;
-            })}
-          </div>}
-          {isHost && <button className="button primary dubbing-begin-button"
-            disabled={busy || (active.participationMode === "by-role" && missingRoles.length > 0)}
-            onClick={() => send("dubbing.host.begin")}>
-            Начать озвучку <Play size={15}/>
-          </button>}
-          {isHost && active.participationMode === "by-role" && missingRoles.length > 0 &&
-            <small className="dubbing-audio-warning">Нужно распределить персонажей с репликами: {missingRoles.map(id => active.scene.roles.find(role => role.id === id)?.name ?? id).join(", ")}.</small>}
-        </section> : <section className="dubbing-line-panel">
-          <div className="dubbing-session-modes">
-            <span>{active.performanceMode === "sequential" ? "ПО ОЧЕРЕДИ" : "ПАРАЛЛЕЛЬНО"}</span>
-            <span>{active.participationMode === "by-role" ? "ПО ПЕРСОНАЖАМ" : "ПО РЕПЛИКАМ"}</span>
-          </div>
-          {active.performanceMode === "parallel" && <label className="dubbing-parallel-line-picker">
-            <span>Выбери реплику для записи</span>
-            <select value={line?.id ?? ""} disabled={recording || uploading || busy} onChange={event => setSelectedLineId(event.target.value)}>
-              {active.scene.lines.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {active.scene.roles.find(role => role.id === item.roleId)?.name ?? "Персонаж"} — {item.text}</option>)}
-            </select>
-          </label>}
-          <div className="eyebrow">РЕПЛИКА {lineNumber} / {displayedLineCount}</div>
-          {line ? <>
-            <h2>{line.text}</h2>
-            <p>{roleForLine?.name ?? "Персонаж"} · {(line.startMs / 1000).toFixed(2)}–{(line.endMs / 1000).toFixed(2)} сек</p>
-            {active.performanceMode === "sequential" && <div className="dubbing-turn-indicator">
-              <span>Сейчас ход</span><strong>{activeActor?.displayName ?? "Участник"}</strong>
-            </div>}
-            <div className="dubbing-recorder">
-              <div className="dubbing-recorder-heading"><Mic size={17}/><strong>Твоя озвучка</strong><span>{myLineTakes.length ? "Записей: " + myLineTakes.length : "Пока нет записи"}</span></div>
-              {previewUrl && <audio controls src={previewUrl}/>}
-              <div className="dubbing-host-controls">
-                <button className="button primary" disabled={busy || uploading || recording || !canRecord}
-                  onClick={() => void startRecording()}>
-                  <Mic size={15}/> {myLineTakes.length ? "Переозвучить" : "Записать реплику"}
-                </button>
-                <button className="button secondary" disabled={!recording} onClick={stopRecording}><Square size={14}/> Стоп</button>
-                {uploading && <span>Загружаем запись…</span>}
-              </div>
-              {!canRecord && <small className="dubbing-audio-note">{!canPlay ? "Это устройство не участвует в записи." : active.performanceMode === "sequential" && activeActor?.memberId !== me.memberId ? "Дождись своей очереди." : "Эта реплика назначена другому персонажу."}</small>}
-              <small className="dubbing-audio-note"><Headphones size={13}/> Лучше использовать наушники, чтобы звук видео не попадал обратно в микрофон.</small>
-            </div>
-          </> : <div className="dubbing-waiting-line"><h2>Сейчас озвучивает другой участник</h2><p>Твоя роль пока не активна. Следи за сценой на общем экране.</p></div>}
-          {isHost && <div className="dubbing-host-controls">
-            <button className="button secondary" disabled={busy} onClick={() => send(active.paused ? "dubbing.host.resume" : "dubbing.host.pause")}>
-              {active.paused ? <Play size={15}/> : <Pause size={15}/>} {active.paused ? "Продолжить" : "Пауза"}
-            </button>
-            {active.performanceMode === "sequential" && <button className="button primary" disabled={busy} onClick={() => send("dubbing.host.next")}>Следующая реплика <SkipForward size={15}/></button>}
-            <button className="button secondary" disabled={busy} onClick={() => send("dubbing.host.finish")}>Завершить <Check size={15}/></button>
-          </div>}
-          {error && <div className="inline-error">{error}</div>}
-        </section>}
+        {active.phase==="role-selection"?<section className="dubbing-role-panel"><div className="eyebrow">{active.participationMode==="by-role"?"РАСПРЕДЕЛЕНИЕ ПЕРСОНАЖЕЙ":"ПОДГОТОВКА СЕССИИ"}</div><h2>{active.participationMode==="by-role"?"Выбери своих персонажей":"Готовимся к озвучке"}</h2>
+          {active.participationMode==="by-role"?<><p>Отметь персонажей, которых будешь озвучивать. Одному участнику можно выбрать несколько ролей.</p><div className="dubbing-role-list">{active.scene.roles.map(role=>{const owners=active.members.filter(member=>member.roleIds.includes(role.id)&&member.memberId!==me.memberId);const taken=owners.length>0;return <label key={role.id} className={selected.has(role.id)?"selected":""}><input type="checkbox" checked={selected.has(role.id)} disabled={busy||!canPlay||taken} onChange={event=>toggleRole(role.id,event.target.checked)}/><span><strong>{role.name}</strong><small>{selected.has(role.id)?"Выбрано тобой":owners.length?"Уже выбрано: "+owners.map(x=>x.displayName).join(", "):"Свободный персонаж"}</small></span></label>;})}</div><button className="button primary" disabled={busy||!canPlay||draftRoleIds.length===0} onClick={()=>send("dubbing.roles.select",{roleIds:draftRoleIds})}><Check size={15}/> Сохранить персонажей</button></>:<p>Все участники смогут записывать реплики по очереди.</p>}
+          {active.participationMode==="by-role"&&<div className="dubbing-assignment-summary"><strong><Users size={15}/> Участники и персонажи</strong>{active.members.map(member=><div key={member.memberId}><span>{member.displayName}{member.memberId===me.memberId?" · ты":""}</span><small>{member.roleIds.map(id=>active.scene.roles.find(role=>role.id===id)?.name).filter(Boolean).join(", ")||"Роли ещё не выбраны"}</small></div>)}</div>}
+          {isHost&&<button className="button primary dubbing-begin-button" disabled={busy||(active.participationMode==="by-role"&&missingRoles.length>0)} onClick={()=>send("dubbing.host.begin")}><Play size={15}/> Начать озвучку</button>}
+          {isHost&&missingRoles.length>0&&active.participationMode==="by-role"&&<small className="dubbing-audio-warning">Распределите персонажей с репликами: {missingRoles.map(id=>active.scene.roles.find(role=>role.id===id)?.name??id).join(", ")}.</small>}
+        </section>:<>
+          {active.performanceMode==="parallel"&&<label className="dubbing-parallel-line-picker"><span>Выбери реплику</span><select value={line?.id??""} disabled={recording||uploading||busy} onChange={event=>setSelectedLineId(event.target.value)}>{active.scene.lines.map((item,index)=><option key={item.id} value={item.id}>{index+1}. {active.scene.roles.find(role=>role.id===item.roleId)?.name??"Персонаж"} — {item.text}</option>)}</select></label>}
+          <section className="dubbing-player-line"><div className="dubbing-player-line-meta"><span>{roleForLine?.name??"РЕПЛИКА"}</span><span>{line?`${(line.startMs/1000).toFixed(2)} — ${(line.endMs/1000).toFixed(2)}`:""}</span></div><strong>{line?.text??"Сейчас озвучивает другой участник"}</strong>{active.performanceMode==="sequential"&&<small>Ход участника: {activeActor?.displayName??"—"}</small>}</section>
+          <div className="dubbing-waveform" role="img" aria-label="Визуализация оригинальной реплики">{Array.from({length:84},(_,index)=><i key={index} style={{height:(12+((index*37+index*index*11)%77))+"%"}}/>)}</div>
+          {(backgroundAudioUrl||dialogueAudioUrl)?<div className="dubbing-stem-controls"><strong>Аудио</strong>{backgroundAudioUrl&&<label><input type="checkbox" checked={playBackgroundStem} onChange={event=>setPlayBackgroundStem(event.target.checked)}/> Фон и эффекты</label>}{dialogueAudioUrl&&<label><input type="checkbox" checked={playDialogueStem} onChange={event=>setPlayDialogueStem(event.target.checked)}/> Оригинальные голоса</label>}</div>:<small className="dubbing-audio-warning">Оригинальный звук используется только для ориентира и не попадёт в финальный микс.</small>}
+          <div className="dubbing-player-actions"><button className="dubbing-action-original" disabled={!line||busy} onClick={()=>{const player=videoRef.current;if(!player||!line)return;player.currentTime=line.startMs/1000;void player.play().catch(()=>undefined);}}><Play size={16}/> ОРИГИНАЛ</button><button className="dubbing-action-record" disabled={busy||uploading||recording||!canRecord} onClick={()=>void startRecording()}><Mic size={16}/> {recording?"ЗАПИСЬ…":"ЗАПИСАТЬ"}</button><button className="dubbing-action-take" disabled={!previewUrl} onClick={()=>{const audio=new Audio(previewUrl!);void audio.play();}}><Play size={15}/> МОЙ ДУБЛЬ</button>{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-next" disabled={busy||recording||uploading} onClick={()=>send("dubbing.host.next")}><SkipForward size={16}/> ДАЛЕЕ</button>}</div>
+          <div className="dubbing-player-footer"><span>{active.progress.find(item=>item.memberId===me.memberId)?.completedLines??0} реплик записано тобой</span>{active.paused&&<strong>ПАУЗА</strong>}{uploading&&<span>Сохраняем запись…</span>}{isHost&&<div className="dubbing-host-session-actions"><button className="button secondary" disabled={busy} onClick={()=>send(active.paused?"dubbing.host.resume":"dubbing.host.pause")}>{active.paused?"Продолжить":"Пауза"}</button><button className="button secondary" disabled={busy} onClick={()=>send("dubbing.host.finish")}>Завершить сессию</button></div>}</div>
+        </>}
+        {error&&<div className="inline-error">{error}</div>}
       </section>
-      <section className="dubbing-progress">
-        <div className="room-catalog-section-title"><h2>Прогресс команды</h2><span>{active.progress.length} участников</span></div>
-        {active.progress.map(progress => <div className="dubbing-progress-row" key={progress.memberId}>
-          <div><strong>{progress.displayName}</strong><span>{progress.completedLines} реплик</span></div>
-          <div className="dubbing-progress-track"><i style={{ width: progress.percentage + "%" }}/></div>
-          <b>{progress.percentage}%</b>
-        </div>)}
-      </section>
+      <section className="dubbing-progress"><div className="room-catalog-section-title"><h2>Прогресс команды</h2><span>{active.progress.length} участников</span></div>{active.progress.map(item=><div className="dubbing-progress-row" key={item.memberId}><div><strong>{item.displayName}</strong><span>{item.completedLines} реплик</span></div><div className="dubbing-progress-track"><i style={{width:item.percentage+"%"}}/></div><b>{item.percentage}%</b></div>)}</section>
     </>}
-
-    {active.phase === "completed" && <section className="dubbing-results">
-      <h2><Trophy size={20}/> Итоги озвучки</h2>
-      <p>Последние версии дублей будут синхронизированы с таймкодами реплик. Фоновая дорожка добавляется отдельно, если она была загружена в конструкторе.</p>
-      {recordings.map(take => <div className="dubbing-take" key={take.memberId + "-" + take.lineId}>
-        <span>{take.displayName} · {completedScenes.flatMap(scene => scene.lines).find(item => item.id === take.lineId)?.text ?? take.lineId}</span>
-        <audio controls src={"/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/recordings/" + take.mediaAssetId}/>
-      </div>)}
-      <p><Volume2 size={15}/> Исходная смешанная аудиодорожка не используется в финальном миксе: только новые голоса и отдельный stem фона.</p>
-      <button className="button primary" disabled={composing} onClick={() => void composeAll()}>
-        {composing ? "Сводим аудио…" : "Собрать финальное видео"} <Play size={15}/>
-      </button>
-      {composeError && <div className="inline-error">{composeError}</div>}
-      {completedScenes.map(scene => renderUrls[scene.index] && <div className="dubbing-final-render" key={scene.index}>
-        <h3>{scene.title}</h3>
-        <video controls playsInline src={renderUrls[scene.index]}/>
-        <a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-" + (scene.index + 1) + ".mp4"}><Download size={15}/> Скачать видео</a>
-      </div>)}
-      <button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button>
-    </section>}
+    {active.phase==="completed"&&<section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><p>Финальная дорожка содержит новые голоса и отдельный stem фона, если он загружен.</p>{recordings.map(take=><div className="dubbing-take" key={take.memberId+"-"+take.lineId}><span>{take.displayName} · {completedScenes.flatMap(scene=>scene.lines).find(item=>item.id===take.lineId)?.text??take.lineId}</span><audio controls src={"/api/v1/rooms/"+encodeURIComponent(roomCode)+"/dubbing/recordings/"+take.mediaAssetId}/></div>)}<button className="button primary" disabled={composing} onClick={()=>void composeAll()}>{composing?"Сводим аудио…":"Собрать финальное видео"} <Play size={15}/></button>{composeError&&<div className="inline-error">{composeError}</div>}{completedScenes.map(scene=>renderUrls[scene.index]&&<div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-"+(scene.index+1)+".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
   </main>;
 }
