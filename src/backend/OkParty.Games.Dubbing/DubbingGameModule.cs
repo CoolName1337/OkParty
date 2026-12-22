@@ -64,7 +64,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         var packs = context.ContentPacks?.Where(x => x.ContentTypeId == "dubbing.scenes").ToArray() ?? [];
         if (packs.Length != 1) return Reject("dubbing.scene_pack_required");
         var scenes = ReadScenes(packs[0]);
-        if (scenes.Length == 0 || scenes.Any(x => x.Roles.Length == 0 || x.Lines.Length == 0))
+        if (scenes.Length != 1 || scenes.Any(x => x.Roles.Length == 0 || x.Lines.Length == 0))
             return Reject("dubbing.scene_pack_invalid");
         var members = context.Participants.Select(x => new Member(x.MemberId, x.DisplayName, [], 0, 0, [])).ToArray();
         var state = new State("role-selection", scenes, members, 0, 0, 0, null,
