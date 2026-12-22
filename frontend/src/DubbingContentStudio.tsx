@@ -7,7 +7,7 @@ type LineDraft={id:string;roleId:string;text:string;startMs:number;endMs:number}
 type RoleDraft={id:string;name:string};
 type SceneDraft={id:string;title:string;video:MediaAssetReference[];roles:RoleDraft[];lines:LineDraft[]};
 const id=()=>globalThis.crypto?.randomUUID?.()??Math.random().toString(36).slice(2);
-const blankScene=():SceneDraft=>({id:id(),title:"Новая сцена",video:[],roles:[{id:id(),name:"Персонаж 1"}],lines:[{id:id(),roleId:"",text:"",startMs:0,endMs:0}]});
+const blankScene=():SceneDraft=>{const roleId=id();return {id:id(),title:"Новая сцена",video:[],roles:[{id:roleId,name:"Персонаж 1"}],lines:[{id:id(),roleId,text:"",startMs:0,endMs:0}]};};
 const req=async<T,>(path:string,init?:RequestInit):Promise<T>=>{const r=await fetch(path,{...init,credentials:"include",headers:{"Content-Type":"application/json",...init?.headers}});if(!r.ok){let m="Не удалось сохранить пак";try{const b=await r.json();m=b.title??b.error??m;}catch{}throw new Error(m);}return r.json() as Promise<T>;};
 export default function DubbingContentStudio({account,onBack,initialItemId}:{account:Account|null;onBack:()=>void;initialItemId?:string|null}){
  const [items,setItems]=useState<ContentItem[]>([]),[title,setTitle]=useState(""),[description,setDescription]=useState("");
