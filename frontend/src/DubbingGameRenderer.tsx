@@ -328,7 +328,7 @@ export default function DubbingGameRenderer({
           </div>
           {active.performanceMode === "parallel" && <label className="dubbing-parallel-line-picker">
             <span>Выбери реплику для записи</span>
-            <select value={line?.id ?? ""} onChange={event => setSelectedLineId(event.target.value)}>
+            <select value={line?.id ?? ""} disabled={recording || uploading || busy} onChange={event => setSelectedLineId(event.target.value)}>
               {active.scene.lines.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {active.scene.roles.find(role => role.id === item.roleId)?.name ?? "Персонаж"} — {item.text}</option>)}
             </select>
           </label>}
@@ -358,7 +358,7 @@ export default function DubbingGameRenderer({
             <button className="button secondary" disabled={busy} onClick={() => send(active.paused ? "dubbing.host.resume" : "dubbing.host.pause")}>
               {active.paused ? <Play size={15}/> : <Pause size={15}/>} {active.paused ? "Продолжить" : "Пауза"}
             </button>
-            <button className="button primary" disabled={busy} onClick={() => send("dubbing.host.next")}>Следующая реплика <SkipForward size={15}/></button>
+            {active.performanceMode === "sequential" && <button className="button primary" disabled={busy} onClick={() => send("dubbing.host.next")}>Следующая реплика <SkipForward size={15}/></button>}
             <button className="button secondary" disabled={busy} onClick={() => send("dubbing.host.finish")}>Завершить <Check size={15}/></button>
           </div>}
           {error && <div className="inline-error">{error}</div>}
