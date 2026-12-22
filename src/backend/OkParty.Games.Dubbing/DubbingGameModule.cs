@@ -76,7 +76,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
     {
         var current = state.Deserialize<State>(Json);
         if (current is null) return Reject(state, "dubbing.invalid_state");
-        var host = context.Role == "Host";
+        var host = context.Role is "Host" or "HostBigScreen";
         if (commandType.StartsWith("dubbing.host.", StringComparison.Ordinal) && !host)
             return Reject(state, "platform.host_only");
         if (current.Phase is "completed") return Reject(state, "dubbing.session_completed");
@@ -104,7 +104,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             var available = current.Scenes[current.SceneIndex].Roles.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
             var selected = roleIds.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
                 .Select(x => x.GetString()!).Distinct(StringComparer.Ordinal).ToArray();
-            if (selected.Length == 0 || selected.Any(x => !available.Contains(x))) return Reject(state, "dubbing.invalid_roles");
+            if (selected.Any(x => !available.Contains(x))) return Reject(state, "dubbing.invalid_roles");
             if (current.Members.Where(x => x.MemberId != context.MemberId)
                 .SelectMany(x => x.RoleIds).Intersect(selected, StringComparer.Ordinal).Any())
                 return Reject(state, "dubbing.role_already_taken");
@@ -195,10 +195,17 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             }
             if (current.SceneIndex + 1 < current.Scenes.Length)
                 return Accept(current with { SceneIndex = current.SceneIndex + 1, ActiveLineIndex = 0, ActiveMemberIndex = 0 }, "dubbing.scene_advanced");
-            return Accept(current with { Phase = "completed", CompletedAt = context.ReceivedAt }, "dubbing.completed");
+            return Reject(state, "dubbing.use_finish");
         }
         if (commandType == "dubbing.host.finish")
+        {
+            var requiredLineIds = current.Scenes.SelectMany(x => x.Lines).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+            var completedLineIds = current.Members.SelectMany(x => x.Recordings ?? [])
+                .Select(x => x.LineId).Where(requiredLineIds.Contains).ToHashSet(StringComparer.Ordinal);
+            if (completedLineIds.Count != requiredLineIds.Count)
+                return Reject(state, "dubbing.lines_not_completed");
             return Accept(current with { Phase = "completed", CompletedAt = context.ReceivedAt }, "dubbing.completed");
+        }
 
         return Reject(state, "dubbing.command_unknown");
     }
@@ -216,15 +223,22 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             me?.RoleIds.Contains(line.RoleId, StringComparer.Ordinal) == true).ToArray();
         var activeLine = scene.Lines.ElementAtOrDefault(current.ActiveLineIndex);
         var canSeeActiveLine = activeLine is not null && (isBigScreen || isHost || current.ParticipationMode == "by-line" || me?.RoleIds.Contains(activeLine.RoleId, StringComparer.Ordinal) == true);
+        var totalLineCount = current.Scenes.Sum(x => x.Lines.Length);
+        var requiredLineIds = current.Scenes.SelectMany(x => x.Lines).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var completedLineIds = current.Members.SelectMany(x => x.Recordings ?? [])
+            .Select(x => x.LineId).Where(requiredLineIds.Contains).ToHashSet(StringComparer.Ordinal);
+        var recordedLineCount = completedLineIds.Count;
+        var canFinish = recordedLineCount == totalLineCount;
         var progress = current.Members.Select(member => new
         {
             member.MemberId, member.DisplayName, member.CompletedLines,
-            totalLines = current.Scenes.Sum(x => x.Lines.Length),
-            percentage = Math.Min(100, (int)Math.Round(member.CompletedLines * 100d / Math.Max(1, current.Scenes.Sum(x => x.Lines.Length))))
+            totalLines = totalLineCount,
+            percentage = Math.Min(100, (int)Math.Round(member.CompletedLines * 100d / Math.Max(1, totalLineCount)))
         }).ToArray();
         return JsonSerializer.SerializeToElement(new
         {
             current.Phase, current.SceneIndex, current.ActiveLineIndex, current.ActiveMemberIndex,
+            totalLineCount, recordedLineCount, canFinish,
             current.PerformanceMode, current.ParticipationMode, AllowDuplicateRoles = false, MaxRetakes = int.MaxValue, current.Paused,
             scene = new { scene.Id, scene.Title, scene.Video, audio = scene.Audio, roles = scene.Roles, lines = visibleLines },
             scenes = current.Phase == "completed"
