@@ -25,7 +25,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
     public GameDefinitionDescriptor Definition { get; } = new(
         "dubbing", 1, "Дубляж",
         "Озвучивайте роли в выбранных сценах, записывайте свои реплики и смотрите общий результат.",
-        1, 16, GameCapability.CustomSettings | GameCapability.ContentPacks | GameCapability.GameRoles,
+        1, 16, GameCapability.CustomSettings | GameCapability.ContentPacks | GameCapability.GameRoles | GameCapability.HostMayPlay,
         [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"]);
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
