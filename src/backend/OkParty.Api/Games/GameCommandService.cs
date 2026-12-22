@@ -135,7 +135,9 @@ public sealed class GameCommandService(
             if (!payload.TryGetProperty("mediaAssetId", out var takeValue) ||
                 takeValue.ValueKind != JsonValueKind.String ||
                 !Guid.TryParse(takeValue.GetString(), out var takeId) ||
-                !await dubbingRecordings.IsOwnedByMemberAsync(room.Id, actorMemberId, takeId, ct))
+                !payload.TryGetProperty("lineId", out var lineValue) || lineValue.ValueKind != JsonValueKind.String ||
+                !await dubbingRecordings.IsOwnedByMemberAsync(room.Id, actorMemberId, takeId,
+                    lineValue.GetString()!, session.State.GetProperty("sceneIndex").GetInt32(), ct))
                 return new(false, "dubbing.recording.take_not_owned", session.Version, null);
         }
 
