@@ -143,15 +143,20 @@ public sealed class GameCommandService(
         string actorMemberId, string commandId, long expectedVersion,
         string commandType, JsonElement payload, CancellationToken ct, bool isSystem = false)
     {
+        Guid? pendingTakeId = null;
+        string? pendingLineId = null;
+        var pendingSceneIndex = session.State.TryGetProperty("sceneIndex", out var sceneValue) && sceneValue.TryGetInt32(out var parsedScene) ? parsedScene : 0;
         if (commandType == "dubbing.recording.submit")
         {
-            if (!payload.TryGetProperty("mediaAssetId", out var takeValue) ||
-                takeValue.ValueKind != JsonValueKind.String ||
-                !Guid.TryParse(takeValue.GetString(), out var takeId) ||
-                !payload.TryGetProperty("lineId", out var lineValue) || lineValue.ValueKind != JsonValueKind.String ||
-                !await dubbingRecordings.IsOwnedByMemberAsync(room.Id, actorMemberId, takeId,
-                    lineValue.GetString()!, session.State.GetProperty("sceneIndex").GetInt32(), ct))
+            if (payload.TryGetProperty("mediaAssetId", out var takeValue) && takeValue.ValueKind == JsonValueKind.String && Guid.TryParse(takeValue.GetString(), out var takeId))
+                pendingTakeId = takeId;
+            if (payload.TryGetProperty("lineId", out var lineValue) && lineValue.ValueKind == JsonValueKind.String) pendingLineId = lineValue.GetString();
+            if (pendingTakeId is null || string.IsNullOrWhiteSpace(pendingLineId) ||
+                !await dubbingRecordings.IsOwnedByMemberAsync(room.Id, actorMemberId, pendingTakeId.Value, pendingLineId, pendingSceneIndex, ct))
+            {
+                if (pendingTakeId is { } invalidTake) await dubbingRecordings.DeletePendingTakeAsync(room.Id, actorMemberId, invalidTake, ct);
                 return new(false, "dubbing.recording.take_not_owned", session.Version, null);
+            }
         }
 
         var actorMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
@@ -161,7 +166,10 @@ public sealed class GameCommandService(
             expectedVersion, DateTimeOffset.UtcNow, actorRole);
         var result = module.HandleCommand(session.State, context, commandType, payload);
         if (!result.Accepted)
+        {
+            if (pendingTakeId is { } rejectedTake) await dubbingRecordings.DeletePendingTakeAsync(room.Id, actorMemberId, rejectedTake, ct);
             return new(false, result.ErrorCode ?? "game.command_rejected", session.Version, null);
+        }
 
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var viewerMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
@@ -196,8 +204,11 @@ public sealed class GameCommandService(
             var duplicate = await sessions.GetCommandResultAsync(room.Id, commandId, ct);
             if (duplicate is not null) return Replay(duplicate);
             var latest = await sessions.GetByRoomIdAsync(room.Id, ct);
+            if (pendingTakeId is { } conflictedTake) await dubbingRecordings.DeletePendingTakeAsync(room.Id, actorMemberId, conflictedTake, ct);
             return new(false, "game.version_conflict", latest?.Version, null);
         }
+        if (pendingTakeId is { } acceptedTake && pendingLineId is { } acceptedLine)
+            await dubbingRecordings.ConfirmTakeAsync(room.Id, actorMemberId, acceptedTake, acceptedLine, pendingSceneIndex, ct);
         return response;
     }
 

@@ -544,6 +544,29 @@ public static class PostgresDatabase
             await using var recordDubbing = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (8)", connection, transaction);
             await recordDubbing.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string dubbingAsyncSql = """
+            ALTER TABLE dubbing_takes ADD COLUMN submitted boolean NOT NULL DEFAULT true;
+            ALTER TABLE dubbing_takes ALTER COLUMN submitted SET DEFAULT false;
+            CREATE TABLE dubbing_render_jobs (
+                id uuid PRIMARY KEY, room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                room_code varchar(6) NOT NULL, scene_index integer NOT NULL CHECK (scene_index >= 0),
+                status varchar(16) NOT NULL CHECK (status IN ('queued', 'processing', 'completed', 'failed')),
+                error_code varchar(120) NULL, created_at timestamptz NOT NULL DEFAULT now(),
+                updated_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz NULL
+            );
+            CREATE INDEX ix_dubbing_render_jobs_queue ON dubbing_render_jobs (status, created_at) WHERE status = 'queued';
+            CREATE UNIQUE INDEX ux_dubbing_render_jobs_active ON dubbing_render_jobs (room_id, scene_index)
+                WHERE status IN ('queued', 'processing');
+            """;
+        await using var checkDubbingAsync = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 9)", connection, transaction);
+        var dubbingAsyncApplied = (bool)(await checkDubbingAsync.ExecuteScalarAsync(cancellationToken))!;
+        if (!dubbingAsyncApplied)
+        {
+            await using var dubbingAsyncMigration = new NpgsqlCommand(dubbingAsyncSql, connection, transaction);
+            await dubbingAsyncMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordDubbingAsync = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (9)", connection, transaction);
+            await recordDubbingAsync.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }
