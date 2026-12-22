@@ -5,7 +5,7 @@ import MediaAssetPicker from "./MediaAssetPicker";
 
 type LineDraft = { id: string; roleId: string; text: string; startMs: number; endMs: number };
 type RoleDraft = { id: string; name: string };
-type SceneDraft = { id: string; title: string; video: MediaAssetReference[]; backgroundAudio: MediaAssetReference[]; dialogueAudio: MediaAssetReference[]; backgroundVolume: number; roles: RoleDraft[]; lines: LineDraft[] };
+type SceneDraft = { id: string; title: string; previewImage?: string; video: MediaAssetReference[]; backgroundAudio: MediaAssetReference[]; dialogueAudio: MediaAssetReference[]; backgroundVolume: number; roles: RoleDraft[]; lines: LineDraft[] };
 type DubbingDocument = { item: ContentItem; payload: { scene?: any; scenes?: any[] } };
 
 const id = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
@@ -84,6 +84,7 @@ export default function DubbingContentStudio({
         setScene({
           id: saved.id,
           title: saved.title ?? document.item.title,
+          previewImage: typeof saved.previewImage === "string" ? saved.previewImage : undefined,
           video: [{ mediaAssetId: saved.video.mediaAssetId, contentType: "video/mp4", fileName: "Исходное видео" }],
           backgroundAudio: (saved.audio?.background?.mediaAssetId ?? saved.audio?.backgroundMediaAssetId) ? [{ mediaAssetId: saved.audio?.background?.mediaAssetId ?? saved.audio?.backgroundMediaAssetId, contentType: "audio/wav", fileName: "Фон / музыка / эффекты" }] : [],
           dialogueAudio: (saved.audio?.dialogue?.mediaAssetId ?? saved.audio?.dialogueMediaAssetId) ? [{ mediaAssetId: saved.audio?.dialogue?.mediaAssetId ?? saved.audio?.dialogueMediaAssetId, contentType: "audio/wav", fileName: "Оригинальные голоса" }] : [],
@@ -152,6 +153,41 @@ export default function DubbingContentStudio({
     setRoleFilter("all");
     setPlaybackMs(0);
   };
+  const capturePreviewFrame = async (): Promise<string | null> => {
+    const assetId = scene.video[0]?.mediaAssetId;
+    if (!assetId) return null;
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = scene.video[0].mediaUrl ?? "/api/v1/media/" + assetId + "/file";
+    await new Promise<void>((resolve, reject) => {
+      video.onloadeddata = () => resolve();
+      video.onerror = () => reject(new Error("Не удалось подготовить превью видео."));
+      video.load();
+    });
+    try {
+      if (video.currentTime !== 0) {
+        video.currentTime = 0;
+        await new Promise<void>((resolve, reject) => {
+          video.onseeked = () => resolve();
+          video.onerror = () => reject(new Error("Не удалось перейти к первому кадру видео."));
+        });
+      }
+      const scale = Math.min(1, 360 / Math.max(1, video.videoWidth), 240 / Math.max(1, video.videoHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.72);
+    } finally {
+      video.removeAttribute("src");
+      video.load();
+    }
+  };
+
   const save = async () => {
     if (!title.trim()) { setError("Укажи название сцены."); return; }
     if (!scene.title.trim() || !scene.video[0]?.mediaAssetId || !scene.roles.length ||
@@ -161,27 +197,33 @@ export default function DubbingContentStudio({
       setError("Нужны видео, роли и заполненные реплики с корректными таймкодами.");
       return;
     }
-    const payload = {
-      title: title.trim(),
-      description: description.trim() || null,
-      payload: {
-        scene: {
-          id: scene.id,
-          title: title.trim(),
-          video: { mediaAssetId: scene.video[0].mediaAssetId },
-          audio: {
-            background: scene.backgroundAudio[0] ? { mediaAssetId: scene.backgroundAudio[0].mediaAssetId } : null,
-            dialogue: scene.dialogueAudio[0] ? { mediaAssetId: scene.dialogueAudio[0].mediaAssetId } : null,
-            backgroundVolume: scene.backgroundVolume
-          },
-          roles: scene.roles,
-          lines: scene.lines
-        }
-      }
-    };
     setBusy(true);
     setError("");
     try {
+      let capturedPreview: string | null = null;
+      try { capturedPreview = await capturePreviewFrame(); }
+      catch { capturedPreview = null; }
+      // Keep an existing poster if the browser cannot decode the source video this time.
+      const previewImage = capturedPreview ?? scene.previewImage ?? null;
+      const payload = {
+        title: title.trim(),
+        description: description.trim() || null,
+        payload: {
+          scene: {
+            id: scene.id,
+            title: title.trim(),
+            ...(previewImage ? { previewImage } : {}),
+            video: { mediaAssetId: scene.video[0].mediaAssetId },
+            audio: {
+              background: scene.backgroundAudio[0] ? { mediaAssetId: scene.backgroundAudio[0].mediaAssetId } : null,
+              dialogue: scene.dialogueAudio[0] ? { mediaAssetId: scene.dialogueAudio[0].mediaAssetId } : null,
+              backgroundVolume: scene.backgroundVolume
+            },
+            roles: scene.roles,
+            lines: scene.lines
+          }
+        }
+      };
       if (editingId) {
         await req("/api/v1/content/" + editingId, {
           method: "PUT", body: JSON.stringify({ ...payload, expectedVersion: version })

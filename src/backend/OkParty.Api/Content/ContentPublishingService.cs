@@ -21,9 +21,10 @@ public sealed class ContentPublishingService(
         var safeLimit = Math.Clamp(limit, 1, 50);
         var safeOffset = Math.Clamp(offset, 0, 10_000);
         await using var command = dataSource.CreateCommand("""
-            SELECT id, content_type_id, title, description, visibility, status, current_version, created_at, updated_at
-            FROM content_items
-            WHERE status = 'published' AND visibility = 'public' AND moderation_state = 'clear'
+            SELECT i.id, i.content_type_id, i.title, i.description, i.visibility, i.status, i.current_version, i.created_at, i.updated_at, v.payload
+            FROM content_items i
+            JOIN content_versions v ON v.content_id = i.id AND v.version = i.current_version
+            WHERE i.status = 'published' AND i.visibility = 'public' AND i.moderation_state = 'clear'
               AND (@type IS NULL OR content_type_id = @type)
               AND (@query IS NULL OR title ILIKE '%' || @query || '%' OR COALESCE(description, '') ILIKE '%' || @query || '%')
             ORDER BY published_at DESC NULLS LAST, id
@@ -194,9 +195,25 @@ public sealed class ContentPublishingService(
         return trimmed;
     }
 
+    private static string? ReadPreviewImage(NpgsqlDataReader reader)
+    {
+        for (var ordinal = 9; ordinal < reader.FieldCount; ordinal++)
+        {
+            if (reader.GetDataTypeName(ordinal) != "jsonb" || reader.IsDBNull(ordinal)) continue;
+            using var payload = reader.GetFieldValue<JsonDocument>(ordinal);
+            var root = payload.RootElement;
+            var scene = root.TryGetProperty("scene", out var current) ? current
+                : root.TryGetProperty("scenes", out var legacy) && legacy.ValueKind == JsonValueKind.Array && legacy.GetArrayLength() > 0 ? legacy[0]
+                : default;
+            return scene.ValueKind == JsonValueKind.Object && scene.TryGetProperty("previewImage", out var image)
+                && image.ValueKind == JsonValueKind.String ? image.GetString() : null;
+        }
+        return null;
+    }
+
     private static ContentItemResponse ReadItem(NpgsqlDataReader reader) =>
         new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
             reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetString(4),
             reader.GetString(5), reader.GetInt32(6), reader.GetFieldValue<DateTimeOffset>(7),
-            reader.GetFieldValue<DateTimeOffset>(8));
+            reader.GetFieldValue<DateTimeOffset>(8), ReadPreviewImage(reader));
 }

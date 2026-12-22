@@ -199,7 +199,7 @@ function PackInfo({ pack, gameName }: { pack: ContentItem; gameName?: string }) 
   const updated = pack.updatedAt ? new Date(pack.updatedAt) : null;
   const updatedLabel = updated && !Number.isNaN(updated.getTime()) ? updated.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "";
   return <div className="pack-info">
-    <div className="pack-info-art"><FileText size={34}/></div>
+    <div className="pack-info-art">{pack.previewImage ? <img src={pack.previewImage} alt="" loading="lazy"/> : <FileText size={34}/>}</div>
     <div className="pack-info-copy">
       <span className="pack-info-eyebrow">ПАК{gameName ? " · " + gameName.toUpperCase() : ""}</span>
       <h3>{pack.title}</h3>
@@ -432,7 +432,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
           {sorted.map(({ pack, game }) => {
             const previewing = sheet !== "hidden" && preview?.id === pack.id;
             return <button type="button" className={"room-catalog-card room-catalog-pack" + (previewing ? " previewing" : "")} key={pack.id} disabled={busy && sheet !== "full"} onClick={() => pickPack(pack, game!)}>
-              <span className="room-catalog-art pack-art"><FileText size={24}/></span>
+              <span className="room-catalog-art pack-art">{pack.previewImage ? <img src={pack.previewImage} alt="" loading="lazy"/> : <FileText size={24}/>}</span>
               <span className="room-catalog-card-copy"><strong>{pack.title}</strong><small>{pack.description || "Пользовательский набор контента"}</small><em>{game!.definition.displayName} · {pack.visibility === "public" ? "Опубликованный пак" : "Доступный пак"} · v{pack.currentVersion}</em></span>
               <span className="room-catalog-card-action">{previewing ? "Нажми ещё раз" : "Подробнее"} <ArrowRight size={15}/></span>
             </button>;
@@ -1111,7 +1111,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
           <h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2>
           <p>{selectedActivity?.definition.description ?? "Игровой режим OkParty"}</p>
           <div className="activity-facts"><span>{room.minimumPlayers}–{room.maximumPlayers} игроков</span><span>{selectedActivityPreset?.displayName ?? "Стандартные правила"}</span></div>
-          {currentPackTitles.length > 0 && <div className="activity-selected-packs"><small>ВЫБРАННЫЕ ПАКИ</small>{room.contentPacks?.map(pack=>{const item=availablePacks.find(value=>value.id===pack.contentId);return <div className="activity-selected-pack-row" key={pack.contentId}><span>{pack.title}</span>{account?.authenticated && item && !ownedPackIds.includes(item.id) && <button type="button" onClick={()=>{setReportingPack(item);setReportReason("inappropriate");setReportDetails("");}}><Flag size={12}/> Пожаловаться</button>}</div>;})}</div>}
+          {currentPackTitles.length > 0 && <div className="activity-selected-packs"><small>ВЫБРАННЫЕ ПАКИ</small>{room.contentPacks?.map(pack=>{const item=availablePacks.find(value=>value.id===pack.contentId);return <div className="activity-selected-pack-row" key={pack.contentId}>{pack.previewImage ? <img className="activity-selected-pack-preview" src={pack.previewImage} alt="" loading="lazy"/> : null}<span>{pack.title}</span>{account?.authenticated && item && !ownedPackIds.includes(item.id) && <button type="button" onClick={()=>{setReportingPack(item);setReportReason("inappropriate");setReportDetails("");}}><Flag size={12}/> Пожаловаться</button>}</div>;})}</div>}
         </div>
         {isHost && (draftGameId === "alias" || draftGameId === "quiz" || draftGameId === "jeopardy" || draftGameId === "dubbing") && <div className="activity-card-actions">
           <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><SlidersHorizontal size={17}/> Настройки игры</button>

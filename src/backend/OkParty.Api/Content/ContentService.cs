@@ -9,8 +9,10 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
     public async Task<IReadOnlyList<ContentItemResponse>> ListOwnedAsync(Guid ownerUserId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand("""
-            SELECT id, content_type_id, title, description, visibility, status, current_version, created_at, updated_at
-            FROM content_items WHERE owner_user_id = @owner_id ORDER BY updated_at DESC
+            SELECT i.id, i.content_type_id, i.title, i.description, i.visibility, i.status, i.current_version, i.created_at, i.updated_at, v.payload
+            FROM content_items i
+            LEFT JOIN content_versions v ON v.content_id = i.id AND v.version = i.current_version
+            WHERE i.owner_user_id = @owner_id ORDER BY i.updated_at DESC
             """);
         command.Parameters.AddWithValue("owner_id", ownerUserId);
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -205,10 +207,26 @@ public sealed class ContentService(NpgsqlDataSource dataSource, ContentTypeRegis
         await command.ExecuteNonQueryAsync(ct);
     }
 
+    private static string? ReadPreviewImage(NpgsqlDataReader reader)
+    {
+        for (var ordinal = 9; ordinal < reader.FieldCount; ordinal++)
+        {
+            if (reader.GetDataTypeName(ordinal) != "jsonb" || reader.IsDBNull(ordinal)) continue;
+            using var payload = reader.GetFieldValue<JsonDocument>(ordinal);
+            var root = payload.RootElement;
+            var scene = root.TryGetProperty("scene", out var current) ? current
+                : root.TryGetProperty("scenes", out var legacy) && legacy.ValueKind == JsonValueKind.Array && legacy.GetArrayLength() > 0 ? legacy[0]
+                : default;
+            return scene.ValueKind == JsonValueKind.Object && scene.TryGetProperty("previewImage", out var image)
+                && image.ValueKind == JsonValueKind.String ? image.GetString() : null;
+        }
+        return null;
+    }
+
     private static ContentItemResponse ReadItem(NpgsqlDataReader reader) =>
         new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
             reader.GetString(4), reader.GetString(5), reader.GetInt32(6), reader.GetFieldValue<DateTimeOffset>(7),
-            reader.GetFieldValue<DateTimeOffset>(8));
+            reader.GetFieldValue<DateTimeOffset>(8), reader.IsDBNull(9) ? null : ReadPreviewImage(reader));
 }
 
 public class ContentValidationException(string errorCode) : Exception(errorCode)

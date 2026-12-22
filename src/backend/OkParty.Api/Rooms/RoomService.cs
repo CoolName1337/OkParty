@@ -140,7 +140,17 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
             room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId, m.GameRole)).ToArray(),
             room.CreatedAt,
             room.GameSetup.ContentPacks?.Select(pack => new RoomContentPackResponse(
-                pack.ContentId, pack.ContentTypeId ?? "alias.words", pack.Version, pack.Title)).ToArray());
+                pack.ContentId, pack.ContentTypeId ?? "alias.words", pack.Version, pack.Title, ReadPreviewImage(pack.Payload))).ToArray());
+    }
+
+    private static string? ReadPreviewImage(JsonElement? payload)
+    {
+        if (payload is not { } value || value.ValueKind != JsonValueKind.Object) return null;
+        var scene = value.TryGetProperty("scene", out var current) ? current
+            : value.TryGetProperty("scenes", out var legacy) && legacy.ValueKind == JsonValueKind.Array && legacy.GetArrayLength() > 0 ? legacy[0]
+            : default;
+        return scene.ValueKind == JsonValueKind.Object && scene.TryGetProperty("previewImage", out var image)
+            && image.ValueKind == JsonValueKind.String ? image.GetString() : null;
     }
 
     private static int ReadPlayerLimit(EntitlementSnapshot snapshot) =>
