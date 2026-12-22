@@ -14,7 +14,8 @@ type DubbingActive={
 };
 export default function DubbingGameRenderer({active,me,isHost,busy,send,onReturnToLobby}:{active:DubbingActive;me:Member;isHost:boolean;busy:boolean;send:(command:string,payload?:unknown)=>void;onReturnToLobby:()=>void}){
  const line=active.activeLine??active.scene.lines[active.activeLineIndex];
- const myRoles=active.members.find(x=>x.memberId===me.memberId)?.roleIds??[];\n const canPlay=active.members.some(x=>x.memberId===me.memberId);
+ const myRoles=active.members.find(x=>x.memberId===me.memberId)?.roleIds??[];
+ const canPlay=active.members.some(x=>x.memberId===me.memberId);
  const selected=useMemo(()=>new Set(myRoles),[myRoles.join("|")]);
  const video=active.scene.video.mediaUrl??"/api/v1/media/"+active.scene.video.mediaAssetId+"/file";
  const recordings=active.recordings??[];
