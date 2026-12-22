@@ -1002,7 +1002,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
         // Parallel takes and role selections can race. Refresh the authoritative
         // version and retry with the same idempotency key once.
         await refresh();
-        const latest = await api<Session>(`/api/v1/rooms/${code}/game`);
+        const latest = await api<{ version: number }>(`/api/v1/rooms/${code}/game`);
         await submit(latest.version);
       }
       await refresh();
