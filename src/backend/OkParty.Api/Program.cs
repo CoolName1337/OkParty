@@ -17,6 +17,7 @@ using OkParty.Domain.Rooms;
 using OkParty.Games.Alias;
 using OkParty.Games.Quiz;
 using OkParty.Games.Jeopardy;
+using OkParty.Games.Dubbing;
 using OkParty.Games.Jeopardy.Content;
 using Prometheus;
 using StackExchange.Redis;
@@ -46,18 +47,22 @@ builder.Services.AddSingleton<AliasGameModule>();
 builder.Services.AddSingleton<QuizGameModule>();
 builder.Services.AddSingleton<WhoAmIGameModule>();
 builder.Services.AddSingleton<JeopardyGameModule>();
+builder.Services.AddSingleton<DubbingGameModule>();
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<WhoAmIGameModule>());
 builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<JeopardyGameModule>());
+builder.Services.AddSingleton<IGameModule>(sp => sp.GetRequiredService<DubbingGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<WhoAmIGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<JeopardyGameModule>());
+builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<DubbingGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<QuizGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<WhoAmIGameModule>());
 builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<JeopardyGameModule>());
+builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<DubbingGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, PostgresRoomRepository>();
 builder.Services.AddSingleton<IEmptyRoomCleanupQueue, RedisEmptyRoomCleanupQueue>();
@@ -72,10 +77,13 @@ builder.Services.AddSingleton<IContentTypeDefinition, AliasWordsContentType>();
 builder.Services.AddSingleton<IContentTypeDefinition, QuizQuestionsContentType>();
 builder.Services.AddSingleton<IContentTypeDefinition, WhoAmIIdentitiesContentType>();
 builder.Services.AddSingleton<IContentTypeDefinition, JeopardyBoardContentType>();
+builder.Services.AddSingleton<IContentTypeDefinition, DubbingScenesContentType>();
 builder.Services.AddSingleton<ContentTypeRegistry>();
 builder.Services.AddSingleton<IMediaStorage, LocalMediaStorage>();
 builder.Services.AddSingleton<MediaAccessTokenService>();
 builder.Services.AddSingleton<MediaService>();
+builder.Services.AddSingleton<DubbingRecordingService>();
+builder.Services.AddSingleton<DubbingCompositionService>();
 builder.Services.AddSingleton<MediaStateProjector>();
 builder.Services.AddSingleton<ContentService>();
 builder.Services.AddSingleton<ContentPublishingService>();
@@ -544,6 +552,54 @@ media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http,
     var file = await service.OpenAsync(id, AccountService.GetUserId(http.User), token, ct);
     if (file is null) return Results.NotFound();
     http.Response.Headers.CacheControl = "private, max-age=60";
+    return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
+});
+
+var dubbingMedia = app.MapGroup("/api/v1/rooms/{code}/dubbing/recordings");
+dubbingMedia.MapPost("", async (string code, HttpContext http, GuestIdentityService identities, DubbingRecordingService recordings, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    if (!http.Request.HasFormContentType) return Results.BadRequest(new { error = "media.multipart_required" });
+    var sizeFeature = http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = DubbingRecordingService.MaxTakeBytes + 1024 * 1024;
+    var form = await http.Request.ReadFormAsync(ct);
+    var file = form.Files.GetFile("file");
+    if (file is null || !int.TryParse(form["durationMs"], out var durationMs) || string.IsNullOrWhiteSpace(form["lineId"]))
+        return Results.BadRequest(new { error = "dubbing.recording.file_and_duration_required" });
+    try
+    {
+        var take = await recordings.UploadAsync(code, identity, file, form["lineId"].ToString(), durationMs, ct);
+        return Results.Created($"/api/v1/rooms/{code}/dubbing/recordings/{take.Id}", take);
+    }
+    catch (MediaValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+});
+dubbingMedia.MapGet("/{id:guid}", async (string code, Guid id, HttpContext http, GuestIdentityService identities, DubbingRecordingService recordings, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var file = await recordings.OpenAsync(code, id, identity, ct);
+    if (file is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "private, no-store";
+    return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
+});
+
+
+var dubbingRenders = app.MapGroup("/api/v1/rooms/{code}/dubbing/renders");
+dubbingRenders.MapPost("/{sceneIndex:int}", async (string code, int sceneIndex, HttpContext http, GuestIdentityService identities, DubbingCompositionService composition, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    try { return Results.Ok(await composition.ComposeSceneAsync(code, identity, sceneIndex, ct)); }
+    catch (MediaValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+});
+dubbingRenders.MapGet("/{sceneIndex:int}", async (string code, int sceneIndex, HttpContext http, GuestIdentityService identities, DubbingCompositionService composition, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var file = await composition.OpenRenderAsync(code, sceneIndex, identity, ct);
+    if (file is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "private, no-store";
     return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
 });
 

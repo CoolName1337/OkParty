@@ -2,7 +2,7 @@ name: .NET
 
 on:
   push:
-    branches: [ main, dev, "release/**" ]
+    branches: [ main, dev, "feature/**", "release/**" ]
   pull_request:
     branches: [ main, dev, "release/**" ]
 

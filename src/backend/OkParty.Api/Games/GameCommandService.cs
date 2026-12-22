@@ -11,7 +11,7 @@ public sealed record SubmitGameCommandRequest(string CommandId, long ExpectedVer
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
-    IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers, MediaStateProjector mediaProjector)
+    IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers, MediaStateProjector mediaProjector, DubbingRecordingService dubbingRecordings)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, string memberId, SubmitGameCommandRequest request, CancellationToken ct)
     {
@@ -45,7 +45,8 @@ public sealed class GameCommandService(
         var isHostControl = request.CommandType.StartsWith("alias.host.", StringComparison.Ordinal)
             || request.CommandType.StartsWith("quiz.host.", StringComparison.Ordinal)
             || request.CommandType.StartsWith("whoami.host.", StringComparison.Ordinal)
-            || request.CommandType.StartsWith("jeopardy.host.", StringComparison.Ordinal);
+            || request.CommandType.StartsWith("jeopardy.host.", StringComparison.Ordinal)
+            || request.CommandType.StartsWith("dubbing.host.", StringComparison.Ordinal);
         var isJeopardy = string.Equals(room.GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase);
         var isJeopardySelect = isJeopardy && request.CommandType == "jeopardy.select";
         var isPlayingMember = member is not null && !member.IsBigScreen &&
@@ -142,6 +143,17 @@ public sealed class GameCommandService(
         string actorMemberId, string commandId, long expectedVersion,
         string commandType, JsonElement payload, CancellationToken ct, bool isSystem = false)
     {
+        if (commandType == "dubbing.recording.submit")
+        {
+            if (!payload.TryGetProperty("mediaAssetId", out var takeValue) ||
+                takeValue.ValueKind != JsonValueKind.String ||
+                !Guid.TryParse(takeValue.GetString(), out var takeId) ||
+                !payload.TryGetProperty("lineId", out var lineValue) || lineValue.ValueKind != JsonValueKind.String ||
+                !await dubbingRecordings.IsOwnedByMemberAsync(room.Id, actorMemberId, takeId,
+                    lineValue.GetString()!, session.State.GetProperty("sceneIndex").GetInt32(), ct))
+                return new(false, "dubbing.recording.take_not_owned", session.Version, null);
+        }
+
         var actorMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
         var actorRole = isSystem ? "system" : session.GameId == "jeopardy"
             ? actorMember!.GameRole ?? "none" : actorMember!.Role.ToString();
@@ -153,8 +165,10 @@ public sealed class GameCommandService(
 
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var viewerMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
-        var viewerRole = isSystem ? "system" : session.GameId == "jeopardy"
-            ? viewerMember!.GameRole ?? "none" : viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString();
+        var viewerRole = isSystem ? "system" : session.GameId == "dubbing" && viewerMember!.Role == RoomRole.Host
+            ? viewerMember.IsBigScreen ? "HostBigScreen" : "Host"
+            : session.GameId == "jeopardy" ? viewerMember!.GameRole ?? "none"
+            : viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString();
         var viewer = new GameViewer(actorMemberId, viewerRole);
         var projected = module.ProjectState(next.State, viewer);
         if (!isSystem) projected = mediaProjector.Project(projected, room.Id, actorMemberId);

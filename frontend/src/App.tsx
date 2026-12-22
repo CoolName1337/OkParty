@@ -9,6 +9,8 @@ import WhoAmIGameRenderer from "./WhoAmIGameRenderer";
 import WhoAmIContentStudio from "./WhoAmIContentStudio";
 import JeopardyContentStudio from "./JeopardyContentStudio";
 import JeopardyGameRenderer, { type JeopardyState } from "./JeopardyGameRenderer";
+import DubbingGameRenderer from "./DubbingGameRenderer";
+import DubbingContentStudio from "./DubbingContentStudio";
 import BillingPage from "./BillingPage";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
@@ -451,7 +453,7 @@ function ContentStudio({ account, games, onOpen, onBack, locale }: { account: Ac
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [sort, setSort] = useState<"updated" | "name">("updated");
-  const [builder, setBuilder] = useState<"alias" | "quiz" | "whoami" | "jeopardy" | null>(null);
+  const [builder, setBuilder] = useState<"alias" | "quiz" | "whoami" | "jeopardy" | "dubbing" | null>(null);
   const [quizInitialId, setQuizInitialId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -475,6 +477,7 @@ function ContentStudio({ account, games, onOpen, onBack, locale }: { account: Ac
     setError("");
     if (item.contentTypeId === "whoami.identities") { setQuizInitialId(item.id); setBuilder("whoami"); return; }
     if (item.contentTypeId === "jeopardy.board") { setQuizInitialId(item.id); setBuilder("jeopardy"); return; }
+    if (item.contentTypeId === "dubbing.scenes") { setQuizInitialId(item.id); setBuilder("dubbing"); return; }
     if (item.contentTypeId === "quiz.questions") {
       setQuizInitialId(item.id);
       setBuilder("quiz");
@@ -559,6 +562,7 @@ function ContentStudio({ account, games, onOpen, onBack, locale }: { account: Ac
   if (builder === "whoami") return <WhoAmIContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "quiz") return <QuizContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "jeopardy") return <JeopardyContentStudio account={account} initialItemId={quizInitialId} locale={locale} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
+  if (builder === "dubbing") return <DubbingContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "alias") return <main className="studio-wrap studio-builder-wrap">
     <button className="back-link" onClick={() => { reset(); setBuilder(null); }}><ArrowLeft size={16}/> Назад к моим пакам</button>
     <div className="studio-heading"><div><div className="eyebrow">ALIAS BUILDER</div><h1>{editingId ? "Редактирование " : "Создай свой "}<em>пак.</em></h1><p>Собери набор слов, который появится в твоей коллекции и будет доступен в комнате.</p></div></div>
@@ -581,19 +585,21 @@ function ContentStudio({ account, games, onOpen, onBack, locale }: { account: Ac
     <header className="studio-catalog-header"><div><span className="eyebrow">OKPARTY · STUDIO</span><h1>Твоя <em>коллекция.</em></h1><p>Все твои наборы в одном месте. Выбирай пак для игры или открывай его конструктор.</p></div></header>
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Создавать и хранить собственные паки можно после входа.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a></section> : <>
       <div className="studio-catalog-toolbar"><label className="room-catalog-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти свой пак…"/></label><button className="room-catalog-sort-button" onClick={() => setSort(value => value === "updated" ? "name" : "updated")}><Filter size={16}/>{sort === "updated" ? "Сначала новые" : "По названию"}<ChevronDown size={14}/></button></div>
-      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button><button className={typeFilter==="whoami.identities"?"active":""} onClick={()=>setTypeFilter("whoami.identities")}><Users size={15}/> Кто я?</button><button className={typeFilter==="jeopardy.board"?"active":""} onClick={()=>setTypeFilter("jeopardy.board")}><Gamepad2 size={15}/> Своя игра</button></div>
+      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button><button className={typeFilter==="whoami.identities"?"active":""} onClick={()=>setTypeFilter("whoami.identities")}><Users size={15}/> Кто я?</button><button className={typeFilter==="jeopardy.board"?"active":""} onClick={()=>setTypeFilter("jeopardy.board")}><Gamepad2 size={15}/> Своя игра</button><button className={typeFilter==="dubbing.scenes"?"active":""} onClick={()=>setTypeFilter("dubbing.scenes")}><Clapperboard size={15}/> Дубляж</button></div>
       <section className="studio-owned-section"><div className="room-catalog-section-title"><div><span className="eyebrow">ТВОЯ БИБЛИОТЕКА</span><h2>Мои паки</h2></div><small>{sorted.length} наборов</small></div>
         <div className="studio-owned-grid">
           {typeFilter === "alias.words" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { reset(); setBuilder("alias"); }}><div className="studio-owned-art alias"><Plus size={27}/><span>ALIAS</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать пак Alias</h3><p>Добавь слова и выражения для своей компании.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "whoami.identities" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("whoami"); }}><div className="studio-owned-art whoami"><Plus size={27}/><span>WHO AM I</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать набор «Кто я?»</h3><p>Добавь персонажей и понятия для угадывания.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "jeopardy.board" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("jeopardy"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>JEOPARDY</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВОЕ ТАБЛО</span></div><h3>Создать свою игру</h3><p>Добавь категории, вопросы, стоимость и медиа.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
+          {typeFilter === "dubbing.scenes" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("dubbing"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>DUBBING</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ ПАК</span></div><h3>Создать пак дубляжа</h3><p>Добавь видео, роли и реплики с таймкодами.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "quiz.questions" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("quiz"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>QUIZ</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать квиз</h3><p>Составь вопросы, варианты и правильные ответы.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {sorted.map(item => {
+          const dubbing = item.contentTypeId === "dubbing.scenes";
           const jeopardy = item.contentTypeId === "jeopardy.board";
           const quiz = item.contentTypeId === "quiz.questions";
           const whoami = item.contentTypeId === "whoami.identities";
           const published = item.status.toLowerCase() === "published";
-          const gameName = jeopardy ? "Своя игра" : whoami ? "WhoAmI" : quiz ? "Quiz" : "Alias";
+          const gameName = dubbing ? "Дубляж" : jeopardy ? "Своя игра" : whoami ? "WhoAmI" : quiz ? "Quiz" : "Alias";
           return <article className="studio-owned-card" key={item.id}>
             <div className={"studio-owned-art "+(jeopardy?"quiz":whoami?"whoami":quiz?"quiz":"alias")}>{jeopardy?<Gamepad2 size={27}/>:whoami?<Users size={27}/>:quiz?<Brain size={27}/>:<Clapperboard size={27}/>}<span>{gameName}</span></div>
             <div className="studio-owned-copy"><div className="studio-owned-meta"><span>{gameName}</span><span>v{item.currentVersion}</span><span className={published?"published":""}>{published?"Опубликован":"Приватный"}</span></div><h3>{item.title}</h3><p>{item.description || (jeopardy?"Табло категорий и вопросов":quiz?"Набор вопросов для викторины":"Набор слов для Alias")}</p></div>
@@ -712,6 +718,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
   const [draftJeopardySettings, setDraftJeopardySettings] = useState({ questionSelectionSeconds: 20, allowFalseStarts: false, buzzWindowSeconds: 8, answerWindowSeconds: 45, answerRevealSeconds: 5, wrongAnswerPenalty: true });
+  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line", allowPvp: false, allowDuplicateRoles: false, maxRetakes: 3 });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -818,6 +825,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       }));
     }
     if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({questionSelectionSeconds:Number(d.questionSelectionSeconds??20),allowFalseStarts:Boolean(d.allowFalseStarts??false),buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),answerRevealSeconds:Number(d.answerRevealSeconds??5),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
+    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line"),allowPvp:Boolean(d.allowPvp??false),allowDuplicateRoles:Boolean(d.allowDuplicateRoles??false),maxRetakes:Number(d.maxRetakes??3)}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -885,7 +893,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     if (saveInFlight.current) { saveAgain.current = true; return; }
     saveInFlight.current = true; setError("");
     try {
-      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? draftWhoAmISettings : draftGameId === "jeopardy" ? draftJeopardySettings : selectedActivityPreset.defaultSettings ?? {};
+      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? draftWhoAmISettings : draftGameId === "jeopardy" ? draftJeopardySettings : draftGameId === "dubbing" ? draftDubbingSettings : selectedActivityPreset.defaultSettings ?? {};
       draftsDirty.current = false;
       const updated = await api<Room>(`/api/v1/rooms/${code}/activity`, {
         method: "PUT",
@@ -905,7 +913,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     if (!room || !me || me.role !== "Host" || room.status !== "Waiting" || !draftsDirty.current) return;
     const timer = window.setTimeout(() => { void saveActivity(); }, 650);
     return () => window.clearTimeout(timer);
-  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftWhoAmISettings, draftJeopardySettings, draftHostParticipates, room?.status, me?.memberId]);
+  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftWhoAmISettings, draftJeopardySettings, draftDubbingSettings, draftHostParticipates, room?.status, me?.memberId]);
 
   const setGameRole = async (memberId: string, gameRole: string | null) => {
     if (!room || room.gameId !== "jeopardy") return;
@@ -978,7 +986,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "jeopardy.bid" | "jeopardy.host.closeBidding" | "jeopardy.secret.pass" | "jeopardy.answer.submit" | "jeopardy.host.grade" | "jeopardy.select" | "jeopardy.host.pause" | "jeopardy.host.resume" | "jeopardy.host.skip" | "jeopardy.host.score" | "jeopardy.host.openBuzzer", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "jeopardy.bid" | "jeopardy.host.closeBidding" | "jeopardy.secret.pass" | "jeopardy.answer.submit" | "jeopardy.host.grade" | "jeopardy.select" | "jeopardy.host.pause" | "jeopardy.host.resume" | "jeopardy.host.skip" | "jeopardy.host.score" | "jeopardy.host.openBuzzer" | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit" | "dubbing.host.next" | "dubbing.host.finish" | "dubbing.host.pause" | "dubbing.host.resume", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     try {
@@ -1019,6 +1027,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   }
   if (active && room.gameId === "whoami") { return <div className={me.isBigScreen ? "whoami-session-shell is-big-screen" : "whoami-session-shell is-player-view"}><WhoAmIGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "jeopardy") { return <div className={me.isBigScreen ? "jeopardy-session-shell is-big-screen" : "jeopardy-session-shell is-player-view"}><JeopardyGameRenderer active={active as unknown as JeopardyState} me={me} isHost={me.gameRole === "host"} canReturnToLobby={isHost} busy={busy} locale={locale} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
+  if (active && room.gameId === "dubbing") { return <div className={me.isBigScreen ? "dubbing-session-shell is-big-screen" : "dubbing-session-shell is-player-view"}><DubbingGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} roomCode={room.code} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
       <QuizGameRenderer active={{
@@ -1101,7 +1110,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
           {!(room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId)) && <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>}
           {isHost && member.memberId !== me.memberId && room.gameId !== "alias" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
         </div>)}</div>
-        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : (room.gameId === "quiz" || room.gameId === "jeopardy") && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак контента" : ""}</span>
+        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : (room.gameId === "quiz" || room.gameId === "jeopardy" || room.gameId === "dubbing") && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак контента" : ""}</span>
       </section>
 
 
@@ -1168,6 +1177,17 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
               </section></div>
               <div className="qs-col"><section className="qs-card"><div className="qs-title">Начисление очков</div>
                 <label className="qs-row"><span className="qs-text"><strong>Штраф за неправильный ответ</strong><small>С игрока снимается стоимость выбранного вопроса.</small></span><input type="checkbox" className="qs-switch" checked={draftJeopardySettings.wrongAnswerPenalty} onChange={e=>{setDraftJeopardySettings(v=>({...v,wrongAnswerPenalty:e.target.checked}));draftsDirty.current=true;}}/></label>
+              </section></div>
+            </div>}
+            {draftGameId==="dubbing" && <div className="qs">
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
+                <label className="qs-field"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
+                <label className="qs-field"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий вызывает</option><option value="by-role">По ролям · игроки выбирают в комнате</option></select></label>
+              </section></div>
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Дополнительные правила</div>
+                <label className="qs-row"><span className="qs-text"><strong>Дублировать роли</strong><small>Несколько игроков могут озвучивать одного персонажа.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowDuplicateRoles} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowDuplicateRoles:e.target.checked}));draftsDirty.current=true;}}/></label>
+                <label className="qs-row"><span className="qs-text"><strong>PvP · соревновательный режим</strong><small>Подготовка к оценке и сравнению дублей.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowPvp} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowPvp:e.target.checked}));draftsDirty.current=true;}}/></label>
+                <label className="qs-field"><span>Количество переозвучек</span><div className="qs-input"><input type="number" min={0} max={10} value={draftDubbingSettings.maxRetakes} onChange={e=>{setDraftDubbingSettings(v=>({...v,maxRetakes:Number(e.target.value)}));draftsDirty.current=true;}}/><em>раз</em></div></label>
               </section></div>
             </div>}
             {draftGameId==="alias" && (()=>{
