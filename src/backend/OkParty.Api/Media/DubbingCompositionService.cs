@@ -30,6 +30,21 @@ public sealed class DubbingCompositionService(
             !session.State.TryGetProperty("phase", out var phase) || phase.GetString() != "completed")
             throw new MediaValidationException("dubbing.session_not_completed");
 
+        // All connected viewers enter the results phase together. Reuse an already
+        // completed render so a late/reconnected controller cannot enqueue it again.
+        await using (var completed = dataSource.CreateCommand("""
+            SELECT id, status FROM dubbing_render_jobs
+            WHERE room_id = @room AND scene_index = @scene AND status = 'completed'
+            ORDER BY completed_at DESC LIMIT 1
+            """))
+        {
+            completed.Parameters.AddWithValue("room", room.Id);
+            completed.Parameters.AddWithValue("scene", sceneIndex);
+            await using var reader = await completed.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+                return new DubbingRenderJobResponse(reader.GetGuid(0), sceneIndex, reader.GetString(1));
+        }
+
         await using var enqueue = dataSource.CreateCommand("""
             INSERT INTO dubbing_render_jobs (id, room_id, room_code, scene_index, status, created_at, updated_at)
             VALUES (@id, @room, @code, @scene, 'queued', now(), now())
