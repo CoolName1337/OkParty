@@ -15,7 +15,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
     {"type":"object","additionalProperties":false,"properties":{
       "performanceMode":{"enum":["sequential","parallel"]},
       "participationMode":{"enum":["by-line","by-role"]},
-      "allowPvp":{"type":"boolean"},
+      "allowPvp":{"type":"boolean"}
     }}
     """).RootElement.Clone();
 
