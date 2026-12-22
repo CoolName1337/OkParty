@@ -1212,9 +1212,9 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
               </section></div>
             </div>}
             {draftGameId==="dubbing" && <div className="qs">
-              <div className="qs-col"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
-                <label className="qs-field"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
-                <label className="qs-field"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий выдаёт следующую</option><option value="by-role">По персонажам · участники выбирают роли</option></select></label>
+              <div className="qs-col dubbing-format-settings"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
+                <label className="qs-field dubbing-format-select"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
+                <label className="qs-field dubbing-format-select"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий выдаёт следующую</option><option value="by-role">По персонажам · участники выбирают роли</option></select></label>
               </section></div>
 
             </div>}
