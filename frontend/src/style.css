@@ -2534,10 +2534,12 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .dubbing-player-subtitle>span{color:#b9d86a;font-size:11px;font-weight:900;letter-spacing:.09em;text-transform:uppercase}
 .dubbing-player-subtitle>strong{color:#f5f4ec;font-size:clamp(18px,2vw,26px);line-height:1.35}
 .dubbing-player-layout .dubbing-player-line{display:none}
-.dubbing-waveform{position:relative;isolation:isolate;height:104px;display:flex;align-items:center;overflow:hidden;padding:12px 14px;background:#211a35;border:1px solid #4b3e68;border-radius:13px}
-.dubbing-waveform-bars{position:relative;z-index:1;width:100%;height:100%;display:flex;align-items:center;justify-content:space-between;gap:3px}
-.dubbing-waveform-bars i{display:block;flex:1;min-width:2px;max-width:10px;border-radius:2px;background:#a58bd8;opacity:.95;transition:height .06s linear}
-.dubbing-waveform-progress{position:absolute;z-index:0;left:0;top:0;bottom:0;background:#b9d86a18;border-right:2px solid #d7f66d;pointer-events:none;transition:width .08s linear}
+.dubbing-waveform{position:relative;isolation:isolate;height:104px;overflow:hidden;padding:12px 14px;background:#090b12;border:1px solid #343947;border-radius:13px}
+.dubbing-waveform-bars{position:absolute;inset:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:2px;pointer-events:none}
+.dubbing-waveform-bars i{display:block;flex:1;min-width:1px;max-width:10px;border-radius:2px;opacity:.88}
+.dubbing-waveform-original{z-index:1}.dubbing-waveform-original i{background:#35d9d2}
+.dubbing-waveform-take{z-index:2;mix-blend-mode:screen}.dubbing-waveform-take i{background:#e87955;opacity:.78}
+.dubbing-waveform-playhead{position:absolute;z-index:3;left:0;top:0;bottom:0;width:2px;background:#f7f4eb;box-shadow:0 0 7px #fff9;pointer-events:none;will-change:transform}
 .dubbing-player-layout .dubbing-stem-controls{background:#1d211a;color:#e9eddd;border:1px solid #363c30}
 .dubbing-player-layout .dubbing-stem-controls label{color:#cbd2bc}
 .dubbing-player-layout .dubbing-stem-controls input[type=range]{width:min(260px,34vw);accent-color:#c4e65c}
