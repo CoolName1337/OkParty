@@ -2442,3 +2442,8 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 @media(max-width:1000px){.dubbing-meta-fields{grid-template-columns:1fr 1fr}.dubbing-builder-layout{grid-template-columns:1fr;min-height:0}.dubbing-lines-scroll{max-height:620px}.dubbing-video-editor video{max-height:52vh}}
 @media(max-width:620px){.dubbing-meta-fields{grid-template-columns:1fr}.dubbing-studio .dubbing-editor{padding:14px}.dubbing-preview-column{padding:11px}.dubbing-lines-toolbar{padding:12px}.dubbing-lines-scroll{padding:9px;max-height:560px}.dubbing-time-inputs input{width:88px}.dubbing-scene-count{font-size:10px}}
 
+
+
+.dubbing-game-video{position:relative}
+.dubbing-game-video .dubbing-subtitle-overlay{z-index:2}
+.dubbing-game-video video{position:relative;z-index:1}
