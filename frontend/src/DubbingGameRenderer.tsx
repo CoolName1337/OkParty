@@ -88,7 +88,6 @@ export default function DubbingGameRenderer({
   const video = active.scene.video.mediaUrl ?? "/api/v1/media/" + active.scene.video.mediaAssetId + "/file";
   const backgroundAudioUrl = active.scene.audio?.background?.mediaUrl;
   const dialogueAudioUrl = active.scene.audio?.dialogue?.mediaUrl;
-  const hasSeparatedAudio = Boolean(backgroundAudioUrl || dialogueAudioUrl);
   const hasDialogueStem = Boolean(dialogueAudioUrl);
   const backgroundVolume = Math.max(0, Math.min(1, active.scene.audio?.backgroundVolume ?? 0.85));
   const recordings = active.recordings ?? [];
@@ -110,7 +109,7 @@ export default function DubbingGameRenderer({
     if (!player) return;
     const sync = (audio: HTMLAudioElement | null, enabled: boolean, volume: number) => {
       if (!audio) return;
-      audio.volume = volume;
+      audio.volume = audio === dialogueAudioRef.current && gainRef.current ? 1 : volume;
       if (Math.abs(audio.currentTime - player.currentTime) > 0.25) audio.currentTime = player.currentTime;
       if (player.paused || !enabled) audio.pause();
       else void audio.play().catch(() => undefined);
