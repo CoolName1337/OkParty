@@ -36,7 +36,6 @@ type DubbingActive = {
   members: { memberId: string; displayName: string; roleIds: string[] }[];
   progress: { memberId: string; displayName: string; completedLines: number; totalLines: number; percentage: number }[];
   myRecordings: { id: string; mediaAssetId: string; lineId: string; durationMs: number }[];
-  recordings?: { memberId: string; displayName: string; lineId: string; mediaAssetId: string; mediaUrl?: string; durationMs: number; submittedAt?: string }[] | null;
   results?: { memberId: string; displayName: string; completedLines: number; percentage: number }[] | null;
   scenes?: { index: number; id: string; title: string; video: { mediaAssetId: string; mediaUrl?: string }; audio?: { background?: DubbingAudioStem | null; dialogue?: DubbingAudioStem | null; backgroundVolume?: number }; roles: { id: string; name: string }[]; lines: DubbingLine[] }[] | null;
 };

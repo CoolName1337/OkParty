@@ -147,12 +147,12 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
                 return Reject(state, "dubbing.not_your_turn");
             if (current.PerformanceMode == "sequential" && current.Scenes[current.SceneIndex].Lines[current.ActiveLineIndex].Id != targetLine.Id)
                 return Reject(state, "dubbing.line_not_active");
-            var prior = member.Recordings.Count(x => x.LineId == targetLine.Id);
+            var prior = member.Recordings.Any(x => x.LineId == targetLine.Id);
             var recording = new Recording(Guid.NewGuid().ToString("N"), assetId, targetLine.Id, durationMs, context.ReceivedAt);
             var updatedMember = member with
             {
-                Recordings = member.Recordings.Append(recording).ToArray(),
-                CompletedLines = prior > 0 ? member.CompletedLines : member.CompletedLines + 1
+                Recordings = member.Recordings.Where(x => x.LineId != targetLine.Id).Append(recording).ToArray(),
+                CompletedLines = prior ? member.CompletedLines : member.CompletedLines + 1
             };
             var updated = current with { Members = current.Members.Select(x => x.MemberId == member.MemberId ? updatedMember : x).ToArray() };
             return new(true, null, JsonSerializer.SerializeToElement(updated, Json),
@@ -234,7 +234,6 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.RoleIds }),
             progress,
             myRecordings = me?.Recordings ?? [],
-            recordings = current.Members.SelectMany(x => x.Recordings.Select(r => new { memberId = x.MemberId, x.DisplayName, r.LineId, r.MediaAssetId, r.DurationMs, r.SubmittedAt })).ToArray(),
             results = current.Phase == "completed" ? progress.OrderByDescending(x => x.percentage).ToArray() : null
         }, Json);
     }
