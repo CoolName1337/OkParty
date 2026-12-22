@@ -9,15 +9,13 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement Defaults = JsonDocument.Parse("""
-    {"performanceMode":"sequential","participationMode":"by-line","allowPvp":false,"allowDuplicateRoles":false,"maxRetakes":3}
+    {"performanceMode":"sequential","participationMode":"by-line","allowPvp":false}
     """).RootElement.Clone();
     private static readonly JsonElement Schema = JsonDocument.Parse("""
     {"type":"object","additionalProperties":false,"properties":{
       "performanceMode":{"enum":["sequential","parallel"]},
       "participationMode":{"enum":["by-line","by-role"]},
       "allowPvp":{"type":"boolean"},
-      "allowDuplicateRoles":{"type":"boolean"},
-      "maxRetakes":{"type":"integer","minimum":0,"maximum":10}
     }}
     """).RootElement.Clone();
 
@@ -47,13 +45,12 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         {
             if (!new[] { "performanceMode", "participationMode", "allowPvp", "allowDuplicateRoles", "maxRetakes" }.Contains(p.Name, StringComparer.Ordinal))
                 return GameSetupValidation.Reject("game.settings_unknown_property");
-            merged[p.Name] = JsonNode.Parse(p.Value.GetRawText());
+            if (p.Name is not ("allowDuplicateRoles" or "maxRetakes")) merged[p.Name] = JsonNode.Parse(p.Value.GetRawText());
         }
         var normalized = JsonSerializer.SerializeToElement(merged);
         if (!TextChoice(normalized, "performanceMode", "sequential", "parallel") ||
             !TextChoice(normalized, "participationMode", "by-line", "by-role") ||
-            !Bool(normalized, "allowPvp") || !Bool(normalized, "allowDuplicateRoles") ||
-            !Int(normalized, "maxRetakes", 0, 10))
+            !Bool(normalized, "allowPvp"))
             return GameSetupValidation.Reject("dubbing.settings_invalid");
         return GameSetupValidation.Accept(preset, normalized);
     }
