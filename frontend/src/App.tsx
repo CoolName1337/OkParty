@@ -1179,6 +1179,17 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
                 <label className="qs-row"><span className="qs-text"><strong>Штраф за неправильный ответ</strong><small>С игрока снимается стоимость выбранного вопроса.</small></span><input type="checkbox" className="qs-switch" checked={draftJeopardySettings.wrongAnswerPenalty} onChange={e=>{setDraftJeopardySettings(v=>({...v,wrongAnswerPenalty:e.target.checked}));draftsDirty.current=true;}}/></label>
               </section></div>
             </div>}
+            {draftGameId==="dubbing" && <div className="qs">
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
+                <label className="qs-field"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
+                <label className="qs-field"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий вызывает</option><option value="by-role">По ролям · игроки выбирают в комнате</option></select></label>
+              </section></div>
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Дополнительные правила</div>
+                <label className="qs-row"><span className="qs-text"><strong>Дублировать роли</strong><small>Несколько игроков могут озвучивать одного персонажа.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowDuplicateRoles} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowDuplicateRoles:e.target.checked}));draftsDirty.current=true;}}/></label>
+                <label className="qs-row"><span className="qs-text"><strong>PvP · соревновательный режим</strong><small>Подготовка к оценке и сравнению дублей.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowPvp} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowPvp:e.target.checked}));draftsDirty.current=true;}}/></label>
+                <label className="qs-field"><span>Количество переозвучек</span><div className="qs-input"><input type="number" min={0} max={10} value={draftDubbingSettings.maxRetakes} onChange={e=>{setDraftDubbingSettings(v=>({...v,maxRetakes:Number(e.target.value)}));draftsDirty.current=true;}}/><em>раз</em></div></label>
+              </section></div>
+            </div>}
             {draftGameId==="alias" && (()=>{
               const s=draftSettings;
               const teamKeys=["teamOneName","teamTwoName","teamThreeName","teamFourName","teamFiveName","teamSixName","teamSevenName","teamEightName"] as (keyof AliasSettings)[];
