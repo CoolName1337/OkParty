@@ -7,7 +7,7 @@ using OkParty.Domain.Rooms;
 
 namespace OkParty.Api.Media;
 
-public sealed record DubbingTakeResponse(Guid Id, string FileName, string ContentType, long SizeBytes, int DurationMs, DateTimeOffset CreatedAt);
+public sealed record DubbingTakeResponse(Guid Id, string LineId, int SceneIndex, string FileName, string ContentType, long SizeBytes, int DurationMs, DateTimeOffset CreatedAt);
 
 /// <summary>
 /// Stores controller recordings separately from account-owned media assets.
@@ -27,7 +27,7 @@ public sealed class DubbingRecordingService(
     };
 
     public async Task<DubbingTakeResponse> UploadAsync(
-        string roomCode, GuestIdentity identity, IFormFile file, int durationMs, CancellationToken ct)
+        string roomCode, GuestIdentity identity, IFormFile file, string lineId, int durationMs, CancellationToken ct)
     {
         if (file.Length <= 0 || file.Length > MaxTakeBytes)
             throw new MediaValidationException("dubbing.recording.size_invalid");
@@ -53,6 +53,35 @@ public sealed class DubbingRecordingService(
             !session.State.TryGetProperty("Phase", out var phase) ||
             phase.GetString() != "recording")
             throw new MediaValidationException("dubbing.not_recording");
+
+        if (string.IsNullOrWhiteSpace(lineId) || lineId.Length > 120)
+            throw new MediaValidationException("dubbing.recording.line_invalid");
+        var sceneIndex = session.State.GetProperty("sceneIndex").GetInt32();
+        var scenes = session.State.GetProperty("scenes");
+        if (sceneIndex < 0 || sceneIndex >= scenes.GetArrayLength())
+            throw new MediaValidationException("dubbing.recording.scene_invalid");
+        var currentScene = scenes[sceneIndex];
+        var lines = currentScene.GetProperty("lines");
+        var targetLine = lines.EnumerateArray().FirstOrDefault(x =>
+            x.TryGetProperty("id", out var value) && value.GetString() == lineId);
+        if (targetLine.ValueKind == System.Text.Json.JsonValueKind.Undefined)
+            throw new MediaValidationException("dubbing.recording.line_invalid");
+        if (session.State.GetProperty("performanceMode").GetString() == "sequential")
+        {
+            var activeIndex = session.State.GetProperty("activeLineIndex").GetInt32();
+            if (activeIndex < 0 || activeIndex >= lines.GetArrayLength() ||
+                lines[activeIndex].GetProperty("id").GetString() != lineId)
+                throw new MediaValidationException("dubbing.recording.not_your_turn");
+        }
+        if (session.State.GetProperty("participationMode").GetString() == "by-role")
+        {
+            var assignedMember = session.State.GetProperty("members").EnumerateArray()
+                .FirstOrDefault(x => x.GetProperty("memberId").GetString() == member.MemberId);
+            var roleId = targetLine.GetProperty("roleId").GetString();
+            if (assignedMember.ValueKind == System.Text.Json.JsonValueKind.Undefined ||
+                !assignedMember.GetProperty("roleIds").EnumerateArray().Any(x => x.GetString() == roleId))
+                throw new MediaValidationException("dubbing.recording.role_not_assigned");
+        }
 
         var memberId = member.MemberId;
         var id = Guid.NewGuid();
@@ -95,7 +124,7 @@ public sealed class DubbingRecordingService(
             throw;
         }
 
-        return new DubbingTakeResponse(id, fileName, contentType, file.Length, durationMs, DateTimeOffset.UtcNow);
+        return new DubbingTakeResponse(id, lineId, sceneIndex, fileName, contentType, file.Length, durationMs, DateTimeOffset.UtcNow);
     }
 
     public async Task<bool> IsOwnedByMemberAsync(string roomId, string memberId, Guid takeId, CancellationToken ct)
