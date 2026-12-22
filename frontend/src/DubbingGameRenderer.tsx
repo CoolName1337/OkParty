@@ -44,7 +44,7 @@ export default function DubbingGameRenderer({active,me,isHost,busy,send,roomCode
     const durationMs=Math.max(100,Math.round(performance.now()-startedAt.current));
     setUploading(true);
     try{
-     const form=new FormData();form.append("file",blob,"dubbing-take."+((blob.type.includes("mp4"))?"m4a":blob.type.includes("ogg")?"ogg":"webm"));form.append("durationMs",String(durationMs));
+     const form=new FormData();form.append("file",blob,"dubbing-take."+((blob.type.includes("mp4"))?"m4a":blob.type.includes("ogg")?"ogg":"webm"));form.append("durationMs",String(durationMs));form.append("lineId",line.id);
      const response=await fetch("/api/v1/rooms/"+encodeURIComponent(roomCode)+"/dubbing/recordings",{method:"POST",credentials:"include",body:form});
      if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error??"Не удалось загрузить запись.");}
      const take=await response.json() as {id:string;durationMs:number};
