@@ -50,17 +50,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
-        new("quick", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema),
-        new("classic", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema),
-        new("party", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema)
+        new("quick", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema),
+        new("classic", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema),
+        new("party", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
     {
         if (request.PlayerCount < preset.MinimumPlayers || request.PlayerCount > preset.MaximumPlayers)
             return GameSetupValidation.Reject("game.player_count_out_of_preset_range");
-        if (request.AllowSpectators && !preset.AllowSpectators)
-            return GameSetupValidation.Reject("game.spectators_not_supported_by_preset");
         if (request.HostParticipatesAsPlayer && !Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
             return GameSetupValidation.Reject("game.host_participation_not_supported");
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null

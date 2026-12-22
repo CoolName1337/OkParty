@@ -44,7 +44,6 @@ public sealed class DubbingRecordingService(
 
         var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
         if (member is null || member.IsBigScreen ||
-            member.Role == RoomRole.Spectator ||
             (member.Role == RoomRole.Host && !room.GameSetup.HostParticipatesAsPlayer))
             throw new MediaValidationException("dubbing.recording.not_a_player");
 

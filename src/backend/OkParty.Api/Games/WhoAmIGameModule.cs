@@ -17,12 +17,11 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
         GameCapability.HostMayPlay | GameCapability.ContentPacks, Array.Empty<GameRoleDefinition>(), new[] { "whoami.identities" });
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
-        [new("classic", "Классика", "Каждый игрок угадывает свою карточку.", 2, 24, true, false, Defaults, Schema)];
+        [new("classic", "Классика", "Каждый игрок угадывает свою карточку.", 2, 24, true, Defaults, Schema)];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
     {
         if (request.PlayerCount is < 2 or > 24) return GameSetupValidation.Reject("whoami.player_count_out_of_range");
-        if (request.AllowSpectators) return GameSetupValidation.Reject("game.spectators_not_supported");
         var settings = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Defaults : request.Settings;
         if (settings.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
         var max = 5;

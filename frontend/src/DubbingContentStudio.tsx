@@ -48,6 +48,7 @@ export default function DubbingContentStudio({
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [playbackMs, setPlaybackMs] = useState(0);
+  const playbackEndMs = useRef<number | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const videoDuration = videoRef.current?.duration ?? Number.NaN;
@@ -72,20 +73,20 @@ export default function DubbingContentStudio({
         if (cancelled) return;
         const legacyScenes = document.payload.scenes ?? [];
         const saved = document.payload.scene ?? legacyScenes[0];
-        if (!saved) throw new Error("В сохранённом паке не найдена сцена");
+        if (!saved) throw new Error("Сохранённая сцена не найдена");
         setEditingId(initialItemId);
         setVersion(document.item.currentVersion);
-        setTitle(document.item.title);
+        setTitle(saved.title ?? document.item.title);
         setDescription(document.item.description ?? "");
         setScene({
           id: saved.id,
-          title: saved.title,
+          title: saved.title ?? document.item.title,
           video: [{ mediaAssetId: saved.video.mediaAssetId, contentType: "video/mp4", fileName: "Исходное видео" }],
           roles: saved.roles ?? [],
           lines: (saved.lines ?? []).map((line: LineDraft) => ({ ...line }))
         });
         if (legacyScenes.length > 1) {
-          setLegacyNotice("Это старый пак с несколькими сценами. В редактор загружена первая; после сохранения пак будет преобразован в одну сцену. Остальные сцены останутся в старой версии контента.");
+          setLegacyNotice("Это старая версия материала с несколькими сценами. Загружена первая; исходная версия контента сохранена.");
         }
       })
       .catch(reason => setError(reason instanceof Error ? reason.message : "Ошибка загрузки сцены"))
@@ -94,6 +95,7 @@ export default function DubbingContentStudio({
   }, [account, initialItemId]);
 
   const patchScene = (patch: Partial<SceneDraft>) => setScene(current => ({ ...current, ...patch }));
+  const renameRole = (roleId: string, name: string) => setScene(current => ({ ...current, roles: current.roles.map(role => role.id === roleId ? { ...role, name } : role) }));
   const patchLine = (lineId: string, patch: Partial<LineDraft>) =>
     patchScene({ lines: scene.lines.map(line => line.id === lineId ? { ...line, ...patch } : line) });
   const captureTime = (lineId: string, field: "startMs" | "endMs") => {
@@ -103,12 +105,14 @@ export default function DubbingContentStudio({
     if (field === "startMs") patchLine(lineId, { startMs: Math.min(value, line.endMs || value) });
     else patchLine(lineId, { endMs: Math.max(value, line.startMs) });
   };
-  const jumpTo = (timeMs: number) => {
-    if (videoRef.current) {
-      videoRef.current.currentTime = Math.max(0, timeMs / 1000);
-      videoRef.current.pause();
-      setPlaybackMs(timeMs);
-    }
+  const jumpTo = (line: LineDraft) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const startMs = clampTime(line.startMs, durationMs);
+    playbackEndMs.current = Math.max(startMs, clampTime(line.endMs, durationMs));
+    video.currentTime = startMs / 1000;
+    setPlaybackMs(startMs);
+    void video.play().catch(() => setError("Не удалось запустить видео. Проверь разрешение на воспроизведение."));
   };
   const addLine = () => {
     const currentMs = Math.round((videoRef.current?.currentTime ?? 0) * 1000);
@@ -143,7 +147,7 @@ export default function DubbingContentStudio({
     setPlaybackMs(0);
   };
   const save = async () => {
-    if (!title.trim()) { setError("Укажи название пака."); return; }
+    if (!title.trim()) { setError("Укажи название сцены."); return; }
     if (!scene.title.trim() || !scene.video[0]?.mediaAssetId || !scene.roles.length ||
         !scene.lines.length || scene.lines.some(line =>
           !line.text.trim() || !scene.roles.some(role => role.id === line.roleId) ||
@@ -157,7 +161,7 @@ export default function DubbingContentStudio({
       payload: {
         scene: {
           id: scene.id,
-          title: scene.title.trim(),
+          title: title.trim(),
           video: { mediaAssetId: scene.video[0].mediaAssetId },
           roles: scene.roles,
           lines: scene.lines
@@ -192,7 +196,7 @@ export default function DubbingContentStudio({
   if (!account) return (
     <main className="studio-wrap dubbing-studio">
       <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Назад</button>
-      <section className="studio-login"><h2>Нужен аккаунт OkParty</h2><p>Сохранять собственные паки можно после входа.</p></section>
+      <section className="studio-login"><h2>Нужен аккаунт OkParty</h2><p>Сохранять собственные сцены можно после входа.</p></section>
     </main>
   );
 
@@ -203,28 +207,25 @@ export default function DubbingContentStudio({
         <div>
           <div className="eyebrow">DUBBING BUILDER</div>
           <h1>Конструктор <em>дубляжа.</em></h1>
-          <p>Одна сцена — один пак. Добавь видео, персонажей и реплики с точными таймкодами.</p>
+          <p>Добавь видео, персонажей и реплики с точными таймкодами.</p>
         </div>
       </header>
 
       <section className="studio-editor studio-editor-single dubbing-editor">
         <div className="editor-title">
           <div>
-            <div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ ПАК"}</div>
+            <div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ СЦЕНЫ" : "НОВАЯ СЦЕНА"}</div>
             <h2>{editingId ? "Изменить сцену" : "Создать сцену"}</h2>
           </div>
-          <span className="dubbing-scene-count">1 сцена · {scene.lines.length} реплик</span>
+          
         </div>
 
         <div className="dubbing-meta-fields">
-          <label className="field"><span>НАЗВАНИЕ ПАКА</span>
-            <input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder="Например, Погоня в городе"/>
+          <label className="field"><span>НАЗВАНИЕ СЦЕНЫ</span>
+            <input value={title} onChange={event => { setTitle(event.target.value); patchScene({ title: event.target.value }); }} maxLength={120} placeholder="Например, Погоня в городе"/>
           </label>
           <label className="field"><span>ОПИСАНИЕ</span>
             <input value={description} onChange={event => setDescription(event.target.value)} maxLength={1000} placeholder="Что предстоит озвучить?"/>
-          </label>
-          <label className="field"><span>НАЗВАНИЕ СЦЕНЫ</span>
-            <input value={scene.title} onChange={event => patchScene({ title: event.target.value })} maxLength={120} placeholder="Название сцены"/>
           </label>
         </div>
 
@@ -232,7 +233,7 @@ export default function DubbingContentStudio({
 
         <div className="dubbing-builder-layout">
           <section className="dubbing-preview-column">
-            <div className="dubbing-section-heading"><div><span>01</span><strong>Видео сцены</strong></div><small>Предпросмотр субтитров</small></div>
+            <div className="dubbing-section-heading"><div><span>01</span><strong>Видео сцены</strong></div></div>
             <MediaAssetPicker value={scene.video} maxFiles={1} disabled={busy} onChange={video => patchScene({ video })}/>
             {scene.video[0] && (
               <div className="dubbing-video-editor">
@@ -241,13 +242,13 @@ export default function DubbingContentStudio({
                   src={scene.video[0].mediaUrl ?? "/api/v1/media/" + scene.video[0].mediaAssetId + "/file"}
                   controls playsInline preload="metadata"
                   onLoadedMetadata={event => setPlaybackMs(Math.round(event.currentTarget.currentTime * 1000))}
-                  onTimeUpdate={event => setPlaybackMs(Math.round(event.currentTarget.currentTime * 1000))}
+                  onTimeUpdate={event => { const currentMs = Math.round(event.currentTarget.currentTime * 1000); setPlaybackMs(currentMs); if (playbackEndMs.current !== null && currentMs >= playbackEndMs.current) { event.currentTarget.pause(); playbackEndMs.current = null; } }}
                 />
                 <div className="dubbing-subtitle-overlay" aria-live="polite">
                   {activeSubtitle ? <>
                     <span>{subtitleRole?.name ?? "Персонаж"}</span>
                     <strong>{activeSubtitle.text}</strong>
-                  </> : <span className="dubbing-subtitle-placeholder">Субтитры появятся по таймкодам реплик</span>}
+                  </> : null}
                 </div>
                 <div className="dubbing-playback-time"><Clock3 size={13}/>{(playbackMs / 1000).toFixed(2)} сек <span>/</span> {(durationMs / 1000).toFixed(2)} сек</div>
               </div>
@@ -257,7 +258,7 @@ export default function DubbingContentStudio({
               {scene.roles.map(role => (
                 <div className="dubbing-role-row" key={role.id}>
                   <UserRound size={15}/>
-                  <input value={role.name} maxLength={80} onChange={event => patchScene({ roles: scene.roles.map(item => item.id === role.id ? { ...item, name: event.target.value } : item) })}/>
+                  <input value={role.name} maxLength={80} onChange={event => renameRole(role.id, event.target.value)}/>
                   <button type="button" className="studio-icon-action danger" disabled={scene.roles.length <= 1} onClick={() => removeRole(role.id)} aria-label="Удалить персонажа"><Trash2 size={14}/></button>
                 </div>
               ))}
@@ -266,7 +267,7 @@ export default function DubbingContentStudio({
 
           <section className="dubbing-lines-column">
             <div className="dubbing-lines-toolbar">
-              <div className="dubbing-section-heading"><div><span>03</span><strong>Реплики</strong></div><small>{filteredLines.length} из {scene.lines.length}</small></div>
+              <div className="dubbing-section-heading"><div><span>03</span><strong>Реплики</strong></div><small>Заполнено {scene.lines.filter(line => line.text.trim()).length} из {scene.lines.length}</small></div>
               <label className="dubbing-search"><Search size={15}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Поиск по репликам и ролям"/></label>
               <select className="dubbing-role-filter" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}>
                 <option value="all">Все персонажи</option>
@@ -297,7 +298,7 @@ export default function DubbingContentStudio({
                     <input type="range" min={0} max={durationMs} step={50} value={Math.min(line.endMs, durationMs)} onChange={event => patchLine(line.id, { endMs: Math.max(Number(event.target.value), line.startMs) })}/>
                     <div className="dubbing-time-inputs"><input type="number" min={line.startMs} max={durationMs} step={50} value={line.endMs} onChange={event => patchLine(line.id, { endMs: Math.max(clampTime(Number(event.target.value), durationMs), line.startMs) })}/><button type="button" onClick={() => captureTime(line.id, "endMs")} disabled={!scene.video.length}>Из видео</button></div>
                   </div>
-                  <button type="button" className="dubbing-jump-button" onClick={() => jumpTo(line.startMs)}><Play size={13}/> Перейти к реплике</button>
+                  <button type="button" className="dubbing-jump-button" onClick={() => jumpTo(line)}><Play size={13}/> Перейти к реплике</button>
                 </article>
               ))}
               {filteredLines.length === 0 && <div className="dubbing-empty-lines">Ничего не найдено. Измени поиск или фильтр.</div>}
@@ -307,8 +308,8 @@ export default function DubbingContentStudio({
 
         {error && <div className="inline-error"><X size={15}/>{error}</div>}
         <footer className="editor-footer">
-          <span>1 сцена · {scene.roles.length} ролей · {scene.lines.length} реплик</span>
-          <div><button className="button primary" disabled={busy} onClick={() => void save()}>{busy ? "Сохраняем…" : editingId ? "Сохранить сцену" : "Создать пак"}</button></div>
+          <span>{scene.roles.length} персонажей · {scene.lines.length} реплик</span>
+          <div><button className="button primary" disabled={busy} onClick={() => void save()}>{busy ? "Сохраняем…" : editingId ? "Сохранить сцену" : "Создать сцену"}</button></div>
         </footer>
       </section>
     </main>

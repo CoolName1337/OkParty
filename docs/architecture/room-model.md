@@ -9,7 +9,7 @@ A room is a platform aggregate with a stable common core. It is not a universal 
 Every game uses the same room foundation:
 - stable room ID and short join code;
 - host identity and shared member collection;
-- platform membership roles (`Host`, `Player`, `Spectator`) plus a per-device `IsBigScreen` presentation mode;
+- platform membership roles (`Host`, `Player`) plus a per-device `IsBigScreen` presentation mode;
 - member display name and connection status;
 - room lifecycle and creation timestamp;
 - selected game, selected preset, and normalized game setup;
@@ -19,7 +19,7 @@ Game-specific rules do not become hard-coded platform behavior. The room may per
 
 ## Game definitions and presets
 
-Each game can implement `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`. The catalog exposes definitions and presets to clients. Presets declare player bounds, host participation, spectator policy, default settings, and a settings schema. Game definitions may also describe capabilities and game-specific roles.
+Each game can implement `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`. The catalog exposes definitions and presets to clients. Presets declare player bounds, host participation, default settings, and a settings schema. Game definitions may also describe capabilities and game-specific roles.
 
 The platform validates the selected preset and normalized settings when creating a room. A room's selected game/preset is mutable setup, not the room's identity; the room code and membership remain stable when the host changes the selected activity while waiting. It validates the actual participant count again at launch, because the room's membership can change after creation. The host is counted as a participant only when the preset/setup says the host participates as a player and the host device is in Player mode. Any member device in Big Screen mode is excluded from player limits and game participant lists. Big Screen receives the shared projection and never the active secret word; host authority remains independent from presentation mode.
 
@@ -27,7 +27,7 @@ Platform roles and game roles are different namespaces. A room host can be a non
 
 ## Game runtime
 
-The platform owns command transport, room membership checks, host-only lobby management (member removal, player/spectator role changes, match setup changes, and opaque team assignment persistence), optimistic concurrency, idempotency, persistence, and realtime delivery. The game module owns command semantics, game state transitions, interpretation of team assignments, scoring, turns, and hidden information.
+The platform owns command transport, room membership checks, host-only lobby management (member removal, match setup changes, and opaque team assignment persistence), optimistic concurrency, idempotency, persistence, and realtime delivery. The game module owns command semantics, game state transitions, interpretation of team assignments, scoring, turns, and hidden information.
 
 Every state response must be projected for the requesting viewer. Every private event must be routed only to its intended authenticated recipient. Returning the full internal game state from a projection is safe only while the game has no hidden information; it must not become the default pattern for games with secret words, cards, or roles.
 
@@ -50,7 +50,7 @@ The runtime acquires a room lease, checks room lifecycle and membership, returns
 
 Content packs are stored in room snapshots as version-pinned, opaque JSON payloads with content type and schema version. A game definition declares the content types it accepts; the platform verifies ownership, draft status, registered schema validation, and game compatibility without parsing game-specific payloads. Alias v1 declares support for alias.words and interprets that payload inside its own module.
 
-Alias v1 supports balanced or host-configured manual assignment to two teams, custom team names, host participation settings, player/spectator management, and lobby-time match settings. At launch the module validates that both teams are represented and every participant has an assignment in manual mode. Only the active player on the active team can submit player turn commands; the host can use explicit host controls for correct/skip/penalty and pause/resume. The module enforces turn deadlines, rotates turns between teams, tracks scores, and completes at the target score or when the deck is exhausted.
+Alias v1 supports balanced or host-configured manual assignment to two teams, custom team names, host participation settings, player management, and lobby-time match settings. At launch the module validates that both teams are represented and every participant has an assignment in manual mode. Only the active player on the active team can submit player turn commands; the host can use explicit host controls for correct/skip/penalty and pause/resume. The module enforces turn deadlines, rotates turns between teams, tracks scores, and completes at the target score or when the deck is exhausted.
 
 ## Persistence and local development
 

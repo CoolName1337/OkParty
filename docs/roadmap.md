@@ -5,8 +5,8 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 ## Non-negotiable architecture rules
 
 1. Every room has one shared platform core: stable room ID and short code, join/QR payload, host, members, platform membership role, connection state, lifecycle, timestamps, selected game, preset, and normalized game setup.
-2. Games own their differences: game roles, teams, settings, player-count constraints, host participation, spectator policy, setup validation, and game rules.
-3. Platform roles (host/player/spectator) are not game roles (for example, spy/doctor/captain). They have separate contracts and authorization semantics.
+2. Games own their differences: game roles, teams, settings, player-count constraints, host participation, setup validation, and game rules.
+3. Platform roles (host/player) are not game roles (for example, spy/doctor/captain). They have separate contracts and authorization semantics.
 4. The platform owns identity, room membership, transport, persistence, concurrency, and delivery. A game module owns game state transitions and game-specific permissions.
 5. Every client-visible game state and event must be projected for its authenticated viewer. Private data must never be broadcast through a shared room projection.
 6. Game modules remain transport- and persistence-agnostic.
@@ -16,13 +16,13 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 ### Stage 1 — Shared room and game contracts
 
 - Keep the common room aggregate small and game-neutral.
-- Make game definitions and presets the source of truth for player bounds, host participation, spectator policy, capabilities, roles, and settings schema.
+- Make game definitions and presets the source of truth for player bounds, host participation, capabilities, roles, and settings schema.
 - Validate settings when a room is created/configured; validate the actual participant count again when launching.
 - Expose enough catalog metadata for a client to render game and preset setup without hardcoding game-specific rules.
 - Keep join code and QR payload semantics explicit; a join URL is not itself a QR image.
 - Keep API and architecture documentation aligned with the actual persistence adapters.
 
-**Acceptance:** a new game can declare a different minimum/maximum player count, settings, spectator policy, and role metadata without changing the shared Room aggregate.
+**Acceptance:** a new game can declare a different minimum/maximum player count, settings and role metadata without changing the shared Room aggregate.
 
 ### Stage 2 — Identity, membership, and security
 
@@ -52,7 +52,7 @@ This roadmap is the delivery order for the platform. It deliberately separates t
 - Implement team setup, including balanced and manual assignment.
 - Implement complete turn/round progression, timeout, scoring, target-score completion, and results.
 - Add host controls and clear behavior for player disconnects.
-- Project only the active player's secret word/card; other participants and spectators receive safe views.
+- Project only the active player's secret word/card; other participants receive safe views.
 - Support the platform's Big Screen device mode without counting display devices as players; keep host authority independent from player participation.
 - Add unit tests for normal flow, invalid commands, timeouts, scoring, completion, and information leaks.
 

@@ -2,7 +2,7 @@
 
 ## Product principle
 
-OkParty is designed for people physically gathered in one place. The room has one shared display surface (TV, monitor, projector) and individual controller surfaces (phones, tablets, or a TV remote). Big Screen is a first-class device mode, not a spectator skin.
+OkParty is designed for people physically gathered in one place. The room has one shared display surface (TV, monitor, projector) and individual controller surfaces (phones, tablets, or a TV remote). Big Screen is a first-class device mode, not a passive viewer mode.
 
 ## Presentation modes
 

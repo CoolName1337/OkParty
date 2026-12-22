@@ -8,7 +8,6 @@ public enum GameCapability
     None = 0,
     Teams = 1 << 0,
     GameRoles = 1 << 1,
-    Spectators = 1 << 2,
     HostMayPlay = 1 << 3,
     CustomSettings = 1 << 4,
     ContentPacks = 1 << 5
@@ -35,7 +34,6 @@ public sealed record GamePresetDefinition(
     int MinimumPlayers,
     int MaximumPlayers,
     bool HostParticipatesAsPlayer,
-    bool AllowSpectators,
     JsonElement DefaultSettings,
     JsonElement SettingsSchema);
 
@@ -43,7 +41,6 @@ public sealed record GameSetupRequest(
     string PresetId,
     int PlayerCount,
     bool HostParticipatesAsPlayer,
-    bool AllowSpectators,
     JsonElement Settings);
 
 public sealed record GameSetupValidation(

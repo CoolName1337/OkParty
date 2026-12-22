@@ -44,13 +44,12 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
     // all player-facing configuration lives in the game's rules document.
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
-        new("default", "Квиз", "Правила настраиваются в комнате.", 2, 24, true, false, Defaults, Schema)
+        new("default", "Квиз", "Правила настраиваются в комнате.", 2, 24, true, Defaults, Schema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
     {
         if (request.PlayerCount is < 2 or > 24) return GameSetupValidation.Reject("quiz.player_count_out_of_range");
-        if (request.AllowSpectators) return GameSetupValidation.Reject("game.spectators_not_supported");
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");

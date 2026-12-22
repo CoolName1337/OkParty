@@ -30,7 +30,7 @@ public sealed class PostgresPersistenceTests
             Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
             Guid.NewGuid().ToString("N"),
             "Host",
-            new RoomGameSetup("alias", "quick", 1, 8, true, true, settings.RootElement.Clone()),
+            new RoomGameSetup("alias", "quick", 1, 8, true, settings.RootElement.Clone()),
             DateTimeOffset.UtcNow);
         return room;
     }

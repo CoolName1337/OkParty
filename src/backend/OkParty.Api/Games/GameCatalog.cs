@@ -30,7 +30,7 @@ public sealed class GameCatalog(
 
     public GameSetupValidation ValidateSetup(
         string gameId, string presetId, int playerCount,
-        bool hostParticipatesAsPlayer, bool allowSpectators, JsonElement settings)
+        bool hostParticipatesAsPlayer, JsonElement settings)
     {
         if (!_definitions.TryGetValue(gameId, out var definition))
             return GameSetupValidation.Reject("game.unknown");
@@ -41,12 +41,10 @@ public sealed class GameCatalog(
             return GameSetupValidation.Reject("game.player_count_out_of_range");
         if (playerCount < preset.MinimumPlayers || playerCount > preset.MaximumPlayers)
             return GameSetupValidation.Reject("game.player_count_out_of_preset_range");
-        if (allowSpectators && !definition.Definition.Capabilities.HasFlag(GameCapability.Spectators))
-            return GameSetupValidation.Reject("game.spectators_not_supported");
         if (hostParticipatesAsPlayer && !definition.Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
             return GameSetupValidation.Reject("game.host_participation_not_supported");
         return definition.ValidateSetup(new GameSetupRequest(
-            presetId, playerCount, hostParticipatesAsPlayer, allowSpectators, settings), preset);
+            presetId, playerCount, hostParticipatesAsPlayer, settings), preset);
     }
 
     private IReadOnlyList<GamePresetDefinition> GetPresets(string gameId) =>

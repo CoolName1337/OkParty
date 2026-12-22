@@ -23,13 +23,12 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
         new("classic", "Классическая", "Ведущий управляет табло и принимает ответы игроков.", 2, 12,
-            false, false, Defaults, Schema)
+            false, Defaults, Schema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
     {
         if (request.PlayerCount is < 2 or > 12) return GameSetupValidation.Reject("jeopardy.player_count_out_of_range");
-        if (request.AllowSpectators) return GameSetupValidation.Reject("game.spectators_not_supported");
         var supplied = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (supplied.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
