@@ -266,7 +266,7 @@ export default function DubbingContentStudio({
             )}
             <div className="dubbing-audio-stems">
               <section className="dubbing-audio-stem-card">
-                <div><strong>Фон, музыка и эффекты</strong><small>Отдельная дорожка без исходных голосов. Именно она сохранится в финальном видео.</small></div>
+                <div><strong>Фон, музыка и эффекты</strong><small>Отдельная дорожка без исходных голосов, целиком от нулевого таймкода и синхронно с видео. Именно она сохранится в финальном видео.</small></div>
                 <MediaAssetPicker value={scene.backgroundAudio} maxFiles={1} disabled={busy} onChange={backgroundAudio => patchScene({ backgroundAudio })}/>
                 <label className="dubbing-volume-control"><span>Громкость фона <b>{Math.round(scene.backgroundVolume * 100)}%</b></span><input type="range" min={0} max={1.5} step={0.05} value={scene.backgroundVolume} onChange={event => patchScene({ backgroundVolume: Number(event.target.value) })}/></label>
                 {!scene.backgroundAudio.length && <small className="dubbing-audio-warning">Фоновая дорожка не добавлена: в результате останутся только новые голоса. Исходную смешанную аудиодорожку не используем, чтобы не вернуть оригинальные диалоги.</small>}
