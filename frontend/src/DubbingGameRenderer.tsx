@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Download, Mic, Pause, Play, SkipForward, Square, Trophy, Volume2, Users, Headphones } from "lucide-react";
+import { Check, Download, Mic, Play, SkipForward, Trophy, Users } from "lucide-react";
 import type { Member } from "./ui-models";
 
 type DubbingLine = { id: string; roleId: string; text: string; startMs: number; endMs: number };
@@ -77,7 +77,6 @@ export default function DubbingGameRenderer({
     : active.activeLine ?? (active.participationMode === "by-line" ? active.scene.lines[active.activeLineIndex] : undefined);
   const activeActor = active.members[active.activeMemberIndex];
   const roleForLine = line ? active.scene.roles.find(role => role.id === line.roleId) : undefined;
-  const myLineTakes = line ? active.myRecordings.filter(x => x.lineId === line.id) : [];
   const canRecord = Boolean(canPlay && line &&
     (active.participationMode !== "by-role" || myRoles.includes(line.roleId)) &&
     (active.performanceMode !== "sequential" || activeActor?.memberId === me.memberId));
