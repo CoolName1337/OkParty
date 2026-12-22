@@ -45,7 +45,8 @@ public sealed class GameCommandService(
         var isHostControl = request.CommandType.StartsWith("alias.host.", StringComparison.Ordinal)
             || request.CommandType.StartsWith("quiz.host.", StringComparison.Ordinal)
             || request.CommandType.StartsWith("whoami.host.", StringComparison.Ordinal)
-            || request.CommandType.StartsWith("jeopardy.host.", StringComparison.Ordinal);
+            || request.CommandType.StartsWith("jeopardy.host.", StringComparison.Ordinal)
+            || request.CommandType.StartsWith("dubbing.host.", StringComparison.Ordinal);
         var isPlayingMember = member is not null && !member.IsBigScreen &&
             (member.Role == RoomRole.Player || member.Role == RoomRole.Host && room.GameSetup.HostParticipatesAsPlayer);
         if (member is null || isHostControl && member.Role != RoomRole.Host || !isHostControl && !isPlayingMember)
@@ -138,7 +139,7 @@ public sealed class GameCommandService(
 
         var next = session with { Version = session.Version + 1, State = result.State.Clone() };
         var viewerMember = isSystem ? null : room.Members.Single(x => x.MemberId == actorMemberId);
-        var viewerRole = isSystem ? "system" : session.GameId == "jeopardy" && viewerMember!.Role == RoomRole.Host ? "Host" : viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString();
+        var viewerRole = isSystem ? "system" : session.GameId is "jeopardy" or "dubbing" && viewerMember!.Role == RoomRole.Host ? "Host" : viewerMember!.IsBigScreen ? "BigScreen" : viewerMember.Role.ToString();
         var viewer = new GameViewer(actorMemberId, viewerRole);
         var projected = module.ProjectState(next.State, viewer);
         if (!isSystem) projected = mediaProjector.Project(projected, room.Id, actorMemberId);
