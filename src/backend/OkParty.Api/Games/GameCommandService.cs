@@ -11,7 +11,7 @@ public sealed record SubmitGameCommandRequest(string CommandId, long ExpectedVer
 public sealed record GameCommandResponse(bool Accepted, string? ErrorCode, long? Version, JsonElement? State, bool Replayed = false);
 
 public sealed class GameCommandService(
-    IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers, MediaStateProjector mediaProjector)
+    IRoomRepository rooms, IRoomLock roomLock, GameCatalog games, IGameSessionRepository sessions, IGameTimerQueue timers, MediaStateProjector mediaProjector, DubbingRecordingService dubbingRecordings)
 {
     public async Task<GameCommandResponse> SubmitAsync(string roomCode, string memberId, SubmitGameCommandRequest request, CancellationToken ct)
     {
@@ -130,6 +130,15 @@ public sealed class GameCommandService(
         string actorMemberId, string commandId, long expectedVersion,
         string commandType, JsonElement payload, CancellationToken ct, bool isSystem = false)
     {
+        if (commandType == "dubbing.recording.submit")
+        {
+            if (!payload.TryGetProperty("mediaAssetId", out var takeValue) ||
+                takeValue.ValueKind != JsonValueKind.String ||
+                !Guid.TryParse(takeValue.GetString(), out var takeId) ||
+                !await dubbingRecordings.IsOwnedByMemberAsync(room.Id, actorMemberId, takeId, ct))
+                return new(false, "dubbing.recording.take_not_owned", session.Version, null);
+        }
+
         var actorRole = isSystem ? "system" : room.Members.Single(x => x.MemberId == actorMemberId).Role.ToString();
         var context = new GameCommandContext(room.Id, room.Id, actorMemberId, commandId,
             expectedVersion, DateTimeOffset.UtcNow, actorRole);
