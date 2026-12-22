@@ -141,13 +141,15 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
                 return Reject(state, "dubbing.role_not_assigned");
             if (current.PerformanceMode == "sequential" && current.Members[current.ActiveMemberIndex].MemberId != context.MemberId)
                 return Reject(state, "dubbing.not_your_turn");
+            if (current.PerformanceMode == "sequential" && current.Scenes[current.SceneIndex].Lines[current.ActiveLineIndex].Id != targetLine.Id)
+                return Reject(state, "dubbing.line_not_active");
             var prior = member.Recordings.Count(x => x.LineId == targetLine.Id);
             if (prior > current.MaxRetakes) return Reject(state, "dubbing.retakes_exceeded");
             var recording = new Recording(Guid.NewGuid().ToString("N"), assetId, targetLine.Id, durationMs, context.ReceivedAt);
             var updatedMember = member with
             {
-                Recordings = member.Recordings.Where(x => x.LineId != targetLine.Id).Append(recording).ToArray(),
-                CompletedLines = member.Recordings.Any(x => x.LineId == targetLine.Id) ? member.CompletedLines : member.CompletedLines + 1
+                Recordings = member.Recordings.Append(recording).ToArray(),
+                CompletedLines = prior > 0 ? member.CompletedLines : member.CompletedLines + 1
             };
             var updated = current with { Members = current.Members.Select(x => x.MemberId == member.MemberId ? updatedMember : x).ToArray() };
             return new(true, null, JsonSerializer.SerializeToElement(updated, Json),
