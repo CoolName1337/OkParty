@@ -393,7 +393,6 @@ export default function DubbingGameRenderer({
 
   const toggleRole = (roleId: string) => {
     const next = selected.has(roleId) ? draftRoleIds.filter(id => id !== roleId) : [...draftRoleIds, roleId];
-    setDraftRoleIds(next);
     send("dubbing.roles.select", { roleIds: next });
   };
   const roleLineCount = (roleId: string) => active.scene.lines.filter(item => item.roleId === roleId).length;
