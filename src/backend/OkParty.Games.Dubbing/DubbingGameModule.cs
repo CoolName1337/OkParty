@@ -234,7 +234,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.RoleIds }),
             progress,
             myRecordings = me?.Recordings ?? [],
-            recordings = current.Phase == "completed" ? current.Members.SelectMany(x => x.Recordings.Select(r => new { memberId = x.MemberId, x.DisplayName, r.LineId, r.MediaAssetId, r.DurationMs })) : null,
+            recordings = current.Members.SelectMany(x => x.Recordings.Select(r => new { memberId = x.MemberId, x.DisplayName, r.LineId, r.MediaAssetId, r.DurationMs, r.SubmittedAt })).ToArray(),
             results = current.Phase == "completed" ? progress.OrderByDescending(x => x.percentage).ToArray() : null
         }, Json);
     }
