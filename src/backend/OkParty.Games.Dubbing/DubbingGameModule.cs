@@ -222,14 +222,14 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
 
     private static Scene[] ReadScenes(GameContentPackSnapshot pack)
     {
-        if (pack.Payload.ValueKind != JsonValueKind.Object) return [];
+        if (pack.Payload is not { } payload || payload.ValueKind != JsonValueKind.Object) return [];
 
         // Current Studio contract: one content pack is one scene.
         // Legacy packs with a "scenes" array remain readable for existing rooms/content.
-        if (pack.Payload.TryGetProperty("scene", out var singleScene))
+        if (payload.TryGetProperty("scene", out var singleScene))
             return [ReadScene(singleScene)];
 
-        if (!pack.Payload.TryGetProperty("scenes", out var scenes) || scenes.ValueKind != JsonValueKind.Array)
+        if (!payload.TryGetProperty("scenes", out var scenes) || scenes.ValueKind != JsonValueKind.Array)
             return [];
 
         return scenes.EnumerateArray().Select(ReadScene).ToArray();
