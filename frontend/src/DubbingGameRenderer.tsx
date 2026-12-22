@@ -8,7 +8,7 @@ async function getDecodedAudioBuffer(url: string, response: Response): Promise<A
 }
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Download, Mic, Play, SkipForward, Square, Trophy, Users, Volume2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, Loader2, Mic, Play, SkipForward, Square, Trophy, Users, Volume2 } from "lucide-react";
 import type { Member } from "./ui-models";
 
 type DubbingLine = { id: string; roleId: string; text: string; startMs: number; endMs: number };
@@ -106,9 +106,10 @@ export default function DubbingGameRenderer({
   const dialogueAudioUrl = active.scene.audio?.dialogue?.mediaUrl;
   const hasDialogueStem = Boolean(dialogueAudioUrl);
   const backgroundVolume = Math.max(0, Math.min(1, active.scene.audio?.backgroundVolume ?? 0.85));
-  const recordings = active.recordings ?? [];
-  const lineTake = line ? (previewLineId === line.id && previewUrl ? { mediaUrl: previewUrl, durationMs: undefined as number | undefined } : [...recordings].reverse().find(item => item.lineId === line.id && item.memberId === me.memberId) ?? [...recordings].reverse().find(item => item.lineId === line.id)) : undefined;
-  const lineTakeUrl = previewLineId === line?.id && previewUrl ? previewUrl : lineTake && "mediaAssetId" in lineTake ? "/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/recordings/" + lineTake.mediaAssetId : null;
+  const lineTake = line ? [...active.myRecordings].reverse().find(item => item.lineId === line.id) : undefined;
+  const lineTakeUrl = previewLineId === line?.id && previewUrl ? previewUrl : lineTake
+    ? "/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/recordings/" + lineTake.mediaAssetId
+    : null;
   const completedScenes = active.scenes ?? [{
     index: active.sceneIndex, id: active.scene.id, title: active.scene.title,
     video: active.scene.video, audio: active.scene.audio, roles: active.scene.roles, lines: active.scene.lines
@@ -364,9 +365,19 @@ export default function DubbingGameRenderer({
         });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
-          throw new Error(body.error ?? "Не удалось собрать сцену " + (scene.index + 1));
+          throw new Error(body.error ?? "Не удалось запустить сборку сцены " + (scene.index + 1));
         }
-        await response.json();
+        const job = await response.json() as { id: string; status: string };
+        let status = job.status;
+        while (status === "queued" || status === "processing") {
+          await new Promise(resolve => window.setTimeout(resolve, 1500));
+          const statusResponse = await fetch("/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/renders/jobs/" + job.id, { credentials: "include", cache: "no-store" });
+          if (!statusResponse.ok) throw new Error("Не удалось проверить статус сборки видео.");
+          const current = await statusResponse.json() as { status: string; errorCode?: string };
+          status = current.status;
+          if (status === "failed") throw new Error(current.errorCode ?? "Не удалось собрать сцену " + (scene.index + 1));
+        }
+        if (status !== "completed") throw new Error("Сборка видео завершилась с неизвестным статусом.");
         next[scene.index] = "/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/renders/" + scene.index;
         setRenderUrls(current => ({ ...current, ...next }));
       }
@@ -408,6 +419,6 @@ export default function DubbingGameRenderer({
       </section>
       <section className="dubbing-progress"><div className="room-catalog-section-title"><h2>Прогресс команды</h2><span>{active.progress.length} участников</span></div>{active.progress.map(item=><div className="dubbing-progress-row" key={item.memberId}><div><strong>{item.displayName}</strong><span>{item.completedLines} реплик</span></div><div className="dubbing-progress-track"><i style={{width:item.percentage+"%"}}/></div><b>{item.percentage}%</b></div>)}</section>
     </>}
-    {active.phase==="completed"&&<section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><p>Финальная дорожка содержит новые голоса и отдельный stem фона, если он загружен.</p>{recordings.map(take=><div className="dubbing-take" key={take.memberId+"-"+take.lineId}><span>{take.displayName} · {completedScenes.flatMap(scene=>scene.lines).find(item=>item.id===take.lineId)?.text??take.lineId}</span><audio controls src={"/api/v1/rooms/"+encodeURIComponent(roomCode)+"/dubbing/recordings/"+take.mediaAssetId}/></div>)}<button className="button primary" disabled={composing} onClick={()=>void composeAll()}>{composing?"Сводим аудио…":"Собрать финальное видео"} <Play size={15}/></button>{composeError&&<div className="inline-error">{composeError}</div>}{completedScenes.map(scene=>renderUrls[scene.index]&&<div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-"+(scene.index+1)+".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
+    {active.phase==="completed"&&<section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><p>Финальная дорожка содержит новые голоса и отдельный stem фона, если он загружен.</p>{!composing&&Object.keys(renderUrls).length===0&&<button className="button primary" onClick={()=>void composeAll()}>Создать финальное видео <Play size={15}/></button>}{composing&&<div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>Создаём финальное видео…</strong><span>Сборка выполняется в фоне.</span></div>}{composeError&&<><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={()=>void composeAll()}>Повторить сборку <Play size={15}/></button></>}{completedScenes.map(scene=>renderUrls[scene.index]&&<div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-"+(scene.index+1)+".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
   </main>;
 }

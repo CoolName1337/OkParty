@@ -8,6 +8,7 @@ using OkParty.Domain.Rooms;
 namespace OkParty.Api.Media;
 
 public sealed record DubbingRenderResponse(Guid Id, int SceneIndex, string FileName, long SizeBytes, DateTimeOffset CreatedAt);
+public sealed record DubbingRenderJobResponse(Guid Id, int SceneIndex, string Status, string? ErrorCode = null);
 
 /// <summary>Server-side FFmpeg composition. The pack snapshot supplies authoritative source video and line offsets.</summary>
 public sealed class DubbingCompositionService(
@@ -17,14 +18,94 @@ public sealed class DubbingCompositionService(
     OkParty.Api.Games.IGameSessionRepository sessions,
     IConfiguration configuration)
 {
-    public async Task<DubbingRenderResponse> ComposeSceneAsync(
-        string roomCode, GuestIdentity identity, int sceneIndex, CancellationToken ct)
+    public async Task<DubbingRenderJobResponse> EnqueueSceneAsync(string roomCode, GuestIdentity identity, int sceneIndex, CancellationToken ct)
     {
         var room = await rooms.GetByCodeAsync(roomCode, ct);
         if (room is null || room.Status != RoomStatus.InGame || room.GameSetup.GameId != "dubbing")
             throw new MediaValidationException("dubbing.room_not_found");
         if (!room.Members.Any(x => x.IdentityId == identity.Id))
             throw new MediaValidationException("dubbing.room_access_denied");
+        var session = await sessions.GetByRoomIdAsync(room.Id, ct);
+        if (session is null || session.GameId != "dubbing" ||
+            !session.State.TryGetProperty("phase", out var phase) || phase.GetString() != "completed")
+            throw new MediaValidationException("dubbing.session_not_completed");
+
+        await using var enqueue = dataSource.CreateCommand("""
+            INSERT INTO dubbing_render_jobs (id, room_id, room_code, scene_index, status, created_at, updated_at)
+            VALUES (@id, @room, @code, @scene, 'queued', now(), now())
+            ON CONFLICT (room_id, scene_index) WHERE status IN ('queued', 'processing')
+            DO UPDATE SET updated_at = now()
+            RETURNING id, status
+            """);
+        enqueue.Parameters.AddWithValue("id", Guid.NewGuid());
+        enqueue.Parameters.AddWithValue("room", room.Id);
+        enqueue.Parameters.AddWithValue("code", room.Code);
+        enqueue.Parameters.AddWithValue("scene", sceneIndex);
+        await using var queued = await enqueue.ExecuteReaderAsync(ct);
+        await queued.ReadAsync(ct);
+        return new DubbingRenderJobResponse(queued.GetGuid(0), sceneIndex, queued.GetString(1));
+    }
+
+    public async Task<DubbingRenderJobResponse?> GetJobAsync(string roomCode, Guid jobId, GuestIdentity identity, CancellationToken ct)
+    {
+        var room = await rooms.GetByCodeAsync(roomCode, ct);
+        if (room is null || !room.Members.Any(x => x.IdentityId == identity.Id)) return null;
+        await using var command = dataSource.CreateCommand("""
+            SELECT scene_index, status, error_code FROM dubbing_render_jobs WHERE id = @id AND room_id = @room
+            """);
+        command.Parameters.AddWithValue("id", jobId);
+        command.Parameters.AddWithValue("room", room.Id);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct)
+            ? new DubbingRenderJobResponse(jobId, reader.GetInt32(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2))
+            : null;
+    }
+
+    public async Task<bool> ProcessNextJobAsync(CancellationToken ct)
+    {
+        Guid jobId; string roomCode; int sceneIndex;
+        await using (var connection = await dataSource.OpenConnectionAsync(ct))
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            await using var claim = new NpgsqlCommand("""
+                SELECT id, room_code, scene_index FROM dubbing_render_jobs
+                WHERE status = 'queued' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+                """, connection, transaction);
+            await using var reader = await claim.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return false;
+            jobId = reader.GetGuid(0); roomCode = reader.GetString(1); sceneIndex = reader.GetInt32(2);
+            await reader.CloseAsync();
+            await using var update = new NpgsqlCommand("UPDATE dubbing_render_jobs SET status = 'processing', updated_at = now() WHERE id = @id", connection, transaction);
+            update.Parameters.AddWithValue("id", jobId);
+            await update.ExecuteNonQueryAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        try
+        {
+            await ComposeSceneInternalAsync(roomCode, sceneIndex, ct);
+            await using var done = dataSource.CreateCommand("""
+                UPDATE dubbing_render_jobs SET status = 'completed', error_code = NULL, updated_at = now(), completed_at = now() WHERE id = @id
+                """);
+            done.Parameters.AddWithValue("id", jobId);
+            await done.ExecuteNonQueryAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            await using var failed = dataSource.CreateCommand("""
+                UPDATE dubbing_render_jobs SET status = 'failed', error_code = 'dubbing.render_failed', updated_at = now(), completed_at = now() WHERE id = @id
+                """);
+            failed.Parameters.AddWithValue("id", jobId);
+            await failed.ExecuteNonQueryAsync(ct);
+        }
+        return true;
+    }
+
+    private async Task<DubbingRenderResponse> ComposeSceneInternalAsync(string roomCode, int sceneIndex, CancellationToken ct)
+    {
+        var room = await rooms.GetByCodeAsync(roomCode, ct);
+        if (room is null || room.Status != RoomStatus.InGame || room.GameSetup.GameId != "dubbing")
+            throw new MediaValidationException("dubbing.room_not_found");
         var session = await sessions.GetByRoomIdAsync(room.Id, ct);
         if (session is null || session.GameId != "dubbing" ||
             !session.State.TryGetProperty("phase", out var phase) || phase.GetString() != "completed")
@@ -70,7 +151,7 @@ public sealed class DubbingCompositionService(
         await using (var command = dataSource.CreateCommand("""
             SELECT DISTINCT ON (member_id, line_id) id, storage_key, line_id
             FROM dubbing_takes
-            WHERE room_id = @room AND scene_index = @scene
+            WHERE room_id = @room AND scene_index = @scene AND submitted = true
             ORDER BY member_id, line_id, created_at DESC
             """))
         {

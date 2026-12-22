@@ -84,6 +84,7 @@ builder.Services.AddSingleton<MediaAccessTokenService>();
 builder.Services.AddSingleton<MediaService>();
 builder.Services.AddSingleton<DubbingRecordingService>();
 builder.Services.AddSingleton<DubbingCompositionService>();
+builder.Services.AddHostedService<DubbingRenderWorker>();
 builder.Services.AddSingleton<MediaStateProjector>();
 builder.Services.AddSingleton<ContentService>();
 builder.Services.AddSingleton<ContentPublishingService>();
@@ -606,8 +607,19 @@ dubbingRenders.MapPost("/{sceneIndex:int}", async (string code, int sceneIndex, 
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
-    try { return Results.Ok(await composition.ComposeSceneAsync(code, identity, sceneIndex, ct)); }
+    try
+    {
+        var job = await composition.EnqueueSceneAsync(code, identity, sceneIndex, ct);
+        return Results.Accepted($"/api/v1/rooms/{code}/dubbing/renders/jobs/{job.Id}", job);
+    }
     catch (MediaValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+});
+dubbingRenders.MapGet("/jobs/{jobId:guid}", async (string code, Guid jobId, HttpContext http, GuestIdentityService identities, DubbingCompositionService composition, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var job = await composition.GetJobAsync(code, jobId, identity, ct);
+    return job is null ? Results.NotFound() : Results.Ok(job);
 });
 dubbingRenders.MapGet("/{sceneIndex:int}", async (string code, int sceneIndex, HttpContext http, GuestIdentityService identities, DubbingCompositionService composition, CancellationToken ct) =>
 {
