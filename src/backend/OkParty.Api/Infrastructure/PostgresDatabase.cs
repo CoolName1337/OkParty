@@ -483,6 +483,33 @@ public static class PostgresDatabase
             await using var recordBilling = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (6)", connection, transaction);
             await recordBilling.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string dubbingSql = """
+            CREATE TABLE dubbing_takes (
+                id uuid PRIMARY KEY,
+                room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                member_id text NOT NULL,
+                storage_key text NOT NULL UNIQUE,
+                original_file_name varchar(180) NOT NULL,
+                content_type varchar(120) NOT NULL,
+                size_bytes bigint NOT NULL CHECK (size_bytes > 0),
+                sha256 char(64) NOT NULL,
+                duration_ms integer NOT NULL CHECK (duration_ms BETWEEN 100 AND 120000),
+                created_at timestamptz NOT NULL
+            );
+            CREATE INDEX ix_dubbing_takes_room_member
+                ON dubbing_takes (room_id, member_id, created_at DESC);
+            CREATE INDEX ix_dubbing_takes_room_created
+                ON dubbing_takes (room_id, created_at);
+            """;
+        await using var checkDubbing = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 7)", connection, transaction);
+        var dubbingApplied = (bool)(await checkDubbing.ExecuteScalarAsync(cancellationToken))!;
+        if (!dubbingApplied)
+        {
+            await using var dubbingMigration = new NpgsqlCommand(dubbingSql, connection, transaction);
+            await dubbingMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordDubbing = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (7)", connection, transaction);
+            await recordDubbing.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }
