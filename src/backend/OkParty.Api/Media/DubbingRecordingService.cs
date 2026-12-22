@@ -71,6 +71,11 @@ public sealed class DubbingRecordingService(
             if (activeIndex < 0 || activeIndex >= lines.GetArrayLength() ||
                 lines[activeIndex].GetProperty("id").GetString() != lineId)
                 throw new MediaValidationException("dubbing.recording.not_your_turn");
+            var activeMemberIndex = session.State.GetProperty("activeMemberIndex").GetInt32();
+            var members = session.State.GetProperty("members");
+            if (activeMemberIndex < 0 || activeMemberIndex >= members.GetArrayLength() ||
+                members[activeMemberIndex].GetProperty("memberId").GetString() != member.MemberId)
+                throw new MediaValidationException("dubbing.recording.not_your_turn");
         }
         if (session.State.GetProperty("participationMode").GetString() == "by-role")
         {
