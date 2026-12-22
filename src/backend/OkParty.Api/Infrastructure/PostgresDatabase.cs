@@ -488,6 +488,8 @@ public static class PostgresDatabase
                 id uuid PRIMARY KEY,
                 room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
                 member_id text NOT NULL,
+                scene_index integer NOT NULL CHECK (scene_index >= 0),
+                line_id varchar(120) NOT NULL,
                 storage_key text NOT NULL UNIQUE,
                 original_file_name varchar(180) NOT NULL,
                 content_type varchar(120) NOT NULL,
@@ -498,8 +500,18 @@ public static class PostgresDatabase
             );
             CREATE INDEX ix_dubbing_takes_room_member
                 ON dubbing_takes (room_id, member_id, created_at DESC);
-            CREATE INDEX ix_dubbing_takes_room_created
-                ON dubbing_takes (room_id, created_at);
+            CREATE INDEX ix_dubbing_takes_room_scene_line
+                ON dubbing_takes (room_id, scene_index, line_id, created_at DESC);
+            CREATE TABLE dubbing_renders (
+                id uuid PRIMARY KEY,
+                room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                scene_index integer NOT NULL CHECK (scene_index >= 0),
+                storage_key text NOT NULL UNIQUE,
+                file_name varchar(180) NOT NULL,
+                size_bytes bigint NOT NULL CHECK (size_bytes > 0),
+                created_at timestamptz NOT NULL,
+                UNIQUE (room_id, scene_index)
+            );
             """;
         await using var checkDubbing = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 7)", connection, transaction);
         var dubbingApplied = (bool)(await checkDubbing.ExecuteScalarAsync(cancellationToken))!;
