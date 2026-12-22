@@ -1,0 +1,160 @@
+using System.Security.Cryptography;
+using Npgsql;
+using OkParty.Api.Games;
+using OkParty.Api.Identity;
+using OkParty.Api.Rooms;
+using OkParty.Domain.Rooms;
+
+namespace OkParty.Api.Media;
+
+public sealed record DubbingTakeResponse(Guid Id, string FileName, string ContentType, long SizeBytes, int DurationMs, DateTimeOffset CreatedAt);
+
+/// <summary>
+/// Stores controller recordings separately from account-owned media assets.
+/// A take is scoped to one live room and one room member, so guests can record without an account.
+/// </summary>
+public sealed class DubbingRecordingService(
+    NpgsqlDataSource dataSource,
+    IMediaStorage storage,
+    IRoomRepository rooms,
+    IGameSessionRepository sessions)
+{
+    public const long MaxTakeBytes = 20L * 1024 * 1024;
+
+    private static readonly HashSet<string> AudioTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"
+    };
+
+    public async Task<DubbingTakeResponse> UploadAsync(
+        string roomCode, GuestIdentity identity, IFormFile file, int durationMs, CancellationToken ct)
+    {
+        if (file.Length <= 0 || file.Length > MaxTakeBytes)
+            throw new MediaValidationException("dubbing.recording.size_invalid");
+        if (durationMs is < 100 or > 120000)
+            throw new MediaValidationException("dubbing.recording.duration_invalid");
+
+        var contentType = NormalizeAudioType(file.ContentType);
+        if (!AudioTypes.Contains(contentType))
+            throw new MediaValidationException("dubbing.recording.type_unsupported");
+
+        var room = await rooms.GetByCodeAsync(roomCode, ct);
+        if (room is null || room.Status != RoomStatus.InGame || room.GameSetup.GameId != "dubbing")
+            throw new MediaValidationException("dubbing.room_not_recording");
+
+        var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+        if (member is null || member.IsBigScreen ||
+            member.Role == RoomRole.Spectator ||
+            (member.Role == RoomRole.Host && !room.GameSetup.HostParticipatesAsPlayer))
+            throw new MediaValidationException("dubbing.recording.not_a_player");
+
+        var session = await sessions.GetByRoomIdAsync(room.Id, ct);
+        if (session is null || session.GameId != "dubbing" ||
+            !session.State.TryGetProperty("Phase", out var phase) ||
+            phase.GetString() != "recording")
+            throw new MediaValidationException("dubbing.not_recording");
+
+        var memberId = member.MemberId;
+        var id = Guid.NewGuid();
+        var storageKey = $"dubbing/{room.Id}/{id:N}";
+        var fileName = Path.GetFileName(file.FileName);
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 180) fileName = $"take-{id:N}.audio";
+
+        await using var input = file.OpenReadStream();
+        var header = new byte[16];
+        var read = await input.ReadAsync(header.AsMemory(), ct);
+        if (!LooksLikeAudio(header.AsSpan(0, read), contentType))
+            throw new MediaValidationException("dubbing.recording.signature_invalid");
+        input.Position = 0;
+        var hash = Convert.ToHexString(await SHA256.HashDataAsync(input, ct)).ToLowerInvariant();
+        input.Position = 0;
+
+        await storage.SaveAsync(storageKey, input, ct);
+        try
+        {
+            await using var command = dataSource.CreateCommand("""
+                INSERT INTO dubbing_takes
+                    (id, room_id, member_id, storage_key, original_file_name, content_type,
+                     size_bytes, sha256, duration_ms, created_at)
+                VALUES (@id, @room, @member, @key, @name, @type, @size, @hash, @duration, now())
+                """);
+            command.Parameters.AddWithValue("id", id);
+            command.Parameters.AddWithValue("room", room.Id);
+            command.Parameters.AddWithValue("member", memberId);
+            command.Parameters.AddWithValue("key", storageKey);
+            command.Parameters.AddWithValue("name", fileName);
+            command.Parameters.AddWithValue("type", contentType);
+            command.Parameters.AddWithValue("size", file.Length);
+            command.Parameters.AddWithValue("hash", hash);
+            command.Parameters.AddWithValue("duration", durationMs);
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        catch
+        {
+            await storage.DeleteAsync(storageKey, CancellationToken.None);
+            throw;
+        }
+
+        return new DubbingTakeResponse(id, fileName, contentType, file.Length, durationMs, DateTimeOffset.UtcNow);
+    }
+
+    public async Task<bool> IsOwnedByMemberAsync(string roomId, string memberId, Guid takeId, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("""
+            SELECT EXISTS (
+                SELECT 1 FROM dubbing_takes
+                WHERE id = @id AND room_id = @room AND member_id = @member
+            )
+            """);
+        command.Parameters.AddWithValue("id", takeId);
+        command.Parameters.AddWithValue("room", roomId);
+        command.Parameters.AddWithValue("member", memberId);
+        return (bool)(await command.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task<MediaFileResult?> OpenAsync(
+        string roomCode, Guid takeId, GuestIdentity identity, CancellationToken ct)
+    {
+        var room = await rooms.GetByCodeAsync(roomCode, ct);
+        if (room is null) return null;
+        var member = room.Members.SingleOrDefault(x => x.IdentityId == identity.Id);
+        if (member is null) return null;
+
+        string? key = null;
+        string? type = null;
+        string? name = null;
+        long size = 0;
+        await using (var command = dataSource.CreateCommand("""
+            SELECT storage_key, content_type, original_file_name, size_bytes
+            FROM dubbing_takes
+            WHERE id = @id AND room_id = @room
+            """))
+        {
+            command.Parameters.AddWithValue("id", takeId);
+            command.Parameters.AddWithValue("room", room.Id);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return null;
+            key = reader.GetString(0);
+            type = reader.GetString(1);
+            name = reader.GetString(2);
+            size = reader.GetInt64(3);
+        }
+
+        var stream = await storage.OpenReadAsync(key!, ct);
+        return stream is null ? null : new MediaFileResult(stream, type!, name!, size);
+    }
+
+    private static string NormalizeAudioType(string? value) =>
+        (value ?? "").Split(';', 2)[0].Trim().ToLowerInvariant();
+
+    private static bool LooksLikeAudio(ReadOnlySpan<byte> bytes, string type)
+    {
+        if (type == "audio/webm") return bytes.Length >= 4 && bytes[0] == 0x1A && bytes[1] == 0x45 && bytes[2] == 0xDF && bytes[3] == 0xA3;
+        if (type == "audio/ogg") return bytes.Length >= 4 && bytes[..4].SequenceEqual("OggS"u8);
+        if (type == "audio/mp4") return bytes.Length >= 8 && bytes.Slice(4, 4).SequenceEqual("ftyp"u8);
+        if (type == "audio/mpeg") return bytes.Length >= 3 && bytes[..3].SequenceEqual("ID3"u8) ||
+            bytes.Length >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0;
+        if (type == "audio/wav") return bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("WAVE"u8);
+        return false;
+    }
+}
