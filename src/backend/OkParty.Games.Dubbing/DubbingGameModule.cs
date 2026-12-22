@@ -1,0 +1,235 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using OkParty.Contracts.Games;
+
+namespace OkParty.Games.Dubbing;
+
+/// <summary>Server-authoritative session state for collaborative video dubbing.</summary>
+public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePresetProvider
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonElement Defaults = JsonDocument.Parse("""
+    {"performanceMode":"sequential","participationMode":"by-line","allowPvp":false,"allowDuplicateRoles":false,"maxRetakes":3}
+    """).RootElement.Clone();
+    private static readonly JsonElement Schema = JsonDocument.Parse("""
+    {"type":"object","additionalProperties":false,"properties":{
+      "performanceMode":{"enum":["sequential","parallel"]},
+      "participationMode":{"enum":["by-line","by-role"]},
+      "allowPvp":{"type":"boolean"},
+      "allowDuplicateRoles":{"type":"boolean"},
+      "maxRetakes":{"type":"integer","minimum":0,"maximum":10}
+    }}
+    """).RootElement.Clone();
+
+    public string GameId => "dubbing";
+    string IGamePresetProvider.GameId => GameId;
+    public int ContractVersion => 1;
+    public GameDefinitionDescriptor Definition { get; } = new(
+        "dubbing", 1, "Дубляж",
+        "Озвучивайте роли в выбранных сценах, записывайте свои реплики и смотрите общий результат.",
+        1, 16, GameCapability.CustomSettings | GameCapability.ContentPacks | GameCapability.GameRoles,
+        [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"]);
+
+    public IReadOnlyList<GamePresetDefinition> GetPresets() =>
+    [
+        new("studio", "Студия дубляжа", "Совместная озвучка сцен.", 1, 16, false, true, Defaults, Schema)
+    ];
+
+    public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
+    {
+        if (request.PlayerCount is < 1 or > 16) return GameSetupValidation.Reject("dubbing.player_count_out_of_range");
+        if (request.Settings.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined or JsonValueKind.Null))
+            return GameSetupValidation.Reject("game.settings_must_be_object");
+        var supplied = request.Settings.ValueKind == JsonValueKind.Object
+            ? request.Settings : JsonDocument.Parse("{}").RootElement.Clone();
+        var merged = JsonNode.Parse(Defaults.GetRawText())!.AsObject();
+        foreach (var p in supplied.EnumerateObject())
+        {
+            if (!new[] { "performanceMode", "participationMode", "allowPvp", "allowDuplicateRoles", "maxRetakes" }.Contains(p.Name, StringComparer.Ordinal))
+                return GameSetupValidation.Reject("game.settings_unknown_property");
+            merged[p.Name] = JsonNode.Parse(p.Value.GetRawText());
+        }
+        var normalized = JsonSerializer.SerializeToElement(merged);
+        if (!TextChoice(normalized, "performanceMode", "sequential", "parallel") ||
+            !TextChoice(normalized, "participationMode", "by-line", "by-role") ||
+            !Bool(normalized, "allowPvp") || !Bool(normalized, "allowDuplicateRoles") ||
+            !Int(normalized, "maxRetakes", 0, 10))
+            return GameSetupValidation.Reject("dubbing.settings_invalid");
+        return GameSetupValidation.Accept(preset, normalized);
+    }
+
+    public GameStartResult Start(GameStartContext context, JsonElement settings)
+    {
+        if (context.Participants.Count is < 1 or > 16) return Reject("dubbing.requires_players");
+        var packs = context.ContentPacks?.Where(x => x.ContentTypeId == "dubbing.scenes").ToArray() ?? [];
+        if (packs.Length != 1) return Reject("dubbing.scene_pack_required");
+        var scenes = ReadScenes(packs[0]);
+        if (scenes.Length == 0 || scenes.Any(x => x.Roles.Length == 0 || x.Lines.Length == 0))
+            return Reject("dubbing.scene_pack_invalid");
+        var members = context.Participants.Select(x => new Member(x.MemberId, x.DisplayName, [], 0, 0)).ToArray();
+        var state = new State("role-selection", scenes, members, 0, 0, 0, null,
+            String(settings, "performanceMode", "sequential"), String(settings, "participationMode", "by-line"),
+            BoolValue(settings, "allowPvp"), BoolValue(settings, "allowDuplicateRoles"),
+            IntValue(settings, "maxRetakes", 3), false, null);
+        return new(true, null, JsonSerializer.SerializeToElement(state, Json),
+            [new("dubbing.started", JsonSerializer.SerializeToElement(new { players = members.Length, scenes = scenes.Length }))]);
+    }
+
+    public GameCommandResult HandleCommand(JsonElement state, GameCommandContext context, string commandType, JsonElement payload)
+    {
+        var current = state.Deserialize<State>(Json);
+        if (current is null) return Reject(state, "dubbing.invalid_state");
+        var host = context.Role == "Host";
+        if (commandType.StartsWith("dubbing.host.", StringComparison.Ordinal) && !host)
+            return Reject(state, "platform.host_only");
+        if (current.Phase is "completed") return Reject(state, "dubbing.session_completed");
+
+        if (commandType is "dubbing.host.pause" or "dubbing.host.resume")
+        {
+            if (commandType.EndsWith("pause", StringComparison.Ordinal))
+            {
+                if (current.Paused) return Reject(state, "dubbing.already_paused");
+                return Accept(current with { Paused = true }, "dubbing.paused");
+            }
+            if (!current.Paused) return Reject(state, "dubbing.not_paused");
+            return Accept(current with { Paused = false }, "dubbing.resumed");
+        }
+        if (current.Paused) return Reject(state, "dubbing.paused");
+
+        if (commandType == "dubbing.roles.select")
+        {
+            if (current.ParticipationMode != "by-role" || current.Phase != "role-selection")
+                return Reject(state, "dubbing.role_selection_closed");
+            if (!payload.TryGetProperty("roleIds", out var roleIds) || roleIds.ValueKind != JsonValueKind.Array)
+                return Reject(state, "dubbing.role_ids_required");
+            var member = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
+            if (member is null) return Reject(state, "dubbing.not_a_player");
+            var available = current.Scenes[current.SceneIndex].Roles.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+            var selected = roleIds.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
+                .Select(x => x.GetString()!).Distinct(StringComparer.Ordinal).ToArray();
+            if (selected.Length == 0 || selected.Any(x => !available.Contains(x))) return Reject(state, "dubbing.invalid_roles");
+            if (!current.AllowDuplicateRoles && current.Members.Where(x => x.MemberId != context.MemberId)
+                .SelectMany(x => x.RoleIds).Intersect(selected, StringComparer.Ordinal).Any())
+                return Reject(state, "dubbing.role_already_taken");
+            var updated = current with { Members = current.Members.Select(x => x.MemberId == context.MemberId ? x with { RoleIds = selected } : x).ToArray() };
+            return new(true, null, JsonSerializer.SerializeToElement(updated, Json),
+                [new("dubbing.roles_selected", JsonSerializer.SerializeToElement(new { memberId = context.MemberId, count = selected.Length }))]);
+        }
+
+        if (commandType == "dubbing.host.begin")
+        {
+            if (current.Phase != "role-selection") return Reject(state, "dubbing.cannot_begin");
+            if (current.ParticipationMode == "by-role" && current.Members.Any(x => x.RoleIds.Length == 0))
+                return Reject(state, "dubbing.roles_not_assigned");
+            return Accept(current with { Phase = "recording", ActiveMemberIndex = 0, ActiveLineIndex = 0 }, "dubbing.recording_started");
+        }
+
+        if (commandType == "dubbing.recording.submit")
+        {
+            if (current.Phase != "recording") return Reject(state, "dubbing.not_recording");
+            var member = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
+            if (member is null) return Reject(state, "dubbing.not_a_player");
+            if (!payload.TryGetProperty("mediaAssetId", out var asset) || !Guid.TryParse(asset.GetString(), out var assetId) ||
+                !payload.TryGetProperty("lineId", out var line) || line.ValueKind != JsonValueKind.String ||
+                !payload.TryGetProperty("durationMs", out var duration) || !duration.TryGetInt32(out var durationMs) ||
+                durationMs is < 100 or > 120000)
+                return Reject(state, "dubbing.recording_invalid");
+            var scene = current.Scenes[current.SceneIndex];
+            var targetLine = scene.Lines.SingleOrDefault(x => x.Id == line.GetString());
+            if (targetLine is null) return Reject(state, "dubbing.line_not_found");
+            if (current.ParticipationMode == "by-role" && !member.RoleIds.Contains(targetLine.RoleId, StringComparer.Ordinal))
+                return Reject(state, "dubbing.role_not_assigned");
+            if (current.PerformanceMode == "sequential" && current.Members[current.ActiveMemberIndex].MemberId != context.MemberId)
+                return Reject(state, "dubbing.not_your_turn");
+            var prior = member.Recordings.Count(x => x.LineId == targetLine.Id);
+            if (prior > current.MaxRetakes) return Reject(state, "dubbing.retakes_exceeded");
+            var recording = new Recording(Guid.NewGuid().ToString("N"), assetId, targetLine.Id, durationMs, context.ReceivedAt);
+            var updatedMember = member with
+            {
+                Recordings = member.Recordings.Where(x => x.LineId != targetLine.Id).Append(recording).ToArray(),
+                CompletedLines = member.Recordings.Any(x => x.LineId == targetLine.Id) ? member.CompletedLines : member.CompletedLines + 1
+            };
+            var updated = current with { Members = current.Members.Select(x => x.MemberId == member.MemberId ? updatedMember : x).ToArray() };
+            return new(true, null, JsonSerializer.SerializeToElement(updated, Json),
+                [new("dubbing.recording_submitted", JsonSerializer.SerializeToElement(new { memberId = member.MemberId, lineId = targetLine.Id }))]);
+        }
+
+        if (commandType == "dubbing.host.next")
+        {
+            if (current.Phase != "recording") return Reject(state, "dubbing.not_recording");
+            var lineCount = current.Scenes[current.SceneIndex].Lines.Length;
+            if (current.ActiveLineIndex + 1 < lineCount)
+                return Accept(current with { ActiveLineIndex = current.ActiveLineIndex + 1,
+                    ActiveMemberIndex = current.PerformanceMode == "sequential" ? (current.ActiveMemberIndex + 1) % current.Members.Length : current.ActiveMemberIndex }, "dubbing.line_advanced");
+            if (current.SceneIndex + 1 < current.Scenes.Length)
+                return Accept(current with { SceneIndex = current.SceneIndex + 1, ActiveLineIndex = 0, ActiveMemberIndex = 0 }, "dubbing.scene_advanced");
+            return Accept(current with { Phase = "completed", CompletedAt = context.ReceivedAt }, "dubbing.completed");
+        }
+        if (commandType == "dubbing.host.finish")
+            return Accept(current with { Phase = "completed", CompletedAt = context.ReceivedAt }, "dubbing.completed");
+
+        return Reject(state, "dubbing.command_unknown");
+    }
+
+    public JsonElement ProjectState(JsonElement state, GameViewer viewer)
+    {
+        var current = state.Deserialize<State>(Json);
+        if (current is null) return state.Clone();
+        var scene = current.Scenes[current.SceneIndex];
+        var isBigScreen = viewer.Role == "BigScreen";
+        var isHost = viewer.Role == "Host";
+        var me = current.Members.SingleOrDefault(x => x.MemberId == viewer.MemberId);
+        var visibleLines = scene.Lines.Where(line =>
+            isBigScreen || isHost || current.ParticipationMode == "by-line" ||
+            me?.RoleIds.Contains(line.RoleId, StringComparer.Ordinal) == true).ToArray();
+        var progress = current.Members.Select(member => new
+        {
+            member.MemberId, member.DisplayName, member.CompletedLines,
+            totalLines = current.Scenes.Sum(x => x.Lines.Length),
+            percentage = Math.Min(100, (int)Math.Round(member.CompletedLines * 100d / Math.Max(1, current.Scenes.Sum(x => x.Lines.Length))))
+        }).ToArray();
+        return JsonSerializer.SerializeToElement(new
+        {
+            current.Phase, current.SceneIndex, current.ActiveLineIndex, current.ActiveMemberIndex,
+            current.PerformanceMode, current.ParticipationMode, current.Paused,
+            scene = new { scene.Id, scene.Title, scene.Video, roles = scene.Roles, lines = visibleLines },
+            members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.MemberId == viewer.MemberId || isBigScreen || isHost ? x.RoleIds : Array.Empty<string>() }),
+            progress,
+            myRecordings = me?.Recordings ?? [],
+            recordings = current.Phase == "completed" ? current.Members.SelectMany(x => x.Recordings.Select(r => new { memberId = x.MemberId, x.DisplayName, r.LineId, r.MediaAssetId, r.DurationMs })) : null,
+            results = current.Phase == "completed" ? progress.OrderByDescending(x => x.percentage).ToArray() : null
+        }, Json);
+    }
+
+    private static GameCommandResult Accept(State state, string eventName) =>
+        new(true, null, JsonSerializer.SerializeToElement(state, Json), [new(eventName, JsonSerializer.SerializeToElement(new { state.SceneIndex, state.ActiveLineIndex }))]);
+    private static GameCommandResult Reject(JsonElement state, string code) => new(false, code, state.Clone(), []);
+    private static GameStartResult Reject(string code) => new(false, code, JsonDocument.Parse("{}").RootElement.Clone(), []);
+    private static bool Int(JsonElement x, string key, int min, int max) => x.TryGetProperty(key, out var v) && v.TryGetInt32(out var n) && n >= min && n <= max;
+    private static bool Bool(JsonElement x, string key) => x.TryGetProperty(key, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False;
+    private static bool TextChoice(JsonElement x, string key, params string[] values) => x.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && values.Contains(v.GetString());
+    private static string String(JsonElement x, string key, string fallback) => x.TryGetProperty(key, out var v) ? v.GetString() ?? fallback : fallback;
+    private static bool BoolValue(JsonElement x, string key) => x.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+    private static int IntValue(JsonElement x, string key, int fallback) => x.TryGetProperty(key, out var v) && v.TryGetInt32(out var n) ? n : fallback;
+
+    private static Scene[] ReadScenes(GameContentPackSnapshot pack)
+    {
+        if (pack.Payload is not { } payload || !payload.TryGetProperty("scenes", out var scenes) || scenes.ValueKind != JsonValueKind.Array) return [];
+        return scenes.EnumerateArray().Select(scene =>
+        {
+            var roles = scene.GetProperty("roles").EnumerateArray().Select(role => new Role(role.GetProperty("id").GetString()!, role.GetProperty("name").GetString()!)).ToArray();
+            var lines = scene.GetProperty("lines").EnumerateArray().Select(line => new Line(line.GetProperty("id").GetString()!, line.GetProperty("roleId").GetString()!, line.GetProperty("text").GetString()!, line.TryGetProperty("startMs", out var start) && start.TryGetInt32(out var s) ? s : 0, line.TryGetProperty("endMs", out var end) && end.TryGetInt32(out var e) ? e : 0)).ToArray();
+            return new Scene(scene.GetProperty("id").GetString()!, scene.GetProperty("title").GetString()!,
+                scene.TryGetProperty("video", out var video) ? video.Clone() : JsonDocument.Parse("{}").RootElement.Clone(), roles, lines);
+        }).ToArray();
+    }
+
+    private sealed record Role(string Id, string Name);
+    private sealed record Line(string Id, string RoleId, string Text, int StartMs, int EndMs);
+    private sealed record Scene(string Id, string Title, JsonElement Video, Role[] Roles, Line[] Lines);
+    private sealed record Recording(string Id, Guid MediaAssetId, string LineId, int DurationMs, DateTimeOffset SubmittedAt);
+    private sealed record Member(string MemberId, string DisplayName, string[] RoleIds, int CompletedLines, int Score, Recording[] Recordings = null!);
+    private sealed record State(string Phase, Scene[] Scenes, Member[] Members, int SceneIndex, int ActiveLineIndex,
+        int ActiveMemberIndex, DateTimeOffset? CompletedAt, string PerformanceMode, string ParticipationMode,
+        bool AllowPvp, bool AllowDuplicateRoles, int MaxRetakes, bool Paused, string? Reserved = null);
+}
