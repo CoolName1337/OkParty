@@ -42,8 +42,8 @@ public sealed class DubbingGameModuleTests
         Assert.True(Assert.Single(module.GetPresets()).HostParticipatesAsPlayer);
         Assert.Equal("parallel", result.NormalizedSettings.GetProperty("performanceMode").GetString());
         Assert.Equal("by-role", result.NormalizedSettings.GetProperty("participationMode").GetString());
-        Assert.False(result.NormalizedSettings.GetProperty("allowDuplicateRoles").GetBoolean());
-        Assert.Equal(int.MaxValue, result.NormalizedSettings.GetProperty("maxRetakes").GetInt32());
+        Assert.False(result.NormalizedSettings.TryGetProperty("allowDuplicateRoles", out _));
+        Assert.False(result.NormalizedSettings.TryGetProperty("maxRetakes", out _));
     }
 
     [Fact]
