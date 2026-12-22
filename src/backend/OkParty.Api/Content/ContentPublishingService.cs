@@ -195,13 +195,20 @@ public sealed class ContentPublishingService(
         return trimmed;
     }
 
-    private static string? ReadPreviewImage(JsonElement payload)
+    private static string? ReadPreviewImage(NpgsqlDataReader reader)
     {
-        var scene = payload.TryGetProperty("scene", out var current) ? current
-            : payload.TryGetProperty("scenes", out var legacy) && legacy.ValueKind == JsonValueKind.Array && legacy.GetArrayLength() > 0 ? legacy[0]
-            : default;
-        return scene.ValueKind == JsonValueKind.Object && scene.TryGetProperty("previewImage", out var image)
-            && image.ValueKind == JsonValueKind.String ? image.GetString() : null;
+        for (var ordinal = 9; ordinal < reader.FieldCount; ordinal++)
+        {
+            if (reader.GetDataTypeName(ordinal) != "jsonb" || reader.IsDBNull(ordinal)) continue;
+            using var payload = reader.GetFieldValue<JsonDocument>(ordinal);
+            var root = payload.RootElement;
+            var scene = root.TryGetProperty("scene", out var current) ? current
+                : root.TryGetProperty("scenes", out var legacy) && legacy.ValueKind == JsonValueKind.Array && legacy.GetArrayLength() > 0 ? legacy[0]
+                : default;
+            return scene.ValueKind == JsonValueKind.Object && scene.TryGetProperty("previewImage", out var image)
+                && image.ValueKind == JsonValueKind.String ? image.GetString() : null;
+        }
+        return null;
     }
 
     private static ContentItemResponse ReadItem(NpgsqlDataReader reader) =>
