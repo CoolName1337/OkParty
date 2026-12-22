@@ -617,6 +617,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
   const [draftJeopardySettings, setDraftJeopardySettings] = useState({ buzzWindowSeconds: 8, answerWindowSeconds: 15, wrongAnswerPenalty: true });
+  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line", allowPvp: false, allowDuplicateRoles: false, maxRetakes: 3 });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -722,6 +723,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
       }));
     }
     if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??15),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
+    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line"),allowPvp:Boolean(d.allowPvp??false),allowDuplicateRoles:Boolean(d.allowDuplicateRoles??false),maxRetakes:Number(d.maxRetakes??3)}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -789,7 +791,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     if (saveInFlight.current) { saveAgain.current = true; return; }
     saveInFlight.current = true; setError("");
     try {
-      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? draftWhoAmISettings : draftGameId === "jeopardy" ? draftJeopardySettings : selectedActivityPreset.defaultSettings ?? {};
+      const settings = draftGameId === "alias" ? draftSettings : draftGameId === "quiz" ? draftQuizSettings : draftGameId === "whoami" ? draftWhoAmISettings : draftGameId === "jeopardy" ? draftJeopardySettings : draftGameId === "dubbing" ? draftDubbingSettings : selectedActivityPreset.defaultSettings ?? {};
       draftsDirty.current = false;
       const updated = await api<Room>(`/api/v1/rooms/${code}/activity`, {
         method: "PUT",
@@ -809,7 +811,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     if (!room || !me || me.role !== "Host" || room.status !== "Waiting" || !draftsDirty.current) return;
     const timer = window.setTimeout(() => { void saveActivity(); }, 650);
     return () => window.clearTimeout(timer);
-  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftWhoAmISettings, draftJeopardySettings, draftHostParticipates, room?.status, me?.memberId]);
+  }, [draftGameId, draftPresetId, draftContentPackIds, draftSettings, draftQuizSettings, draftWhoAmISettings, draftJeopardySettings, draftDubbingSettings, draftHostParticipates, room?.status, me?.memberId]);
 
   const assignTeam = async (memberId: string, teamId: string) => {
     setBusy(true); setError("");
@@ -985,7 +987,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
           {!(room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId)) && <span className={`connection-dot ${member.isConnected ? "online" : ""}`}/>}
           {isHost && member.memberId !== me.memberId && room.gameId !== "alias" && <button className="member-kick" title="Удалить игрока" disabled={busy} onClick={()=>void kickMember(member.memberId)}><X size={14}/></button>}
         </div>)}</div>
-        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : (room.gameId === "quiz" || room.gameId === "jeopardy") && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак контента" : ""}</span>
+        <span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < room.minimumPlayers ? " · нужно ещё " + (room.minimumPlayers-playerCount) : ""}{room.gameId === "alias" && !teamsReady ? " · всем игрокам нужно выбрать команду, в каждой команде должен быть участник" : (room.gameId === "quiz" || room.gameId === "jeopardy" || room.gameId === "dubbing") && draftContentPackIds.length === 0 ? " · выбери хотя бы один пак контента" : ""}</span>
       </section>
 
 
@@ -1049,6 +1051,17 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
               </section></div>
               <div className="qs-col"><section className="qs-card"><div className="qs-title">Начисление очков</div>
                 <label className="qs-row"><span className="qs-text"><strong>Штраф за неправильный ответ</strong><small>С игрока снимается стоимость выбранного вопроса.</small></span><input type="checkbox" className="qs-switch" checked={draftJeopardySettings.wrongAnswerPenalty} onChange={e=>{setDraftJeopardySettings(v=>({...v,wrongAnswerPenalty:e.target.checked}));draftsDirty.current=true;}}/></label>
+              </section></div>
+            </div>}
+            {draftGameId==="dubbing" && <div className="qs-grid">
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
+                <label className="qs-field"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
+                <label className="qs-field"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий вызывает</option><option value="by-role">По ролям · игроки выбирают в комнате</option></select></label>
+              </section></div>
+              <div className="qs-col"><section className="qs-card"><div className="qs-title">Дополнительные правила</div>
+                <label className="qs-row"><span className="qs-text"><strong>Дублировать роли</strong><small>Несколько игроков могут озвучивать одного персонажа.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowDuplicateRoles} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowDuplicateRoles:e.target.checked}));draftsDirty.current=true;}}/></label>
+                <label className="qs-row"><span className="qs-text"><strong>PvP · соревновательный режим</strong><small>Подготовка к оценке и сравнению дублей.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowPvp} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowPvp:e.target.checked}));draftsDirty.current=true;}}/></label>
+                <label className="qs-field"><span>Количество переозвучек</span><div className="qs-input"><input type="number" min={0} max={10} value={draftDubbingSettings.maxRetakes} onChange={e=>{setDraftDubbingSettings(v=>({...v,maxRetakes:Number(e.target.value)}));draftsDirty.current=true;}}/><em>раз</em></div></label>
               </section></div>
             </div>}
             {draftGameId==="alias" && (()=>{
