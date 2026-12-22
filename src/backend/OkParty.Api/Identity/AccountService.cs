@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace OkParty.Api.Identity;
 
-public sealed record AccountProfile(Guid UserId, string Email, string DisplayName);
+public sealed record AccountProfile(Guid UserId, string Email, string DisplayName, bool GuestIdentityLinked);
 
 public sealed class AccountService(NpgsqlDataSource dataSource)
 {
@@ -45,17 +45,23 @@ public sealed class AccountService(NpgsqlDataSource dataSource)
             }
         }
 
+        // A stale device cookie must never prevent account authentication. Link only
+        // unclaimed identities (or an identity already linked to this same account).
+        // If another account owns it, leave that association untouched and let the
+        // callback rotate this browser to a fresh guest identity after commit.
+        var guestIdentityLinked = string.IsNullOrWhiteSpace(guestIdentityId);
         if (!string.IsNullOrWhiteSpace(guestIdentityId))
         {
-            await using var link = new NpgsqlCommand("UPDATE guest_identities SET user_id = @user_id WHERE id = @guest_id AND (user_id IS NULL OR user_id = @user_id)", connection, transaction);
+            await using var link = new NpgsqlCommand(
+                "UPDATE guest_identities SET user_id = @user_id WHERE id = @guest_id AND (user_id IS NULL OR user_id = @user_id)",
+                connection, transaction);
             link.Parameters.AddWithValue("user_id", userId);
             link.Parameters.AddWithValue("guest_id", guestIdentityId);
-            if (await link.ExecuteNonQueryAsync(ct) == 0)
-                throw new InvalidOperationException("identity.guest_already_linked");
+            guestIdentityLinked = await link.ExecuteNonQueryAsync(ct) == 1;
         }
 
         await transaction.CommitAsync(ct);
-        return new AccountProfile(userId, email, displayName);
+        return new AccountProfile(userId, email, displayName, guestIdentityLinked);
     }
 
     public static Guid? GetUserId(ClaimsPrincipal principal)

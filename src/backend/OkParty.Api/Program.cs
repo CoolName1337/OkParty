@@ -301,6 +301,22 @@ app.MapGet("/api/v1/auth/google/complete", async (
     var account = await accounts.SignInWithGoogleAsync(
         subject, email, displayName, guest.Id, ct);
 
+    if (!account.GuestIdentityLinked)
+    {
+        try
+        {
+            app.Logger.LogInformation(
+                "Google sign-in succeeded, but the browser guest identity was already claimed. Rotating device guest session.");
+            await identities.RotateAsync(http, guest.Id, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Authentication itself is already committed. A guest-session rotation
+            // failure must not turn a valid Google sign-in into an authentication error.
+            app.Logger.LogWarning(exception, "Could not rotate the stale guest session after Google sign-in.");
+        }
+    }
+
     var appPrincipal = AccountClaimsFactory.Create(account);
     await http.SignInAsync(
         CookieAuthenticationDefaults.AuthenticationScheme,

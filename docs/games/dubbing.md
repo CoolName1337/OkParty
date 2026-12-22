@@ -2,7 +2,7 @@
 
 ## Product model
 
-A dubbing pack contains scenes, a source video, a cast of roles and timestamped dialogue lines. Each controller records their own voice performances. The platform room host and the in-game presenter are separate concepts: the host may run on a Big Screen or a personal device, and Big Screen devices are not automatically contestants.
+A dubbing pack is one scene: one source video, a cast of roles and timestamped dialogue lines. Create a separate pack for every scene. Legacy multi-scene payloads remain readable for sessions and previously published content. Each controller records their own voice performances. The platform room host and the in-game presenter are separate concepts: the host may run on a Big Screen or a personal device, and Big Screen devices are not automatically contestants.
 
 ## Setup
 
@@ -16,8 +16,10 @@ A dubbing pack contains scenes, a source video, a cast of roles and timestamped 
 ## Session phases and commands
 
 1. `role-selection`: role assignment when `by-role` is selected.
-2. `recording`: players submit recordings for their eligible dialogue lines; host advances lines/scenes.
+2. `recording`: players submit recordings for their eligible dialogue lines; host advances dialogue lines.
 3. `completed`: results and take list are projected to all devices.
+
+The Studio editor uses a two-column layout: the scene preview and cast are on the left; searchable, role-filtered dialogue lines with paired numeric timecodes and range sliders are on the right. Role subtitles are overlaid on the source video according to each line's time range.
 
 Commands: `dubbing.roles.select`, `dubbing.host.begin`, `dubbing.recording.submit`, `dubbing.host.next`, `dubbing.host.finish`, `dubbing.host.pause`, `dubbing.host.resume`.
 
