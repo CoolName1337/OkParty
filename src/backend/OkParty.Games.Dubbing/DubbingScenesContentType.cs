@@ -14,7 +14,7 @@ public sealed class DubbingScenesContentType : IContentTypeDefinition
     {
         if (schemaVersion != 1) return ContentValidationResult.Reject("content.schema_version_unsupported");
         if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("scenes", out var scenes) ||
-            scenes.ValueKind != JsonValueKind.Array || scenes.GetArrayLength() is < 1 or > 50)
+            scenes.ValueKind != JsonValueKind.Array || scenes.GetArrayLength() != 1)
             return ContentValidationResult.Reject("content.dubbing.scenes_invalid");
         foreach (var scene in scenes.EnumerateArray())
         {
