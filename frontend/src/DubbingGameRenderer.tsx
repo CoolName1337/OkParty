@@ -242,17 +242,39 @@ export default function DubbingGameRenderer({
     if (!navigator.mediaDevices?.getUserMedia) { setError("Браузер не предоставил доступ к микрофону. Проверь разрешение микрофона для сайта."); return; }
     if (typeof window.MediaRecorder === "undefined") { setError("Этот браузер не поддерживает MediaRecorder. Обнови браузер или используй Chrome, Edge либо Firefox."); return; }
     try {
+      // Dubbing records a voice while the source video/dialogue is playing.
+      // Browser AEC can mistake the source dialogue for echo and suppress parts
+      // of the actor's voice, so capture a clean/raw microphone signal instead.
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: { ideal: 1 },
+          sampleRate: { ideal: 48000 }
+        }
       });
       streamRef.current = stream;
+      const audioTrack = stream.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.contentHint = "speech";
+        console.info("[OkParty] Dubbing microphone settings", audioTrack.getSettings());
+      }
       chunks.current = [];
       await ensureAudioGraph();
       const mimeType = recorderMime();
-      const mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const mediaRecorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 160000
+      });
       recorder.current = mediaRecorder;
       startedAt.current = performance.now();
       mediaRecorder.ondataavailable = event => { if (event.data.size) chunks.current.push(event.data); };
+      mediaRecorder.onerror = event => {
+        const detail = (event as Event & { error?: DOMException }).error;
+        setError(detail?.message ? "Ошибка записи микрофона: " + detail.message : "Браузер прервал запись микрофона.");
+        if (mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      };
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach(track => track.stop());
         streamRef.current = null;
@@ -283,7 +305,10 @@ export default function DubbingGameRenderer({
           setUploading(false);
         }
       };
-      mediaRecorder.start(250);
+      // Collect one continuous take and flush it once on stop. Short periodic
+      // slices are unnecessary for these short dialogue lines and can add
+      // avoidable encoder/container edge cases on some browsers.
+      mediaRecorder.start();
       setRecording(true);
       const player = videoRef.current;
       if (player) {
