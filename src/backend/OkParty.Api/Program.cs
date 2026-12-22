@@ -82,6 +82,7 @@ builder.Services.AddSingleton<ContentTypeRegistry>();
 builder.Services.AddSingleton<IMediaStorage, LocalMediaStorage>();
 builder.Services.AddSingleton<MediaAccessTokenService>();
 builder.Services.AddSingleton<MediaService>();
+builder.Services.AddSingleton<DubbingRecordingService>();
 builder.Services.AddSingleton<MediaStateProjector>();
 builder.Services.AddSingleton<ContentService>();
 builder.Services.AddSingleton<ContentPublishingService>();
@@ -550,6 +551,39 @@ media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http,
     var file = await service.OpenAsync(id, AccountService.GetUserId(http.User), token, ct);
     if (file is null) return Results.NotFound();
     http.Response.Headers.CacheControl = "private, max-age=60";
+    return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
+});
+
+var dubbingMedia = app.MapGroup("/api/v1/rooms/{code}/dubbing/recordings");
+dubbingMedia.MapPost("", async (
+    string code, HttpContext http, GuestIdentityService identities,
+    DubbingRecordingService recordings, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    if (!http.Request.HasFormContentType) return Results.BadRequest(new { error = "media.multipart_required" });
+    var sizeFeature = http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = DubbingRecordingService.MaxTakeBytes + 1024 * 1024;
+    var form = await http.Request.ReadFormAsync(ct);
+    var file = form.Files.GetFile("file");
+    if (file is null || !int.TryParse(form["durationMs"], out var durationMs))
+        return Results.BadRequest(new { error = "dubbing.recording.file_and_duration_required" });
+    try
+    {
+        var take = await recordings.UploadAsync(code, identity, file, durationMs, ct);
+        return Results.Created($"/api/v1/rooms/{code}/dubbing/recordings/{take.Id}", take);
+    }
+    catch (MediaValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+});
+dubbingMedia.MapGet("/{id:guid}", async (
+    string code, Guid id, HttpContext http, GuestIdentityService identities,
+    DubbingRecordingService recordings, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var file = await recordings.OpenAsync(code, id, identity, ct);
+    if (file is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "private, no-store";
     return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
 });
 
