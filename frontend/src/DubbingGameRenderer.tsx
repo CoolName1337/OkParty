@@ -11,12 +11,14 @@ type DubbingActive={
  progress:{memberId:string;displayName:string;completedLines:number;totalLines:number;percentage:number}[];
  myRecordings:{id:string;mediaAssetId:string;lineId:string;durationMs:number}[];
  recordings?:{memberId:string;displayName:string;lineId:string;mediaAssetId:string;mediaUrl?:string;durationMs:number}[]|null;
- results?:{memberId:string;displayName:string;completedLines:number;percentage:number}[]|null;\n scenes?:{index:number;id:string;title:string;video:{mediaAssetId:string;mediaUrl?:string};roles:{id:string;name:string}[];lines:DubbingLine[]}[]|null;
+ results?:{memberId:string;displayName:string;completedLines:number;percentage:number}[]|null;
+ scenes?:{index:number;id:string;title:string;video:{mediaAssetId:string;mediaUrl?:string};roles:{id:string;name:string}[];lines:DubbingLine[]}[]|null;
 };
 const recorderMime=()=>["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/mp4"].find(x=>MediaRecorder.isTypeSupported(x))??"";
 
 export default function DubbingGameRenderer({active,me,isHost,busy,send,roomCode,onReturnToLobby}:{active:DubbingActive;me:Member;isHost:boolean;busy:boolean;send:(command:string,payload?:unknown)=>void;roomCode:string;onReturnToLobby:()=>void}){
- const [recording,setRecording]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState(""),[previewUrl,setPreviewUrl]=useState<string|null>(null);\n const [composing,setComposing]=useState(false),[renderUrls,setRenderUrls]=useState<Record<number,string>>({}),[composeError,setComposeError]=useState("");
+ const [recording,setRecording]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState(""),[previewUrl,setPreviewUrl]=useState<string|null>(null);
+ const [composing,setComposing]=useState(false),[renderUrls,setRenderUrls]=useState<Record<number,string>>({}),[composeError,setComposeError]=useState("");
  const recorder=useRef<MediaRecorder|null>(null),streamRef=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),startedAt=useRef(0);
  const line=active.activeLine??active.scene.lines[active.activeLineIndex];
  const myRoles=active.members.find(x=>x.memberId===me.memberId)?.roleIds??[];
