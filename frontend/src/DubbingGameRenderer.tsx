@@ -45,7 +45,7 @@ type DubbingActive = {
 const recorderMime = () => ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find(x => MediaRecorder.isTypeSupported(x)) ?? "";
 
 export default function DubbingGameRenderer({
-  active, me, isHost, busy, send, roomCode, onReturnToLobby
+  active, me, isHost, busy, send, roomCode, hasBigScreen
 }: {
   active: DubbingActive;
   me: Member;
@@ -53,7 +53,7 @@ export default function DubbingGameRenderer({
   busy: boolean;
   send: (command: DubbingCommand, payload?: Record<string, unknown>) => void;
   roomCode: string;
-  onReturnToLobby: () => void;
+  hasBigScreen: boolean;
 }) {
   const [recording, setRecording] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -116,6 +116,7 @@ export default function DubbingGameRenderer({
     index: active.sceneIndex, id: active.scene.id, title: active.scene.title,
     video: active.scene.video, audio: active.scene.audio, roles: active.scene.roles, lines: active.scene.lines
   }];
+  const allScenesRendered = completedScenes.every(scene => Boolean(renderUrls[scene.index]));
   const assignedRoleIds = new Set(active.members.flatMap(member => member.roleIds));
   const requiredRoleIds = [...new Set(active.scene.lines.map(item => item.roleId))];
   const missingRoles = requiredRoleIds.filter(roleId => !assignedRoleIds.has(roleId));
@@ -422,7 +423,7 @@ export default function DubbingGameRenderer({
       {active.phase === "role-selection" && isHost && <button className="button primary dubbing-begin-button" disabled={busy || (active.participationMode === "by-role" && missingRoles.length > 0)} onClick={() => send("dubbing.host.begin")}><Play size={16}/> Подтвердить роли и начать озвучку</button>}
       {active.phase === "recording" && isHost && active.canFinish && <button className="button primary dubbing-finish-button" disabled={busy} onClick={() => send("dubbing.host.finish")}><Check size={16}/> Перейти к результату</button>}
       {active.phase === "recording" && !active.canFinish && <p className="dubbing-bigscreen-hint">Когда все реплики будут озвучены, здесь появится переход к результату.</p>}
-    </section> : <section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>{composing ? "Создаём финальное видео…" : Object.keys(renderUrls).length ? "Видео готово" : "Ожидаем сборку видео…"}</strong><span>Сборка запускается автоматически при переходе к результатам.</span></div>{composeError && <><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={() => void composeAll()}>Повторить сборку</button></>}{completedScenes.map(scene => renderUrls[scene.index] && <div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-" + (scene.index + 1) + ".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
+    </section> : <section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2>{(!allScenesRendered || composing) && !composeError && <div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>{composing ? "Создаём финальное видео…" : "Ожидаем сборку видео…"}</strong><span>Сборка запускается автоматически при переходе к результатам.</span></div>}{composeError && <><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={() => void composeAll()}>Повторить сборку</button></>}{completedScenes.map(scene => renderUrls[scene.index] && <div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-" + (scene.index + 1) + ".mp4"}><Download size={15}/> Скачать видео</a></div>)}</section>}
   </main>;
 
   return <main className={"dubbing-session dubbing-player-layout " + (me.isBigScreen ? "is-big-screen" : "is-controller")}>
@@ -450,6 +451,6 @@ export default function DubbingGameRenderer({
       </section>
       <section className="dubbing-progress"><div className="room-catalog-section-title"><h2>Прогресс команды</h2><span>{recordedLines}/{totalLines} реплик · {active.progress.length} участников</span></div><div className="dubbing-progress-track dubbing-team-progress"><i style={{width:teamPercentage+"%"}}/></div>{active.progress.map(item=><div className="dubbing-progress-row" key={item.memberId}><div><strong>{item.displayName}</strong><span>{item.completedLines} реплик</span></div><div className="dubbing-progress-track"><i style={{width:item.percentage+"%"}}/></div><b>{item.percentage}%</b></div>)}</section>{isHost&&active.canFinish&&<button className="button primary dubbing-finish-button" disabled={busy||recording||uploading} onClick={()=>send("dubbing.host.finish")}><Check size={16}/> Перейти к результату</button>}
     </>}
-    {active.phase==="completed"&&<section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><p>Финальная дорожка содержит новые голоса и отдельный stem фона, если он загружен.</p>{composing&&<div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>Создаём финальное видео…</strong><span>Сборка выполняется в фоне.</span></div>}{composeError&&<><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={()=>void composeAll()}>Повторить сборку <Play size={15}/></button></>}{completedScenes.map(scene=>renderUrls[scene.index]&&<div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-"+(scene.index+1)+".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
+    {active.phase==="completed"&&<section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><p>Финальная дорожка содержит новые голоса и отдельный stem фона, если он загружен.</p>{(!allScenesRendered || composing) && !composeError && <div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>{composing ? "Создаём финальное видео…" : "Ожидаем сборку видео…"}</strong><span>Сборка выполняется в фоне.</span></div>}{composeError&&<><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={()=>void composeAll()}>Повторить сборку <Play size={15}/></button></>}{completedScenes.map(scene=>renderUrls[scene.index]&&<div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3>{!hasBigScreen && <video controls playsInline src={renderUrls[scene.index]} />}{hasBigScreen && <p className="dubbing-controller-video-note">Видео готово на общем экране. Здесь можно скачать свою копию.</p>}<a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-"+(scene.index+1)+".mp4"}><Download size={15}/> Скачать видео</a></div>)}</section>}
   </main>;
 }

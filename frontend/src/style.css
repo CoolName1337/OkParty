@@ -2602,3 +2602,10 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .dubbing-bigscreen-progress .dubbing-progress{padding:0;border:0;background:transparent}
 .dubbing-finish-button{justify-self:start;min-height:52px;padding-inline:24px;font-size:15px}
 @media(min-width:761px){.dubbing-session.dubbing-player-layout.is-big-screen{min-height:calc(100vh - 150px);align-content:start}}
+
+
+/* Dubbing BigScreen: keep the progress board vertically scrollable on shorter displays. */
+.dubbing-session-shell.is-big-screen{min-height:100dvh;}
+.dubbing-session.dubbing-player-layout.is-big-screen{box-sizing:border-box;height:100dvh;max-height:100dvh;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;align-content:start;scrollbar-gutter:stable;}
+.dubbing-session.dubbing-player-layout.is-big-screen .dubbing-bigscreen-progress{margin-top:clamp(16px,3vh,32px);margin-bottom:32px;}
+.dubbing-controller-video-note{padding:14px 16px;border:1px solid #414938;border-radius:12px;background:#1b2019;color:#aab09d;font-size:13px;line-height:1.5;}
