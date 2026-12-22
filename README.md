@@ -27,6 +27,7 @@ See:
 - [Room model and game-specific configuration](docs/architecture/room-model.md)
 - [Platform foundation](docs/platform-foundation.md)
 - [Alias game](docs/games/alias.md)
+- [Dubbing game](docs/games/dubbing.md)
 - [Architecture decisions](docs/adr/0001-modular-monolith.md)
 - [Implementation roadmap](docs/roadmap.md)
 
