@@ -274,7 +274,7 @@ export default function DubbingContentStudio({
               <section className="dubbing-audio-stem-card">
                 <div><strong>Оригинальные голоса (для сверки)</strong><small>Не попадут в итоговый микс. Можно загрузить отдельно выделенную дорожку диалогов для reference.</small></div>
                 <MediaAssetPicker value={scene.dialogueAudio} maxFiles={1} disabled={busy} onChange={dialogueAudio => patchScene({ dialogueAudio })}/>
-                <small className="dubbing-audio-note">Автоматическое AI-разделение исходного видео пока не подключено. Пока можно загрузить stems, подготовленные в аудиоредакторе.</small>
+                <small className="dubbing-audio-note">Автоматическое AI-разделение исходного видео пока не подключено. Экспортируй обе дорожки из аудиоредактора в WAV 48 kHz, одинаковой длины и с началом ровно в 0:00.</small>
               </section>
             </div>
             <div className="dubbing-role-editor">
