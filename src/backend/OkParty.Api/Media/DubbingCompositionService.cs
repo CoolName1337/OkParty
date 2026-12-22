@@ -114,8 +114,15 @@ public sealed class DubbingCompositionService(
             start.ArgumentList.Add("-y"); start.ArgumentList.Add(outputPath);
 
             using var process = Process.Start(start) ?? throw new MediaValidationException("dubbing.ffmpeg_unavailable");
-            var stderrTask = process.StandardError.ReadToEndAsync(ct);
-            await process.WaitForExitAsync(ct);
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            using var renderTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            renderTimeout.CancelAfter(TimeSpan.FromMinutes(8));
+            try { await process.WaitForExitAsync(renderTimeout.Token); }
+            catch
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                throw;
+            }
             var stderr = await stderrTask;
             if (process.ExitCode != 0 || !File.Exists(outputPath))
                 throw new MediaValidationException("dubbing.composition_failed: " + stderr[..Math.Min(stderr.Length, 600)]);
