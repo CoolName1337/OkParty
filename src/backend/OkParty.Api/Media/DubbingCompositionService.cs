@@ -88,7 +88,8 @@ public sealed class DubbingCompositionService(
                 filters.Add($"[{index + 1}:a]adelay={delay}|{delay},volume=1.0[a{index}]");
             }
             var inputs = string.Concat(Enumerable.Range(0, takes.Count).Select(i => $"[a{i}]"));
-            filters.Add($"{inputs}amix=inputs={takes.Count}:duration=longest:dropout_transition=0[aout]");
+            filters.Add($"{inputs}amix=inputs={takes.Count}:duration=longest:dropout_transition=0[mixed]");
+            filters.Add("[mixed]apad[aout]");
             var filter = string.Join(";", filters);
 
             var ffmpeg = configuration["Dubbing:FFmpegPath"] ?? "ffmpeg";
