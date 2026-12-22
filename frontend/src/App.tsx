@@ -37,7 +37,20 @@ const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   return response.json() as Promise<T>;
 };
 const go = (path: string) => { window.history.pushState({}, "", path); window.dispatchEvent(new PopStateEvent("popstate")); };
-const prettyError = (error: unknown) => error instanceof Error ? error.message : "Что-то пошло не так";
+const prettyError = (error: unknown) => {
+  const message = error instanceof Error ? error.message : "Что-то пошло не так";
+  const dubbingErrors: Record<string, string> = {
+    "dubbing.roles_not_assigned": "Назначь исполнителя каждому персонажу с репликами.",
+    "dubbing.role_not_assigned": "Эта реплика не относится к выбранным тобой персонажам.",
+    "dubbing.not_your_turn": "Сейчас очередь другого участника.",
+    "dubbing.line_not_active": "Ведущий ещё не открыл эту реплику.",
+    "dubbing.recording.not_your_turn": "Сейчас очередь другого участника.",
+    "dubbing.retakes_exceeded": "Для этой реплики закончились переозвучки.",
+    "dubbing.background_audio_missing": "Не найдена загруженная фоновая дорожка.",
+    "dubbing.scene_pack_required": "Для запуска выбери одну сцену дубляжа."
+  };
+  return dubbingErrors[message] ?? message;
+};
 
 // Android TV remotes are exposed inconsistently by TV browsers: some send
 // KeyboardEvent.key, others only the Android keyCode/which value.
