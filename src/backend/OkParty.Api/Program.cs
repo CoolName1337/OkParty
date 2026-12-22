@@ -600,7 +600,7 @@ dubbingRenders.MapGet("/{sceneIndex:int}", async (string code, int sceneIndex, H
     var file = await composition.OpenRenderAsync(code, sceneIndex, identity, ct);
     if (file is null) return Results.NotFound();
     http.Response.Headers.CacheControl = "private, no-store";
-    return Results.File(file.Content, file.ContentType, file.FileName, enableRangeProcessing: true);
+    return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
 });
 
 static async Task<int> GetRoomPlayerLimitAsync(EntitlementService entitlements, string? ownerIdentityId, CancellationToken ct)
