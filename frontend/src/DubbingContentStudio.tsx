@@ -1,49 +1,315 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Plus, Search, Trash2, X, Clock3, Play, UserRound } from "lucide-react";
 import type { Account, ContentItem, MediaAssetReference } from "./ui-models";
 import MediaAssetPicker from "./MediaAssetPicker";
 
-type LineDraft={id:string;roleId:string;text:string;startMs:number;endMs:number};
-type RoleDraft={id:string;name:string};
-type SceneDraft={id:string;title:string;video:MediaAssetReference[];roles:RoleDraft[];lines:LineDraft[]};
-const id=()=>globalThis.crypto?.randomUUID?.()??Math.random().toString(36).slice(2);
-const blankScene=():SceneDraft=>{const roleId=id();return {id:id(),title:"Новая сцена",video:[],roles:[{id:roleId,name:"Персонаж 1"}],lines:[{id:id(),roleId,text:"",startMs:0,endMs:0}]};};
-const req=async<T,>(path:string,init?:RequestInit):Promise<T>=>{const r=await fetch(path,{...init,credentials:"include",headers:{"Content-Type":"application/json",...init?.headers}});if(!r.ok){let m="Не удалось сохранить пак";try{const b=await r.json();m=b.title??b.error??m;}catch{}throw new Error(m);}return r.json() as Promise<T>;};
-export default function DubbingContentStudio({account,onBack,initialItemId}:{account:Account|null;onBack:()=>void;initialItemId?:string|null}){
- const [items,setItems]=useState<ContentItem[]>([]),[title,setTitle]=useState(""),[description,setDescription]=useState("");
- const [scenes,setScenes]=useState<SceneDraft[]>([blankScene()]),[editingId,setEditingId]=useState<string|null>(null),[version,setVersion]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const videoRefs=useRef<Record<string,HTMLVideoElement|null>>({});
- const load=useCallback(async()=>{if(account)setItems((await req<ContentItem[]>("/api/v1/content")).filter(x=>x.contentTypeId==="dubbing.scenes"));},[account]);
- useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:"Ошибка загрузки"));},[load]);
- const reset=()=>{setTitle("");setDescription("");setScenes([blankScene()]);setEditingId(null);setVersion(1);setError("");};
- const edit=async(itemId:string)=>{setBusy(true);try{const doc=await req<{item:ContentItem;payload:{scenes:any[]}}>("/api/v1/content/"+itemId);setEditingId(itemId);setVersion(doc.item.currentVersion);setTitle(doc.item.title);setDescription(doc.item.description??"");setScenes(doc.payload.scenes.map(s=>({...s,video:[{mediaAssetId:s.video.mediaAssetId,contentType:"video/mp4",fileName:"Исходное видео"}]})));}catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setBusy(false);}};
- useEffect(()=>{if(initialItemId&&items.some(x=>x.id===initialItemId))void edit(initialItemId);},[initialItemId,items.length]);
- const patchScene=(si:number,patch:Partial<SceneDraft>)=>setScenes(v=>v.map((s,i)=>i===si?{...s,...patch}:s));
- const captureTime=(sceneIndex:number,lineId:string,field:"startMs"|"endMs")=>{
-  const scene=scenes[sceneIndex],video=videoRefs.current[scene.id];if(!video)return;
-  const value=Math.max(0,Math.round(video.currentTime*1000));
-  patchScene(sceneIndex,{lines:scene.lines.map(line=>line.id===lineId?{...line,[field]:value}:line)});
- };
- const save=async()=>{if(!title.trim()){setError("Укажи название пака.");return;}if(scenes.some(s=>!s.title.trim()||!s.video[0]?.mediaAssetId||!s.roles.length||!s.lines.length||s.lines.some(l=>!l.text.trim()||!s.roles.some(r=>r.id===l.roleId)))){setError("Для каждой сцены нужны видео, роли и заполненные реплики с назначенной ролью.");return;}
- const payload={title:title.trim(),description:description.trim()||null,payload:{scenes:scenes.map(s=>({id:s.id,title:s.title.trim(),video:{mediaAssetId:s.video[0].mediaAssetId},roles:s.roles,lines:s.lines}))}};
- setBusy(true);setError("");try{if(editingId)await req("/api/v1/content/"+editingId,{method:"PUT",body:JSON.stringify({...payload,expectedVersion:version})});else await req("/api/v1/content",{method:"POST",body:JSON.stringify({contentTypeId:"dubbing.scenes",...payload})});reset();await load();}catch(e){setError(e instanceof Error?e.message:"Ошибка сохранения");}finally{setBusy(false);}};
- if(!account)return <main className="studio-wrap"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Назад</button><section className="studio-login"><h2>Нужен аккаунт OkParty</h2><p>Сохранять собственные паки можно после входа.</p></section></main>;
- return <main className="studio-wrap"><button className="back-link" onClick={()=>{reset();onBack();}}><ArrowLeft size={16}/> Назад в Studio</button>
- <header className="studio-heading"><div><div className="eyebrow">DUBBING BUILDER</div><h1>Конструктор <em>дубляжа.</em></h1><p>Добавь исходные видео, персонажей и реплики с таймкодами.</p></div></header>
- <section className="studio-editor studio-editor-single"><div className="editor-title"><div><div className="eyebrow">{editingId?"РЕДАКТИРОВАНИЕ":"НОВЫЙ ПАК"}</div><h2>{editingId?"Изменить пак":"Создать пак дубляжа"}</h2></div></div>
- <label className="field"><span>НАЗВАНИЕ</span><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={100} placeholder="Например, Мультфильм: первая сцена"/></label>
- <label className="field"><span>ОПИСАНИЕ</span><input value={description} onChange={e=>setDescription(e.target.value)} maxLength={1000} placeholder="Что предстоит озвучить?"/></label>
- {scenes.map((scene,si)=><article className="jeopardy-category-editor" key={scene.id}><header><label className="field"><span>СЦЕНА {si+1}</span><input value={scene.title} onChange={e=>patchScene(si,{title:e.target.value})}/></label><button className="studio-icon-action danger" disabled={scenes.length===1} onClick={()=>setScenes(v=>v.filter((_,i)=>i!==si))}><Trash2 size={16}/></button></header>
- <MediaAssetPicker value={scene.video} maxFiles={1} disabled={busy} onChange={video=>patchScene(si,{video})}/>
- {scene.video[0]&&<div className="dubbing-source-preview"><video ref={element=>{videoRefs.current[scene.id]=element;}} src={scene.video[0].mediaUrl??"/api/v1/media/"+scene.video[0].mediaAssetId+"/file"} controls playsInline preload="metadata"/><span>Поставь видео на нужный кадр и перенеси текущую позицию в таймкод реплики.</span></div>}
- <div className="jeopardy-builder-toolbar"><strong>Роли · {scene.roles.length}</strong><button className="button secondary" disabled={scene.roles.length>=32} onClick={()=>patchScene(si,{roles:[...scene.roles,{id:id(),name:"Новый персонаж"}]})}><Plus size={14}/> Добавить роль</button></div>
- {scene.roles.map(role=><div className="quiz-builder-option" key={role.id}><input value={role.name} maxLength={80} onChange={e=>patchScene(si,{roles:scene.roles.map(r=>r.id===role.id?{...r,name:e.target.value}:r)})}/><button className="studio-icon-action danger" disabled={scene.roles.length===1} onClick={()=>patchScene(si,{roles:scene.roles.filter(r=>r.id!==role.id),lines:scene.lines.filter(l=>l.roleId!==role.id)})}><X size={14}/></button></div>)}
- <div className="jeopardy-builder-toolbar"><strong>Реплики · {scene.lines.length}</strong><button className="button secondary" disabled={scene.lines.length>=500} onClick={()=>patchScene(si,{lines:[...scene.lines,{id:id(),roleId:scene.roles[0]?.id??"",text:"",startMs:0,endMs:0}]})}><Plus size={14}/> Добавить реплику</button></div>
- {scene.lines.map((line,li)=><div className="jeopardy-question-editor" key={line.id}><div className="jeopardy-question-editor-head"><strong>Реплика {li+1}</strong><button className="studio-icon-action danger" disabled={scene.lines.length===1} onClick={()=>patchScene(si,{lines:scene.lines.filter(x=>x.id!==line.id)})}><Trash2 size={14}/></button></div><label className="field"><span>ПЕРСОНАЖ</span><select value={line.roleId} onChange={e=>patchScene(si,{lines:scene.lines.map(x=>x.id===line.id?{...x,roleId:e.target.value}:x)})}>{scene.roles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label className="field"><span>ТЕКСТ РЕПЛИКИ</span><textarea rows={2} maxLength={2000} value={line.text} onChange={e=>patchScene(si,{lines:scene.lines.map(x=>x.id===line.id?{...x,text:e.target.value}:x)})}/></label><div className="quiz-builder-options"><label className="field"><span>НАЧАЛО · МС</span><input type="number" min={0} value={line.startMs} onChange={e=>patchScene(si,{lines:scene.lines.map(x=>x.id===line.id?{...x,startMs:Number(e.target.value)}:x)})}/></label><label className="field"><span>КОНЕЦ · МС</span><input type="number" min={0} value={line.endMs} onChange={e=>patchScene(si,{lines:scene.lines.map(x=>x.id===line.id?{...x,endMs:Number(e.target.value)}:x)})}/></label></div><div className="dubbing-timecode-actions"><button type="button" className="button secondary" disabled={!scene.video.length} onClick={()=>captureTime(si,line.id,"startMs")}>Поставить начало из видео</button><button type="button" className="button secondary" disabled={!scene.video.length} onClick={()=>captureTime(si,line.id,"endMs")}>Поставить конец из видео</button><button type="button" className="button secondary" disabled={!scene.video.length} onClick={()=>{const player=videoRefs.current[scene.id];if(player)player.currentTime=line.startMs/1000;}}>К реплике</button></div></div>)}
- </article>)}
- <button className="button secondary wide" disabled={scenes.length>=50} onClick={()=>setScenes(v=>[...v,blankScene()])}><Plus size={15}/> Добавить сцену</button>
- {error&&<div className="inline-error"><X size={15}/>{error}</div>}<footer className="editor-footer"><span>{scenes.length} сцен · {scenes.reduce((n,s)=>n+s.lines.length,0)} реплик</span><div><button className="button primary" disabled={busy} onClick={()=>void save()}>{busy?"Сохраняем…":editingId?"Сохранить версию":"Создать пак"}</button></div></footer>
- </section>
- <section className="studio-owned-section"><div className="room-catalog-section-title"><h2>Мои паки дубляжа</h2><small>{items.length}</small></div><div className="studio-owned-grid">{items.map(item=><button className="studio-owned-card" key={item.id} onClick={()=>void edit(item.id)}><div className="studio-owned-art quiz"><span>DUBBING</span></div><div className="studio-owned-copy"><h3>{item.title}</h3><p>{item.description??"Пак сцен для озвучки"}</p></div></button>)}</div></section>
- </main>;
+type LineDraft = { id: string; roleId: string; text: string; startMs: number; endMs: number };
+type RoleDraft = { id: string; name: string };
+type SceneDraft = { id: string; title: string; video: MediaAssetReference[]; roles: RoleDraft[]; lines: LineDraft[] };
+type DubbingDocument = { item: ContentItem; payload: { scene?: any; scenes?: any[] } };
+
+const id = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+const blankScene = (): SceneDraft => {
+  const roleId = id();
+  return {
+    id: id(),
+    title: "Новая сцена",
+    video: [],
+    roles: [{ id: roleId, name: "Персонаж 1" }],
+    lines: [{ id: id(), roleId, text: "", startMs: 0, endMs: 1500 }]
+  };
+};
+const req = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+  const response = await fetch(path, {
+    ...init,
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...init?.headers }
+  });
+  if (!response.ok) {
+    let message = "Не удалось сохранить сцену";
+    try { const body = await response.json(); message = body.title ?? body.error ?? message; } catch { /* no response body */ }
+    throw new Error(message);
+  }
+  return response.json() as Promise<T>;
+};
+const clampTime = (value: number, duration: number) => Math.max(0, Math.min(Math.round(value), duration || 60 * 60 * 1000));
+
+export default function DubbingContentStudio({
+  account, onBack, initialItemId
+}: { account: Account | null; onBack: () => void; initialItemId?: string | null }) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [scene, setScene] = useState<SceneDraft>(blankScene);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [version, setVersion] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [legacyNotice, setLegacyNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [playbackMs, setPlaybackMs] = useState(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const durationMs = Math.max(1000, Math.round((videoRef.current?.duration ?? 0) * 1000));
+  const filteredLines = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return scene.lines.filter(line => {
+      const role = scene.roles.find(item => item.id === line.roleId);
+      const matchesRole = roleFilter === "all" || line.roleId === roleFilter;
+      const matchesSearch = !query || line.text.toLocaleLowerCase().includes(query) ||
+        (role?.name ?? "").toLocaleLowerCase().includes(query);
+      return matchesRole && matchesSearch;
+    });
+  }, [scene.lines, scene.roles, search, roleFilter]);
+
+  useEffect(() => {
+    if (!account || !initialItemId) return;
+    let cancelled = false;
+    setBusy(true);
+    req<DubbingDocument>("/api/v1/content/" + initialItemId)
+      .then(document => {
+        if (cancelled) return;
+        const legacyScenes = document.payload.scenes ?? [];
+        const saved = document.payload.scene ?? legacyScenes[0];
+        if (!saved) throw new Error("В сохранённом паке не найдена сцена");
+        setEditingId(initialItemId);
+        setVersion(document.item.currentVersion);
+        setTitle(document.item.title);
+        setDescription(document.item.description ?? "");
+        setScene({
+          id: saved.id,
+          title: saved.title,
+          video: [{ mediaAssetId: saved.video.mediaAssetId, contentType: "video/mp4", fileName: "Исходное видео" }],
+          roles: saved.roles ?? [],
+          lines: (saved.lines ?? []).map((line: LineDraft) => ({ ...line }))
+        });
+        if (legacyScenes.length > 1) {
+          setLegacyNotice("Это старый пак с несколькими сценами. В редактор загружена первая; после сохранения пак будет преобразован в одну сцену. Остальные сцены останутся в старой версии контента.");
+        }
+      })
+      .catch(reason => setError(reason instanceof Error ? reason.message : "Ошибка загрузки сцены"))
+      .finally(() => { if (!cancelled) setBusy(false); });
+    return () => { cancelled = true; };
+  }, [account, initialItemId]);
+
+  const patchScene = (patch: Partial<SceneDraft>) => setScene(current => ({ ...current, ...patch }));
+  const patchLine = (lineId: string, patch: Partial<LineDraft>) =>
+    patchScene({ lines: scene.lines.map(line => line.id === lineId ? { ...line, ...patch } : line) });
+  const captureTime = (lineId: string, field: "startMs" | "endMs") => {
+    const value = Math.max(0, Math.round((videoRef.current?.currentTime ?? 0) * 1000));
+    const line = scene.lines.find(item => item.id === lineId);
+    if (!line) return;
+    if (field === "startMs") patchLine(lineId, { startMs: Math.min(value, line.endMs || value) });
+    else patchLine(lineId, { endMs: Math.max(value, line.startMs) });
+  };
+  const jumpTo = (timeMs: number) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = Math.max(0, timeMs / 1000);
+      videoRef.current.pause();
+      setPlaybackMs(timeMs);
+    }
+  };
+  const addLine = () => {
+    const currentMs = Math.round((videoRef.current?.currentTime ?? 0) * 1000);
+    patchScene({ lines: [...scene.lines, {
+      id: id(), roleId: scene.roles[0]?.id ?? "", text: "",
+      startMs: currentMs, endMs: currentMs + 1500
+    }] });
+  };
+  const addRole = () => {
+    if (scene.roles.length >= 32) return;
+    patchScene({ roles: [...scene.roles, { id: id(), name: "Новый персонаж" }] });
+  };
+  const removeRole = (roleId: string) => {
+    if (scene.roles.length <= 1) return;
+    const nextRoles = scene.roles.filter(role => role.id !== roleId);
+    const fallback = nextRoles[0].id;
+    patchScene({
+      roles: nextRoles,
+      lines: scene.lines.map(line => line.roleId === roleId ? { ...line, roleId: fallback } : line)
+    });
+  };
+  const reset = () => {
+    setTitle("");
+    setDescription("");
+    setScene(blankScene());
+    setEditingId(null);
+    setVersion(1);
+    setError("");
+    setLegacyNotice("");
+    setSearch("");
+    setRoleFilter("all");
+    setPlaybackMs(0);
+  };
+  const save = async () => {
+    if (!title.trim()) { setError("Укажи название пака."); return; }
+    if (!scene.title.trim() || !scene.video[0]?.mediaAssetId || !scene.roles.length ||
+        !scene.lines.length || scene.lines.some(line =>
+          !line.text.trim() || !scene.roles.some(role => role.id === line.roleId) ||
+          line.startMs < 0 || line.endMs < line.startMs)) {
+      setError("Нужны видео, роли и заполненные реплики с корректными таймкодами.");
+      return;
+    }
+    const payload = {
+      title: title.trim(),
+      description: description.trim() || null,
+      payload: {
+        scene: {
+          id: scene.id,
+          title: scene.title.trim(),
+          video: { mediaAssetId: scene.video[0].mediaAssetId },
+          roles: scene.roles,
+          lines: scene.lines
+        }
+      }
+    };
+    setBusy(true);
+    setError("");
+    try {
+      if (editingId) {
+        await req("/api/v1/content/" + editingId, {
+          method: "PUT", body: JSON.stringify({ ...payload, expectedVersion: version })
+        });
+      } else {
+        await req("/api/v1/content", {
+          method: "POST", body: JSON.stringify({ contentTypeId: "dubbing.scenes", ...payload })
+        });
+      }
+      reset();
+      onBack();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Ошибка сохранения");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activeSubtitle = scene.lines.find(line =>
+    playbackMs >= line.startMs && (line.endMs <= line.startMs || playbackMs <= line.endMs));
+  const subtitleRole = activeSubtitle && scene.roles.find(role => role.id === activeSubtitle.roleId);
+
+  if (!account) return (
+    <main className="studio-wrap dubbing-studio">
+      <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Назад</button>
+      <section className="studio-login"><h2>Нужен аккаунт OkParty</h2><p>Сохранять собственные паки можно после входа.</p></section>
+    </main>
+  );
+
+  return (
+    <main className="studio-wrap dubbing-studio">
+      <button className="back-link" onClick={() => { reset(); onBack(); }}><ArrowLeft size={16}/> Назад в Studio</button>
+      <header className="studio-heading">
+        <div>
+          <div className="eyebrow">DUBBING BUILDER</div>
+          <h1>Конструктор <em>дубляжа.</em></h1>
+          <p>Одна сцена — один пак. Добавь видео, персонажей и реплики с точными таймкодами.</p>
+        </div>
+      </header>
+
+      <section className="studio-editor studio-editor-single dubbing-editor">
+        <div className="editor-title">
+          <div>
+            <div className="eyebrow">{editingId ? "РЕДАКТИРОВАНИЕ" : "НОВЫЙ ПАК"}</div>
+            <h2>{editingId ? "Изменить сцену" : "Создать сцену"}</h2>
+          </div>
+          <span className="dubbing-scene-count">1 сцена · {scene.lines.length} реплик</span>
+        </div>
+
+        <div className="dubbing-meta-fields">
+          <label className="field"><span>НАЗВАНИЕ ПАКА</span>
+            <input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder="Например, Погоня в городе"/>
+          </label>
+          <label className="field"><span>ОПИСАНИЕ</span>
+            <input value={description} onChange={event => setDescription(event.target.value)} maxLength={1000} placeholder="Что предстоит озвучить?"/>
+          </label>
+          <label className="field"><span>НАЗВАНИЕ СЦЕНЫ</span>
+            <input value={scene.title} onChange={event => patchScene({ title: event.target.value })} maxLength={120} placeholder="Название сцены"/>
+          </label>
+        </div>
+
+        {legacyNotice && <div className="dubbing-legacy-notice">{legacyNotice}</div>}
+
+        <div className="dubbing-builder-layout">
+          <section className="dubbing-preview-column">
+            <div className="dubbing-section-heading"><div><span>01</span><strong>Видео сцены</strong></div><small>Предпросмотр субтитров</small></div>
+            <MediaAssetPicker value={scene.video} maxFiles={1} disabled={busy} onChange={video => patchScene({ video })}/>
+            {scene.video[0] && (
+              <div className="dubbing-video-editor">
+                <video
+                  ref={videoRef}
+                  src={scene.video[0].mediaUrl ?? "/api/v1/media/" + scene.video[0].mediaAssetId + "/file"}
+                  controls playsInline preload="metadata"
+                  onLoadedMetadata={event => setPlaybackMs(Math.round(event.currentTarget.currentTime * 1000))}
+                  onTimeUpdate={event => setPlaybackMs(Math.round(event.currentTarget.currentTime * 1000))}
+                />
+                <div className="dubbing-subtitle-overlay" aria-live="polite">
+                  {activeSubtitle ? <>
+                    <span>{subtitleRole?.name ?? "Персонаж"}</span>
+                    <strong>{activeSubtitle.text}</strong>
+                  </> : <span className="dubbing-subtitle-placeholder">Субтитры появятся по таймкодам реплик</span>}
+                </div>
+                <div className="dubbing-playback-time"><Clock3 size={13}/>{(playbackMs / 1000).toFixed(2)} сек <span>/</span> {(durationMs / 1000).toFixed(2)} сек</div>
+              </div>
+            )}
+            <div className="dubbing-role-editor">
+              <div className="dubbing-section-heading"><div><span>02</span><strong>Персонажи</strong></div><button type="button" className="button secondary" onClick={addRole} disabled={scene.roles.length >= 32}><Plus size={14}/> Добавить</button></div>
+              {scene.roles.map((role, index) => (
+                <div className="dubbing-role-row" key={role.id}>
+                  <UserRound size={15}/>
+                  <input value={role.name} maxLength={80} onChange={event => patchScene({ roles: scene.roles.map(item => item.id === role.id ? { ...item, name: event.target.value } : item) })}/>
+                  <button type="button" className="studio-icon-action danger" disabled={scene.roles.length <= 1} onClick={() => removeRole(role.id)} aria-label="Удалить персонажа"><Trash2 size={14}/></button>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="dubbing-lines-column">
+            <div className="dubbing-lines-toolbar">
+              <div className="dubbing-section-heading"><div><span>03</span><strong>Реплики</strong></div><small>{filteredLines.length} из {scene.lines.length}</small></div>
+              <label className="dubbing-search"><Search size={15}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Поиск по репликам и ролям"/></label>
+              <select className="dubbing-role-filter" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}>
+                <option value="all">Все персонажи</option>
+                {scene.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
+              </select>
+              <button type="button" className="button secondary wide" onClick={addLine} disabled={scene.lines.length >= 500}><Plus size={15}/> Добавить реплику</button>
+            </div>
+
+            <div className="dubbing-lines-scroll">
+              {filteredLines.map((line, index) => (
+                <article className="dubbing-line-card" key={line.id}>
+                  <header><strong>Реплика {scene.lines.findIndex(item => item.id === line.id) + 1}</strong><button type="button" className="studio-icon-action danger" disabled={scene.lines.length <= 1} onClick={() => patchScene({ lines: scene.lines.filter(item => item.id !== line.id) })}><Trash2 size={14}/></button></header>
+                  <label className="field"><span>ПЕРСОНАЖ</span>
+                    <select value={line.roleId} onChange={event => patchLine(line.id, { roleId: event.target.value })}>
+                      {scene.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="field"><span>ТЕКСТ РЕПЛИКИ</span>
+                    <textarea rows={2} maxLength={2000} value={line.text} onChange={event => patchLine(line.id, { text: event.target.value })} placeholder="Введите реплику персонажа…"/>
+                  </label>
+                  <div className="dubbing-timeline-control">
+                    <div className="dubbing-time-label"><span>НАЧАЛО</span><strong>{(line.startMs / 1000).toFixed(2)} с</strong></div>
+                    <input type="range" min={0} max={durationMs} step={50} value={Math.min(line.startMs, durationMs)} onChange={event => patchLine(line.id, { startMs: Math.min(Number(event.target.value), line.endMs) })}/>
+                    <div className="dubbing-time-inputs"><input type="number" min={0} max={durationMs} step={50} value={line.startMs} onChange={event => patchLine(line.id, { startMs: Math.min(clampTime(Number(event.target.value), durationMs), line.endMs) })}/><button type="button" onClick={() => captureTime(line.id, "startMs")} disabled={!scene.video.length}>Из видео</button></div>
+                  </div>
+                  <div className="dubbing-timeline-control">
+                    <div className="dubbing-time-label"><span>КОНЕЦ</span><strong>{(line.endMs / 1000).toFixed(2)} с</strong></div>
+                    <input type="range" min={0} max={durationMs} step={50} value={Math.min(line.endMs, durationMs)} onChange={event => patchLine(line.id, { endMs: Math.max(Number(event.target.value), line.startMs) })}/>
+                    <div className="dubbing-time-inputs"><input type="number" min={line.startMs} max={durationMs} step={50} value={line.endMs} onChange={event => patchLine(line.id, { endMs: Math.max(clampTime(Number(event.target.value), durationMs), line.startMs) })}/><button type="button" onClick={() => captureTime(line.id, "endMs")} disabled={!scene.video.length}>Из видео</button></div>
+                  </div>
+                  <button type="button" className="dubbing-jump-button" onClick={() => jumpTo(line.startMs)}><Play size={13}/> Перейти к реплике</button>
+                </article>
+              ))}
+              {filteredLines.length === 0 && <div className="dubbing-empty-lines">Ничего не найдено. Измени поиск или фильтр.</div>}
+            </div>
+          </section>
+        </div>
+
+        {error && <div className="inline-error"><X size={15}/>{error}</div>}
+        <footer className="editor-footer">
+          <span>1 сцена · {scene.roles.length} ролей · {scene.lines.length} реплик</span>
+          <div><button className="button primary" disabled={busy} onClick={() => void save()}>{busy ? "Сохраняем…" : editingId ? "Сохранить сцену" : "Создать пак"}</button></div>
+        </footer>
+      </section>
+    </main>
+  );
 }
