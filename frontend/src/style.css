@@ -2377,3 +2377,68 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .dubbing-final-render video{width:100%;max-height:70vh;border-radius:12px;background:#090909}
 .dubbing-final-render .button{justify-self:start}
 @media(max-width:640px){.dubbing-timecode-actions{display:grid;grid-template-columns:1fr}.dubbing-recorder-heading{flex-wrap:wrap}.dubbing-recorder-heading span{width:100%;margin-left:26px}}
+
+
+/* Dubbing Studio — focused dark editor surface */
+.dubbing-studio{color:#f3f1e9}
+.dubbing-studio .studio-heading{margin:22px 0 18px}
+.dubbing-studio .studio-heading p{color:#a7aa9a}
+.dubbing-studio .dubbing-editor{width:min(1480px,100%);max-width:none;margin:18px auto 44px;padding:clamp(16px,2vw,28px);background:#191c17!important;border:1px solid #383d31!important;border-radius:22px;color:#f3f1e9!important;box-shadow:0 20px 70px #0005}
+.dubbing-studio .editor-title{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.dubbing-studio .editor-title h2{color:#f3f1e9}
+.dubbing-scene-count{padding:7px 11px;border:1px solid #414638;border-radius:999px;color:#cbd2b4;font-size:12px;white-space:nowrap}
+.dubbing-meta-fields{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:12px;margin-bottom:20px}
+.dubbing-studio .field{min-width:0;color:#b9bea9}
+.dubbing-studio .field>span{color:#aeb69a}
+.dubbing-studio .field input,.dubbing-studio .field textarea,.dubbing-studio .field select,.dubbing-studio select{background:#11140f!important;border:1px solid #414638!important;color:#f1f2e9!important;border-radius:10px}
+.dubbing-studio .field input:focus,.dubbing-studio .field textarea:focus,.dubbing-studio .field select:focus{border-color:#a9c45a!important;outline:none;box-shadow:0 0 0 3px #a9c45a20}
+.dubbing-studio .media-asset-picker,.dubbing-studio .media-asset-card,.dubbing-studio .media-library-list{background:#20251d!important;border-color:#414638!important;color:#f1f2e9!important}
+.dubbing-legacy-notice{margin:0 0 16px;padding:12px 14px;border:1px solid #806b38;border-radius:12px;background:#3a301b;color:#f0dba5;font-size:12px;line-height:1.5}
+.dubbing-builder-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(380px,.92fr);gap:18px;align-items:stretch;min-height:680px}
+.dubbing-preview-column,.dubbing-lines-column{min-width:0;min-height:0;border:1px solid #363c30;border-radius:17px;background:#151812}
+.dubbing-preview-column{display:flex;flex-direction:column;gap:14px;padding:16px}
+.dubbing-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dubbing-section-heading>div{display:flex;align-items:center;gap:9px}
+.dubbing-section-heading>div>span{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:#303a22;color:#d7f66d;font:700 10px 'DM Mono',monospace}
+.dubbing-section-heading strong{color:#eff1e7;font:750 14px Manrope,sans-serif}
+.dubbing-section-heading small{color:#929987;font-size:11px}
+.dubbing-video-editor{position:relative;overflow:hidden;border:1px solid #343a30;border-radius:14px;background:#050605}
+.dubbing-video-editor video{display:block;width:100%;max-height:55vh;aspect-ratio:16/9;object-fit:contain;background:#050605}
+.dubbing-subtitle-overlay{position:absolute;left:5%;right:5%;bottom:48px;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;pointer-events:none}
+.dubbing-subtitle-overlay>span:not(.dubbing-subtitle-placeholder){padding:3px 9px;border-radius:5px;background:#a9c45a;color:#11150c;font:800 10px Manrope,sans-serif;text-transform:uppercase;letter-spacing:.07em}
+.dubbing-subtitle-overlay strong{max-width:90%;padding:7px 13px;border-radius:8px;background:#080a08df;color:#fff;font-size:clamp(14px,1.5vw,21px);line-height:1.35;text-shadow:0 1px 2px #000}
+.dubbing-subtitle-overlay .dubbing-subtitle-placeholder{padding:5px 9px;border-radius:6px;background:#080a08a8;color:#b9bea9;font-size:11px}
+.dubbing-playback-time{display:flex;align-items:center;gap:7px;padding:8px 10px;color:#aab09d;font:11px 'DM Mono',monospace}
+.dubbing-playback-time span{color:#59614f}
+.dubbing-role-editor{display:grid;gap:9px;margin-top:4px}
+.dubbing-role-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border:1px solid #343a30;border-radius:10px;background:#1d211a;color:#aeb69a}
+.dubbing-role-row input{flex:1;min-width:0;border:0;background:transparent;color:#f1f2e9;outline:none}
+.dubbing-role-row .studio-icon-action{height:30px;min-width:30px}
+.dubbing-lines-column{display:flex;flex-direction:column;overflow:hidden}
+.dubbing-lines-toolbar{display:grid;gap:10px;padding:16px;border-bottom:1px solid #363c30;background:#1a1e17}
+.dubbing-lines-toolbar .dubbing-section-heading{margin-bottom:2px}
+.dubbing-search{display:flex;align-items:center;gap:8px;padding:0 11px;border:1px solid #414638;border-radius:10px;background:#11140f;color:#9fa78f}
+.dubbing-search input{width:100%;min-width:0;height:38px;border:0;outline:0;background:transparent;color:#f1f2e9}
+.dubbing-search input::placeholder{color:#727968}
+.dubbing-role-filter{width:100%;min-height:38px;padding:7px 10px}
+.dubbing-lines-toolbar .button{justify-content:center}
+.dubbing-lines-scroll{display:grid;align-content:start;gap:10px;max-height:760px;overflow:auto;padding:12px;overscroll-behavior:contain}
+.dubbing-line-card{display:grid;gap:9px;padding:12px;border:1px solid #363c30;border-radius:13px;background:#20241d}
+.dubbing-line-card>header{display:flex;align-items:center;justify-content:space-between;color:#e9eddd;font-size:12px}
+.dubbing-line-card .field{gap:5px}
+.dubbing-line-card .field>span{font-size:9px}
+.dubbing-line-card .field textarea{min-height:54px;resize:vertical}
+.dubbing-timeline-control{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.dubbing-time-label{display:flex;justify-content:space-between;align-items:center;color:#9fa78f;font-size:9px;letter-spacing:.08em}
+.dubbing-time-label strong{color:#d7f66d;font:600 11px 'DM Mono',monospace;letter-spacing:0}
+.dubbing-timeline-control input[type=range]{grid-column:1/-1;width:100%;height:18px;accent-color:#c4e65c;cursor:pointer}
+.dubbing-time-inputs{display:flex;align-items:center;gap:6px;grid-column:1/-1}
+.dubbing-time-inputs input{width:100px;min-height:31px;padding:5px 7px;border:1px solid #414638;border-radius:7px;background:#11140f;color:#f1f2e9;font:11px 'DM Mono',monospace}
+.dubbing-time-inputs button{padding:6px 9px;border:1px solid #414638;border-radius:7px;background:#2b3123;color:#d7e5ae;font-size:10px;cursor:pointer}
+.dubbing-time-inputs button:disabled{opacity:.4;cursor:not-allowed}
+.dubbing-jump-button{display:flex;align-items:center;gap:6px;justify-self:start;padding:5px 0;border:0;background:transparent;color:#b9d86a;font-size:11px;cursor:pointer}
+.dubbing-empty-lines{padding:30px 12px;text-align:center;color:#929987;font-size:12px}
+.dubbing-studio .editor-footer{margin-top:18px;border-top:1px solid #363c30;color:#aab09d}
+@media(max-width:1000px){.dubbing-meta-fields{grid-template-columns:1fr 1fr}.dubbing-builder-layout{grid-template-columns:1fr;min-height:0}.dubbing-lines-scroll{max-height:620px}.dubbing-video-editor video{max-height:52vh}}
+@media(max-width:620px){.dubbing-meta-fields{grid-template-columns:1fr}.dubbing-studio .dubbing-editor{padding:14px}.dubbing-preview-column{padding:11px}.dubbing-lines-toolbar{padding:12px}.dubbing-lines-scroll{padding:9px;max-height:560px}.dubbing-time-inputs input{width:88px}.dubbing-scene-count{font-size:10px}}
+
