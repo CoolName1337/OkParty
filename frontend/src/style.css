@@ -2488,3 +2488,30 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .dubbing-stem-controls label{display:flex;align-items:center;gap:7px;color:var(--muted,#bbb);font-size:12px}
 .dubbing-stem-controls input{accent-color:#a9c45a}
 .dubbing-stem-controls small{width:100%;color:var(--muted,#999);font-size:10px}
+
+/* Dubbing player view — full-width TV and controller composition */
+.dubbing-session.dubbing-player-layout{width:min(1600px,calc(100% - 28px));margin:10px auto 32px;gap:12px;color:#17152a}
+.dubbing-player-topbar{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:20px;min-height:42px;padding:0 6px;color:var(--text)}
+.dubbing-player-brand{display:flex;align-items:center;gap:9px;font-size:15px}.dubbing-brand-mark{color:#8c78c8;font-size:20px}
+.dubbing-player-counter,.dubbing-player-clock{font-size:13px;font-weight:900;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.dubbing-player-stage{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.dubbing-player-layout .dubbing-game-video{min-height:0;aspect-ratio:16/9;max-height:min(58vh,760px);background:#151126;border:2px solid #28223e;border-radius:16px;box-shadow:0 5px 18px #0002}
+.dubbing-player-layout .dubbing-game-video video{width:100%;height:100%;max-height:none;aspect-ratio:unset;object-fit:contain}
+.dubbing-player-layout .dubbing-subtitle-overlay{bottom:14px}.dubbing-player-layout .dubbing-subtitle-overlay strong{font-size:clamp(15px,2vw,24px);padding:9px 16px;border-radius:8px}
+.dubbing-player-line{display:grid;gap:5px;text-align:center;padding:2px 12px 0;color:var(--text)}
+.dubbing-player-line-meta{display:flex;justify-content:center;gap:12px;align-items:center;font-size:10px;font-weight:900;color:#688b55;letter-spacing:.1em;text-transform:uppercase}
+.dubbing-player-line>strong{font-size:clamp(16px,2vw,22px);line-height:1.35}.dubbing-player-line>small{color:var(--muted);font-size:11px}
+.dubbing-waveform{height:92px;display:flex;align-items:center;justify-content:space-between;gap:3px;padding:12px;border:1px solid #342c4d;border-radius:13px;background:#211a35;overflow:hidden}
+.dubbing-waveform i{display:block;flex:1;min-width:2px;max-width:9px;border-radius:2px;background:#a58bd8;opacity:.92}
+.dubbing-player-layout .dubbing-stem-controls{background:var(--surface);color:var(--text);justify-content:center}
+.dubbing-player-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
+.dubbing-player-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border:2px solid #2b2540;border-radius:999px;font-weight:900;font-size:12px;letter-spacing:.02em;cursor:pointer;transition:transform .15s,filter .15s,opacity .15s}
+.dubbing-player-actions button:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.06)}.dubbing-player-actions button:disabled{opacity:.42;cursor:not-allowed}
+.dubbing-action-original{background:#f7bd4b;color:#241a0c}.dubbing-action-record{background:#f06d72;color:#260e14}.dubbing-action-take{background:#eceaf2;color:#302b3d}.dubbing-action-next{background:#8bd34d;color:#17240c}
+.dubbing-player-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 3px;color:var(--muted);font-size:11px}.dubbing-host-session-actions{display:flex;gap:8px}
+.dubbing-player-layout .dubbing-role-panel,.dubbing-player-layout .dubbing-progress,.dubbing-player-layout .dubbing-results{background:var(--surface);color:var(--text)}
+.dubbing-format-settings{width:100%}.dubbing-format-settings .qs-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.dubbing-format-settings .qs-title{grid-column:1/-1}
+.dubbing-format-select{min-width:0}.dubbing-format-select select{width:100%;min-height:46px;padding:10px 42px 10px 13px!important;border:1px solid #5a5270!important;border-radius:12px!important;background-color:#211b31!important;color:#fff!important;color-scheme:dark;box-shadow:0 2px 8px #0002}
+.dubbing-format-select select option{background:#211b31;color:#fff}.dubbing-format-select select:focus-visible{outline:2px solid #a58bd8;outline-offset:2px}
+@media(max-width:760px){.dubbing-session.dubbing-player-layout{width:calc(100% - 16px);margin:8px auto 24px}.dubbing-player-topbar{grid-template-columns:1fr auto;gap:8px}.dubbing-player-counter{grid-column:1}.dubbing-player-clock{grid-column:2;grid-row:1}.dubbing-player-layout .dubbing-game-video{max-height:42vh}.dubbing-waveform{height:68px}.dubbing-player-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dubbing-player-actions button{padding:0 10px}.dubbing-format-settings .qs-card{grid-template-columns:1fr}}
+@media(min-width:761px){.dubbing-session.dubbing-player-layout.is-big-screen{width:min(1800px,calc(100% - 40px))}}
