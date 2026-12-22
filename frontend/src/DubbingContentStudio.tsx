@@ -248,7 +248,7 @@ export default function DubbingContentStudio({
                   {activeSubtitle ? <>
                     <span>{subtitleRole?.name ?? "Персонаж"}</span>
                     <strong>{activeSubtitle.text}</strong>
-                  </> : }
+                  </> : null}
                 </div>
                 <div className="dubbing-playback-time"><Clock3 size={13}/>{(playbackMs / 1000).toFixed(2)} сек <span>/</span> {(durationMs / 1000).toFixed(2)} сек</div>
               </div>
