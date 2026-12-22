@@ -50,7 +50,8 @@ export default function DubbingContentStudio({
   const [playbackMs, setPlaybackMs] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const durationMs = Math.max(1000, Math.round((videoRef.current?.duration ?? 0) * 1000));
+  const videoDuration = videoRef.current?.duration ?? Number.NaN;
+  const durationMs = Number.isFinite(videoDuration) ? Math.max(1000, Math.round(videoDuration * 1000)) : 60 * 60 * 1000;
   const filteredLines = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return scene.lines.filter(line => {
@@ -185,7 +186,7 @@ export default function DubbingContentStudio({
   };
 
   const activeSubtitle = scene.lines.find(line =>
-    playbackMs >= line.startMs && (line.endMs <= line.startMs || playbackMs <= line.endMs));
+    playbackMs >= line.startMs && playbackMs <= (line.endMs > line.startMs ? line.endMs : line.startMs + 1500));
   const subtitleRole = activeSubtitle && scene.roles.find(role => role.id === activeSubtitle.roleId);
 
   if (!account) return (
@@ -253,7 +254,7 @@ export default function DubbingContentStudio({
             )}
             <div className="dubbing-role-editor">
               <div className="dubbing-section-heading"><div><span>02</span><strong>Персонажи</strong></div><button type="button" className="button secondary" onClick={addRole} disabled={scene.roles.length >= 32}><Plus size={14}/> Добавить</button></div>
-              {scene.roles.map((role, index) => (
+              {scene.roles.map(role => (
                 <div className="dubbing-role-row" key={role.id}>
                   <UserRound size={15}/>
                   <input value={role.name} maxLength={80} onChange={event => patchScene({ roles: scene.roles.map(item => item.id === role.id ? { ...item, name: event.target.value } : item) })}/>
