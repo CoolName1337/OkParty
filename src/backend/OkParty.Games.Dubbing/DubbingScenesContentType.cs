@@ -66,7 +66,7 @@ public sealed class DubbingScenesContentType : IContentTypeDefinition
             if (line.TryGetProperty("endMs", out var end) &&
                 (!end.TryGetInt32(out endMs) || endMs < 0))
                 return ContentValidationResult.Reject("content.dubbing.timestamp_invalid");
-            if (endMs > 0 && endMs < startMs)
+            if (endMs < startMs)
                 return ContentValidationResult.Reject("content.dubbing.timestamp_range_invalid");
         }
 
