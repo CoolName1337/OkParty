@@ -276,7 +276,7 @@ export default function DubbingContentStudio({
             </div>
 
             <div className="dubbing-lines-scroll">
-              {filteredLines.map((line, index) => (
+              {filteredLines.map(line => (
                 <article className="dubbing-line-card" key={line.id}>
                   <header><strong>Реплика {scene.lines.findIndex(item => item.id === line.id) + 1}</strong><button type="button" className="studio-icon-action danger" disabled={scene.lines.length <= 1} onClick={() => patchScene({ lines: scene.lines.filter(item => item.id !== line.id) })}><Trash2 size={14}/></button></header>
                   <label className="field"><span>ПЕРСОНАЖ</span>
