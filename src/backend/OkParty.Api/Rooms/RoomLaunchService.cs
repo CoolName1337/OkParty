@@ -49,7 +49,7 @@ public sealed class RoomLaunchService(
         }
 
         var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
-            participants.Count, hostParticipatesAsPlayer, room.GameSetup.AllowSpectators, room.GameSetup.Settings);
+            participants.Count, hostParticipatesAsPlayer, room.GameSetup.Settings);
         if (!validation.IsValid) return LaunchRoomResult.Conflict(validation.ErrorCode ?? "game.setup_invalid");
 
         var hostIdentityId = room.Members.Single(x => x.MemberId == room.HostMemberId).IdentityId;

@@ -8,7 +8,7 @@ This foundation establishes the contracts and hosting shape required by the firs
 
 - **Room**: a bounded multiplayer space with a stable code, shared lifecycle, members, and selected game setup.
 - **Member**: a user or guest identity attached to a room. The current implementation creates member IDs but does not yet authenticate them.
-- **Platform role**: host, player, or spectator; governs access to room-level operations.
+- **Platform role**: host or player; governs access to room-level operations.
 - **Game role**: a game-owned role such as a secret role or team assignment; distinct from platform membership roles.
 - **Game module**: a versioned implementation of game rules and viewer-specific state projection.
 - **Command**: a client request with a unique ID and expected session version.
@@ -18,7 +18,7 @@ This foundation establishes the contracts and hosting shape required by the firs
 
 Game modules implement `IGameModule`. The platform passes a command context and immutable JSON payload; the module returns an explicit result with state and events. A module must not reference ASP.NET Core or SignalR.
 
-Game definitions and presets describe player limits, host participation, spectator policy, capabilities, settings defaults/schema, and game-role metadata. These are game-owned differences; they must not expand the shared Room aggregate with per-game fields.
+Game definitions and presets describe player limits, host participation, capabilities, settings defaults/schema, and game-role metadata. These are game-owned differences; they must not expand the shared Room aggregate with per-game fields.
 
 ## Room and session lifecycle
 

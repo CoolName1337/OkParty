@@ -9,7 +9,7 @@ public sealed record RoomContentPackSnapshot(
     Guid ContentId, int Version, string Title,
     string? ContentTypeId = null, int SchemaVersion = 1, JsonElement? Payload = null,
     IReadOnlyList<string>? Words = null, IReadOnlyList<RoomContentCardSnapshot>? Cards = null);
-public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, bool AllowSpectators, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
+public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
 public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
 
 /// <summary>Platform-owned room aggregate. Game-specific rules live in the selected game module.</summary>
@@ -39,7 +39,12 @@ public sealed class Room
         var host = snapshot.Members.Single(x => x.MemberId == snapshot.HostMemberId);
         var room = new Room(snapshot.Id, snapshot.Code, snapshot.HostMemberId, host.DisplayName, snapshot.GameSetup, snapshot.CreatedAt);
         room._members.Clear();
-        room._members.AddRange(snapshot.Members);
+        room._members.AddRange(snapshot.Members.Select(member => member with
+        {
+            // Older persisted snapshots may contain the retired numeric role value 3.
+            // Every non-host room member is now a regular participant.
+            Role = member.MemberId == snapshot.HostMemberId ? RoomRole.Host : RoomRole.Player
+        }));
         room.Status = snapshot.Status;
         return room;
     }
@@ -49,9 +54,7 @@ public sealed class Room
         EnsureWaiting();
         if (_members.Any(x => x.IdentityId == identityId && identityId is not null)) return _members.Single(x => x.IdentityId == identityId);
         if (_members.Any(x => x.MemberId == memberId)) return _members.Single(x => x.MemberId == memberId);
-        if (requestedRole == RoomRole.Host) throw new InvalidOperationException("A room can have only one host.");
-        if (requestedRole == RoomRole.Spectator && !GameSetup.AllowSpectators)
-            throw new InvalidOperationException("Spectators are not allowed in this room.");
+        if (requestedRole != RoomRole.Player) throw new InvalidOperationException("New room members must join as players.");
         if (requestedRole == RoomRole.Player && !isBigScreen && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
         var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId, isBigScreen);
@@ -92,23 +95,6 @@ public sealed class Room
             throw new InvalidOperationException("The host must close the room instead of leaving it.");
         if (_members.RemoveAll(member => member.MemberId == memberId) == 0)
             throw new InvalidOperationException("Room member was not found.");
-    }
-
-    public void SetMemberRole(string requesterMemberId, string memberId, RoomRole role, int? platformMaximumPlayers = null)
-    {
-        EnsureWaiting();
-        EnsureHost(requesterMemberId);
-        if (memberId == HostMemberId) throw new InvalidOperationException("The host role cannot be changed.");
-        if (role is not (RoomRole.Player or RoomRole.Spectator))
-            throw new InvalidOperationException("Only Player and Spectator roles can be assigned.");
-        if (role == RoomRole.Spectator && !GameSetup.AllowSpectators)
-            throw new InvalidOperationException("Spectators are not allowed in this room.");
-        var index = _members.FindIndex(x => x.MemberId == memberId);
-        if (index < 0) throw new InvalidOperationException("Room member was not found.");
-        var member = _members[index];
-        if (role == RoomRole.Player && member.Role != RoomRole.Player && !member.IsBigScreen && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
-            throw new InvalidOperationException("The room has reached its player limit.");
-        _members[index] = member with { Role = role, TeamId = role == RoomRole.Player ? member.TeamId : null };
     }
 
     /// <summary>Assigns a game-specific role without changing the member's platform room role.</summary>
@@ -178,8 +164,6 @@ public sealed class Room
     {
         EnsureWaiting();
         EnsureHost(requesterMemberId);
-        if (!setup.AllowSpectators && _members.Any(x => x.Role == RoomRole.Spectator))
-            throw new InvalidOperationException("Move or remove spectators before disabling spectators.");
         var players = string.Equals(setup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
             ? _members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
             : _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)

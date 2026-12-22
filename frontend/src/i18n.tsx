@@ -464,7 +464,6 @@ const translations:Record<string,string>={
   "platform.not_a_participant": "You're not a player in this game.",
   "platform.unknown_command": "This game action isn't supported.",
   "game.settings_must_be_object": "Game settings must be an object.",
-  "game.spectators_not_supported": "Spectators aren't supported in this mode.",
   "content.whoami.identities_invalid": "This card pack is invalid.",
   "content.whoami.identity_invalid": "Each card must contain a unique, non-empty name.",
   "Лимит попыток": "Attempt limit",

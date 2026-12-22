@@ -31,13 +31,12 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
             throw new ArgumentException("billing.room_player_limit_game_minimum");
 
         var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
-        var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
         var settings = request.Settings.ValueKind == JsonValueKind.Undefined
             ? JsonDocument.Parse("null").RootElement.Clone()
             : request.Settings.Clone();
         var validation = games.ValidateSetup(
             game.Definition.GameId, preset.PresetId, preset.MinimumPlayers,
-            hostParticipates, allowSpectators, settings);
+            hostParticipates, settings);
         if (!validation.IsValid)
             throw new ArgumentException($"Invalid game setup: {validation.ErrorCode}");
 
@@ -61,7 +60,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         }
 
         var setup = new RoomGameSetup(game.Definition.GameId, preset.PresetId,
-            preset.MinimumPlayers, preset.MaximumPlayers, hostParticipates, allowSpectators,
+            preset.MinimumPlayers, preset.MaximumPlayers, hostParticipates,
             validation.NormalizedSettings, contentPacks);
 
         for (var attempt = 0; attempt < 5; attempt++)
@@ -96,7 +95,6 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
             throw new ArgumentException("billing.room_player_limit_game_minimum");
 
         var hostParticipates = request.HostParticipatesAsPlayer ?? preset.HostParticipatesAsPlayer;
-        var allowSpectators = request.AllowSpectators ?? preset.AllowSpectators;
         var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
         var playerCount = string.Equals(game.Definition.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
             ? room.Members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
@@ -109,7 +107,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         // The actual participant count is validated again when the host starts the game.
         var validation = games.ValidateSetup(
             game.Definition.GameId, preset.PresetId, Math.Max(playerCount, preset.MinimumPlayers),
-            hostParticipates, allowSpectators, settings);
+            hostParticipates, settings);
         if (!validation.IsValid)
             throw new ArgumentException($"Invalid game setup: {validation.ErrorCode}");
 
@@ -130,7 +128,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
 
         room.UpdateGameSetup(requesterMemberId, new RoomGameSetup(
             game.Definition.GameId, preset.PresetId, preset.MinimumPlayers, preset.MaximumPlayers,
-            hostParticipates, allowSpectators, validation.NormalizedSettings, contentPacks), platformMaximumPlayers);
+            hostParticipates, validation.NormalizedSettings, contentPacks), platformMaximumPlayers);
     }
 
     public static RoomResponse ToResponse(Room room, string? publicBaseUrl)
@@ -138,7 +136,7 @@ public sealed class RoomService(IRoomRepository repository, GameCatalog games, C
         var joinUrl = $"{(publicBaseUrl ?? "").TrimEnd('/')}/join/{room.Code}";
         return new RoomResponse(room.Id, room.Code, joinUrl, joinUrl, room.GameSetup.GameId, room.GameSetup.PresetId,
             room.GameSetup.MinimumPlayers, room.GameSetup.MaximumPlayers, room.GameSetup.HostParticipatesAsPlayer,
-            room.GameSetup.AllowSpectators, room.GameSetup.Settings, room.Status.ToString(),
+            room.GameSetup.Settings, room.Status.ToString(),
             room.Members.Select(m => new RoomMemberResponse(m.MemberId, m.DisplayName, m.Role.ToString(), m.IsConnected, m.IsBigScreen, m.TeamId, m.GameRole)).ToArray(),
             room.CreatedAt,
             room.GameSetup.ContentPacks?.Select(pack => new RoomContentPackResponse(

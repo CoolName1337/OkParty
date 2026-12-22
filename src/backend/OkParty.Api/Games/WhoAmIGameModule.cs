@@ -17,7 +17,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
         GameCapability.HostMayPlay | GameCapability.ContentPacks, Array.Empty<GameRoleDefinition>(), new[] { "whoami.identities" });
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
-        [new("classic", "Классика", "Каждый игрок угадывает свою карточку.", 2, 24, true, false, Defaults, Schema)];
+        [new("classic", "Классика", "Каждый игрок угадывает свою карточку.", 2, 24, true, Defaults, Schema)];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
     {

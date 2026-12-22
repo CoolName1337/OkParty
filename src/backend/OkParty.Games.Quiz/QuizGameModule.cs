@@ -44,7 +44,7 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
     // all player-facing configuration lives in the game's rules document.
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
-        new("default", "Квиз", "Правила настраиваются в комнате.", 2, 24, true, false, Defaults, Schema)
+        new("default", "Квиз", "Правила настраиваются в комнате.", 2, 24, true, Defaults, Schema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)

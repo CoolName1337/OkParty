@@ -4,15 +4,15 @@
 
 Alias implements `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`.
 
-Capabilities: teams, host participation, custom settings, and spectator support (only the `party` preset enables spectators). The platform membership role remains host/player/spectator; Alias team membership is game state, not a platform room role.
+Capabilities: teams, host participation, and custom settings. Platform membership roles are `Host` and `Player`; Alias team membership is game state, not a platform room role.
 
 ### Presets
 
-| Preset | Player bounds | Host plays by default | Spectators |
-|---|---:|---|---|
-| `quick` | 2–8 | Yes | No |
-| `classic` | 4–16 | Yes | No |
-| `party` | 6–24 | Yes | Yes |
+| Preset | Player bounds | Host plays by default |
+|---|---:|---|
+| `quick` | 2–8 | Yes |
+| `classic` | 4–16 | Yes |
+| `party` | 6–24 | Yes |
 
 ### Settings
 
@@ -37,7 +37,7 @@ Alias is a team-based word explanation game. The active player explains the targ
 
 The Alias module owns game-specific state, command validation, score changes, game events, and safe state projection.
 
-The platform owns room membership and authorization, lobby team assignments, host-controlled player/spectator promotion and removal, match settings, turn timers and authoritative time, command idempotency and expected-version checks, persistence, reconnects, and realtime fan-out.
+The platform owns room membership and authorization, lobby team assignments, host-controlled participant removal, match settings, turn timers and authoritative time, command idempotency and expected-version checks, persistence, reconnects, and realtime fan-out.
 
 ## Commands
 

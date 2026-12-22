@@ -50,9 +50,9 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
-        new("quick", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema),
-        new("classic", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema),
-        new("party", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, false, DefaultSettings, SettingsSchema)
+        new("quick", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema),
+        new("classic", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema),
+        new("party", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)

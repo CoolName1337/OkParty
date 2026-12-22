@@ -23,7 +23,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
         new("classic", "Классическая", "Ведущий управляет табло и принимает ответы игроков.", 2, 12,
-            false, false, Defaults, Schema)
+            false, Defaults, Schema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)

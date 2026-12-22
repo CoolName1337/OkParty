@@ -5,7 +5,7 @@
 1. Keep the platform deployable and operable as one service while preserving clear module boundaries.
 2. Make game rules deterministic and testable without HTTP, SignalR, Redis, or database dependencies.
 3. Treat room state as authoritative server-side state; clients submit commands, never trusted state mutations.
-4. Support different projections for host, player, and spectator roles.
+4. Support different projections for host and player roles.
 5. Make retries safe through command identity and idempotency.
 6. Allow infrastructure to evolve without rewriting game modules.
 
