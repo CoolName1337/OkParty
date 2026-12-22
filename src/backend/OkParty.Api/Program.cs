@@ -83,6 +83,7 @@ builder.Services.AddSingleton<IMediaStorage, LocalMediaStorage>();
 builder.Services.AddSingleton<MediaAccessTokenService>();
 builder.Services.AddSingleton<MediaService>();
 builder.Services.AddSingleton<DubbingRecordingService>();
+builder.Services.AddSingleton<DubbingCompositionService>();
 builder.Services.AddSingleton<MediaStateProjector>();
 builder.Services.AddSingleton<ContentService>();
 builder.Services.AddSingleton<ContentPublishingService>();
@@ -585,6 +586,28 @@ dubbingMedia.MapGet("/{id:guid}", async (
     if (file is null) return Results.NotFound();
     http.Response.Headers.CacheControl = "private, no-store";
     return Results.File(file.Content, file.ContentType, enableRangeProcessing: true);
+});
+
+var dubbingRenders = app.MapGroup("/api/v1/rooms/{code}/dubbing/renders");
+dubbingRenders.MapPost("/{sceneIndex:int}", async (
+    string code, int sceneIndex, HttpContext http, GuestIdentityService identities,
+    DubbingCompositionService composition, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    try { return Results.Ok(await composition.ComposeSceneAsync(code, identity, sceneIndex, ct)); }
+    catch (MediaValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
+});
+dubbingRenders.MapGet("/{sceneIndex:int}", async (
+    string code, int sceneIndex, HttpContext http, GuestIdentityService identities,
+    DubbingCompositionService composition, CancellationToken ct) =>
+{
+    var identity = await identities.ResolveAsync(http, ct);
+    if (identity is null) return Results.Unauthorized();
+    var file = await composition.OpenRenderAsync(code, sceneIndex, identity, ct);
+    if (file is null) return Results.NotFound();
+    http.Response.Headers.CacheControl = "private, no-store";
+    return Results.File(file.Content, file.ContentType, file.FileName, enableRangeProcessing: true);
 });
 
 static async Task<int> GetRoomPlayerLimitAsync(EntitlementService entitlements, string? ownerIdentityId, CancellationToken ct)
