@@ -2517,3 +2517,35 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 @media(min-width:761px){.dubbing-session.dubbing-player-layout.is-big-screen{width:min(1800px,calc(100% - 40px))}}
 
 .dubbing-session.dubbing-player-layout{background:#fff;color:#1b1830;padding:14px;border-radius:18px;box-shadow:0 8px 34px #0002}.dubbing-player-topbar,.dubbing-player-line{color:#1b1830}.dubbing-player-footer{color:#6d687b}.dubbing-player-layout .dubbing-progress,.dubbing-player-layout .dubbing-role-panel,.dubbing-player-layout .dubbing-results{background:#fff;color:#1b1830;border-color:#e6e2ef}.dubbing-player-layout .dubbing-stem-controls label{color:#4c465e}.dubbing-player-layout .dubbing-parallel-line-picker{color:#514a66}.dubbing-player-layout .dubbing-parallel-line-picker select{background:#fff;color:#1b1830;border-color:#d7d1e2;min-height:44px}.dubbing-player-layout button:focus-visible,.dubbing-format-select select:focus-visible{outline:3px solid #8b74c4;outline-offset:3px}
+
+
+/* Dubbing editor: let the lines column size to its own content and scroll internally. */
+.dubbing-studio .dubbing-builder-layout{align-items:start;min-height:0}
+.dubbing-studio .dubbing-lines-column{align-self:start;height:auto;max-height:min(820px,calc(100vh - 220px));min-height:0}
+.dubbing-studio .dubbing-lines-scroll{flex:1;min-height:0;max-height:none;overscroll-behavior:contain}
+
+/* Dubbing player: restore OkParty dark surfaces and put subtitles below the centered video. */
+.dubbing-session.dubbing-player-layout{background:#151812!important;color:#f1f2e9!important;border:1px solid #363c30;border-radius:18px;padding:clamp(12px,2vw,24px);box-shadow:0 18px 60px #0007}
+.dubbing-player-topbar,.dubbing-player-line,.dubbing-player-footer{color:#f1f2e9!important}
+.dubbing-player-footer{color:#aab09d!important}
+.dubbing-player-layout .dubbing-game-video{width:100%;max-width:1180px;aspect-ratio:16/9;max-height:56vh;margin:0 auto;background:#050605;border:1px solid #363c30;border-radius:16px;display:grid;place-items:center}
+.dubbing-player-layout .dubbing-game-video video{width:100%;height:100%;max-height:56vh;aspect-ratio:unset;object-fit:contain}
+.dubbing-player-subtitle{display:grid;justify-items:center;gap:6px;max-width:1180px;margin:0 auto;padding:10px 16px 14px;text-align:center}
+.dubbing-player-subtitle>span{color:#b9d86a;font-size:11px;font-weight:900;letter-spacing:.09em;text-transform:uppercase}
+.dubbing-player-subtitle>strong{color:#f5f4ec;font-size:clamp(18px,2vw,26px);line-height:1.35}
+.dubbing-player-layout .dubbing-player-line{display:none}
+.dubbing-waveform{position:relative;isolation:isolate;height:104px;display:flex;align-items:center;overflow:hidden;padding:12px 14px;background:#211a35;border:1px solid #4b3e68;border-radius:13px}
+.dubbing-waveform-bars{position:relative;z-index:1;width:100%;height:100%;display:flex;align-items:center;justify-content:space-between;gap:3px}
+.dubbing-waveform-bars i{display:block;flex:1;min-width:2px;max-width:10px;border-radius:2px;background:#a58bd8;opacity:.95;transition:height .06s linear}
+.dubbing-waveform-progress{position:absolute;z-index:0;left:0;top:0;bottom:0;background:#b9d86a18;border-right:2px solid #d7f66d;pointer-events:none;transition:width .08s linear}
+.dubbing-player-layout .dubbing-stem-controls{background:#1d211a;color:#e9eddd;border:1px solid #363c30}
+.dubbing-player-layout .dubbing-stem-controls label{color:#cbd2bc}
+.dubbing-player-layout .dubbing-stem-controls input[type=range]{width:min(260px,34vw);accent-color:#c4e65c}
+.dubbing-player-layout .dubbing-stem-controls b{color:#d7f66d;font:700 12px 'DM Mono',monospace}
+.dubbing-player-actions button.dubbing-action-nav{background:#252b20;color:#e9eddd;border-color:#414938}
+.dubbing-player-layout .dubbing-progress,.dubbing-player-layout .dubbing-role-panel,.dubbing-player-layout .dubbing-results{background:#1b2019;color:#f1f2e9;border-color:#363c30}
+.dubbing-player-layout .dubbing-progress-row span{color:#aab09d}
+.dubbing-player-layout .dubbing-parallel-line-picker{color:#aab09d}
+.dubbing-player-layout .dubbing-parallel-line-picker select{background:#11140f;color:#f1f2e9;border-color:#414638}
+.dubbing-player-layout button:focus-visible{outline:2px solid #c4e65c;outline-offset:3px}
+@media(max-width:760px){.dubbing-studio .dubbing-lines-column{max-height:720px}.dubbing-waveform{height:76px}.dubbing-player-layout .dubbing-stem-controls{justify-content:flex-start}.dubbing-player-layout .dubbing-stem-controls input[type=range]{width:100%;max-width:none}}
