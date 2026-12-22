@@ -85,3 +85,6 @@ npm run dev
 Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` and `/hubs` to the API at `http://localhost:5000`. The Vite proxy reads `OKPARTY_API_TARGET` from the same root `.env` file. Google sign-in is enabled when both Google OAuth values are configured; without them, guest play still works. For a quick multiplayer check, open the app in two separate browsers or an incognito window: create a room in one, copy the invite link, and join from the other. The guest identity is recovered only by the HttpOnly cookie in the same browser profile.
 
 The API exposes `/health/live` and `/health/ready`.
+
+
+See [Dubbing game module](docs/games/dubbing.md) for its pack format, recording pipeline, and audio composition flow.
