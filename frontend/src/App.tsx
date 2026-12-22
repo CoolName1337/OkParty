@@ -37,7 +37,20 @@ const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   return response.json() as Promise<T>;
 };
 const go = (path: string) => { window.history.pushState({}, "", path); window.dispatchEvent(new PopStateEvent("popstate")); };
-const prettyError = (error: unknown) => error instanceof Error ? error.message : "Что-то пошло не так";
+const prettyError = (error: unknown) => {
+  const message = error instanceof Error ? error.message : "Что-то пошло не так";
+  const dubbingErrors: Record<string, string> = {
+    "dubbing.roles_not_assigned": "Назначь исполнителя каждому персонажу с репликами.",
+    "dubbing.role_not_assigned": "Эта реплика не относится к выбранным тобой персонажам.",
+    "dubbing.not_your_turn": "Сейчас очередь другого участника.",
+    "dubbing.line_not_active": "Ведущий ещё не открыл эту реплику.",
+    "dubbing.recording.not_your_turn": "Сейчас очередь другого участника.",
+    "dubbing.retakes_exceeded": "Для этой реплики закончились переозвучки.",
+    "dubbing.background_audio_missing": "Не найдена загруженная фоновая дорожка.",
+    "dubbing.scene_pack_required": "Для запуска выбери одну сцену дубляжа."
+  };
+  return dubbingErrors[message] ?? message;
+};
 
 // Android TV remotes are exposed inconsistently by TV browsers: some send
 // KeyboardEvent.key, others only the Android keyCode/which value.
@@ -718,7 +731,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
   const [draftJeopardySettings, setDraftJeopardySettings] = useState({ questionSelectionSeconds: 20, allowFalseStarts: false, buzzWindowSeconds: 8, answerWindowSeconds: 45, answerRevealSeconds: 5, wrongAnswerPenalty: true });
-  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line", allowPvp: false, allowDuplicateRoles: false, maxRetakes: 3 });
+  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line", allowDuplicateRoles: false, maxRetakes: 3 });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -783,6 +796,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     setDraftQuizSettings({ questionTimeSeconds: Number(room.settings?.questionTimeSeconds ?? 20), pointsPerQuestion: Number(room.settings?.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(room.settings?.shuffleQuestions ?? true), speedBonusEnabled: Boolean(room.settings?.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(room.settings?.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(room.settings?.streakBonusEnabled ?? true), streakBonusEvery: Number(room.settings?.streakBonusEvery ?? 3), streakBonusPoints: Number(room.settings?.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(room.settings?.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(room.settings?.nextQuestionDelaySeconds ?? 5) });
     setDraftWhoAmISettings({ limitAttempts: Boolean(room.settings?.limitAttempts ?? true), maxAttempts: Number(room.settings?.maxAttempts ?? 5) });
     setDraftJeopardySettings({ questionSelectionSeconds: Number(room.settings?.questionSelectionSeconds ?? 20), allowFalseStarts: Boolean(room.settings?.allowFalseStarts ?? false), buzzWindowSeconds: Number(room.settings?.buzzWindowSeconds ?? 8), answerWindowSeconds: Number(room.settings?.answerWindowSeconds ?? 45), answerRevealSeconds: Number(room.settings?.answerRevealSeconds ?? 5), wrongAnswerPenalty: Boolean(room.settings?.wrongAnswerPenalty ?? true) });
+    setDraftDubbingSettings({ performanceMode: String(room.settings?.performanceMode ?? "sequential"), participationMode: String(room.settings?.participationMode ?? "by-line"), allowDuplicateRoles: Boolean(room.settings?.allowDuplicateRoles ?? false), maxRetakes: Number(room.settings?.maxRetakes ?? 3) });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftGameId(room.gameId);
     setDraftPresetId(room.presetId ?? "");
@@ -825,7 +839,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       }));
     }
     if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({questionSelectionSeconds:Number(d.questionSelectionSeconds??20),allowFalseStarts:Boolean(d.allowFalseStarts??false),buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),answerRevealSeconds:Number(d.answerRevealSeconds??5),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
-    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line"),allowPvp:Boolean(d.allowPvp??false),allowDuplicateRoles:Boolean(d.allowDuplicateRoles??false),maxRetakes:Number(d.maxRetakes??3)}); }
+    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line"),allowDuplicateRoles:Boolean(d.allowDuplicateRoles??false),maxRetakes:Number(d.maxRetakes??3)}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -989,8 +1003,26 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "jeopardy.bid" | "jeopardy.host.closeBidding" | "jeopardy.secret.pass" | "jeopardy.answer.submit" | "jeopardy.host.grade" | "jeopardy.select" | "jeopardy.host.pause" | "jeopardy.host.resume" | "jeopardy.host.skip" | "jeopardy.host.score" | "jeopardy.host.openBuzzer" | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit" | "dubbing.host.next" | "dubbing.host.finish" | "dubbing.host.pause" | "dubbing.host.resume", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
+    const commandId = createCommandId();
+    const submit = (expectedVersion: number) => api(`/api/v1/rooms/${code}/commands`, {
+      method: "POST", body: JSON.stringify({ commandId, expectedVersion, commandType, payload })
+    });
     try {
-      await api(`/api/v1/rooms/${code}/commands`, { method: "POST", body: JSON.stringify({ commandId: createCommandId(), expectedVersion: session.version, commandType, payload }) });
+      let expectedVersion = session.version;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await submit(expectedVersion);
+          break;
+        } catch (commandError) {
+          const isVersionConflict = commandError instanceof Error && commandError.message === "game.version_conflict";
+          if (!commandType.startsWith("dubbing.") || !isVersionConflict || attempt === 2) throw commandError;
+          // Parallel takes and role selections can race. Retry with the latest
+          // authoritative version while keeping the same idempotency key.
+          await refresh();
+          const latest = await api<{ version: number }>(`/api/v1/rooms/${code}/game`);
+          expectedVersion = latest.version;
+        }
+      }
       await refresh();
     } catch (e) { setError(prettyError(e)); await refresh().catch(() => undefined); } finally { setBusy(false); }
   };
@@ -1018,7 +1050,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
   const jeopardyRolesReady = room.members.filter(member => !member.isBigScreen).filter(member => member.gameRole === "host").length === 1 && room.members.filter(member => !member.isBigScreen && member.gameRole === "player").length >= 1;
-   const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" && draftGameId !== "jeopardy" || draftContentPackIds.length > 0) && (draftGameId !== "jeopardy" || jeopardyRolesReady);
+   const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" && draftGameId !== "jeopardy" || draftContentPackIds.length > 0) && (draftGameId !== "dubbing" || draftContentPackIds.length === 1) && (draftGameId !== "jeopardy" || jeopardyRolesReady);
   if (active && room.gameId === "alias") {
     return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
       <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>
@@ -1081,7 +1113,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
           <div className="activity-facts"><span>{room.minimumPlayers}–{room.maximumPlayers} игроков</span><span>{selectedActivityPreset?.displayName ?? "Стандартные правила"}</span></div>
           {currentPackTitles.length > 0 && <div className="activity-selected-packs"><small>ВЫБРАННЫЕ ПАКИ</small>{room.contentPacks?.map(pack=>{const item=availablePacks.find(value=>value.id===pack.contentId);return <div className="activity-selected-pack-row" key={pack.contentId}><span>{pack.title}</span>{account?.authenticated && item && !ownedPackIds.includes(item.id) && <button type="button" onClick={()=>{setReportingPack(item);setReportReason("inappropriate");setReportDetails("");}}><Flag size={12}/> Пожаловаться</button>}</div>;})}</div>}
         </div>
-        {isHost && (draftGameId === "alias" || draftGameId === "quiz" || draftGameId === "jeopardy") && <div className="activity-card-actions">
+        {isHost && (draftGameId === "alias" || draftGameId === "quiz" || draftGameId === "jeopardy" || draftGameId === "dubbing") && <div className="activity-card-actions">
           <button className="button secondary lobby-open-settings" onClick={()=>setSettingsOpen(true)}><SlidersHorizontal size={17}/> Настройки игры</button>
         </div>}
       </section>
@@ -1182,11 +1214,11 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
             {draftGameId==="dubbing" && <div className="qs">
               <div className="qs-col"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
                 <label className="qs-field"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
-                <label className="qs-field"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий вызывает</option><option value="by-role">По ролям · игроки выбирают в комнате</option></select></label>
+                <label className="qs-field"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий выдаёт следующую</option><option value="by-role">По персонажам · участники выбирают роли</option></select></label>
               </section></div>
               <div className="qs-col"><section className="qs-card"><div className="qs-title">Дополнительные правила</div>
-                <label className="qs-row"><span className="qs-text"><strong>Дублировать роли</strong><small>Несколько игроков могут озвучивать одного персонажа.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowDuplicateRoles} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowDuplicateRoles:e.target.checked}));draftsDirty.current=true;}}/></label>
-                <label className="qs-row"><span className="qs-text"><strong>PvP · соревновательный режим</strong><small>Подготовка к оценке и сравнению дублей.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowPvp} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowPvp:e.target.checked}));draftsDirty.current=true;}}/></label>
+                <label className="qs-row"><span className="qs-text"><strong>Один персонаж — несколько игроков</strong><small>Несколько участников могут выбрать одного персонажа. Один участник в любом случае может взять сразу несколько ролей.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowDuplicateRoles} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowDuplicateRoles:e.target.checked}));draftsDirty.current=true;}}/></label>
+                
                 <label className="qs-field"><span>Количество переозвучек</span><div className="qs-input"><input type="number" min={0} max={10} value={draftDubbingSettings.maxRetakes} onChange={e=>{setDraftDubbingSettings(v=>({...v,maxRetakes:Number(e.target.value)}));draftsDirty.current=true;}}/><em>раз</em></div></label>
               </section></div>
             </div>}
@@ -1273,7 +1305,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
           <label className="field"><span>АКТИВНОСТЬ</span><select value={draftGameId} disabled={busy} onChange={e => { const next = games.find(game => game.definition.gameId === e.target.value); setDraftGameId(e.target.value); setDraftPresetId(next?.presets[0]?.presetId ?? ""); setDraftContentPackIds([]); if (next?.presets[0]) { setDraftHostParticipates(next.presets[0].hostParticipatesAsPlayer); if (next.definition.gameId === "quiz") { const defaults = next.presets[0].defaultSettings ?? {}; setDraftQuizSettings({ questionTimeSeconds: Number(defaults.questionTimeSeconds ?? 20), pointsPerQuestion: Number(defaults.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(defaults.shuffleQuestions ?? true), speedBonusEnabled: Boolean(defaults.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(defaults.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(defaults.streakBonusEnabled ?? true), streakBonusEvery: Number(defaults.streakBonusEvery ?? 3), streakBonusPoints: Number(defaults.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(defaults.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(defaults.nextQuestionDelaySeconds ?? 5) }); } if (next.definition.gameId === "whoami") { const defaults = next.presets[0].defaultSettings ?? {}; setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) }); } } }}>{
             games.map(game => <option key={game.definition.gameId} value={game.definition.gameId}>{game.definition.displayName}</option>)
           }</select></label>
-          {compatiblePacks.length > 0 && <div className="activity-pack-options"><span>ПАКИ КОНТЕНТА</span>{compatiblePacks.map(pack => <label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e => setDraftContentPackIds(current => draftGameId === "whoami" || draftGameId === "jeopardy" ? (e.target.checked ? [pack.id] : []) : e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>{pack.title}</label>)}</div>}
+          {compatiblePacks.length > 0 && <div className="activity-pack-options"><span>{draftGameId === "dubbing" ? "СЦЕНА" : "ПАКИ КОНТЕНТА"}</span>{compatiblePacks.map(pack => <label key={pack.id}><input type="checkbox" checked={draftContentPackIds.includes(pack.id)} onChange={e => setDraftContentPackIds(current => draftGameId === "whoami" || draftGameId === "jeopardy" || draftGameId === "dubbing" ? (e.target.checked ? [pack.id] : []) : e.target.checked ? [...current, pack.id] : current.filter(id => id !== pack.id))}/>{pack.title}</label>)}</div>}
           {selectedActivity?.definition.supportedContentTypeIds?.length && !compatiblePacks.length && <small className="lobby-help">Нет доступных паков этого типа в аккаунте владельца.</small>}
           <button className="button secondary wide" disabled={busy || !selectedActivityPreset} onClick={() => void saveActivity()}>{busy ? <LoaderCircle className="spin" size={15}/> : <Check size={15}/>} Применить активность</button>
         </div>

@@ -1,0 +1,155 @@
+using System.Text.Json;
+using OkParty.Contracts.Games;
+using OkParty.Games.Dubbing;
+using Xunit;
+
+namespace OkParty.Infrastructure.Tests;
+
+public sealed class DubbingGameModuleTests
+{
+    private static readonly Guid VideoId = Guid.Parse("d8db47c1-7ec8-4e3a-8cb9-7b84d1dbd131");
+    private static readonly GameContentPackSnapshot ScenePack = new(
+        Guid.NewGuid(), "dubbing.scenes", 1, 1, "Тестовая сцена",
+        JsonDocument.Parse($$"""
+        {
+          "scene": {
+            "id": "scene-1",
+            "title": "Тестовая сцена",
+            "video": { "mediaAssetId": "{{VideoId}}" },
+            "roles": [
+              { "id": "role-a", "name": "Персонаж 1" },
+              { "id": "role-b", "name": "Персонаж 2" }
+            ],
+            "lines": [
+              { "id": "line-a", "roleId": "role-a", "text": "Первая реплика", "startMs": 0, "endMs": 1200 },
+              { "id": "line-b", "roleId": "role-b", "text": "Вторая реплика", "startMs": 1300, "endMs": 2500 }
+            ]
+          }
+        }
+        """).RootElement.Clone());
+
+    [Fact]
+    public void ValidateSetup_AcceptsParallelByRoleAndRetakeSettings()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"parallel","participationMode":"by-role","allowDuplicateRoles":true,"maxRetakes":5}""");
+
+        var result = module.ValidateSetup(
+            new GameSetupRequest("studio", 3, false, settings.RootElement),
+            Assert.Single(module.GetPresets()));
+
+        Assert.True(result.IsValid);
+        Assert.Equal("parallel", result.NormalizedSettings.GetProperty("performanceMode").GetString());
+        Assert.Equal("by-role", result.NormalizedSettings.GetProperty("participationMode").GetString());
+        Assert.True(result.NormalizedSettings.GetProperty("allowDuplicateRoles").GetBoolean());
+        Assert.Equal(5, result.NormalizedSettings.GetProperty("maxRetakes").GetInt32());
+    }
+
+    [Fact]
+    public void ByRoleSequentialMode_RoutesEachLineToItsAssignedCharacterOwner()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"sequential","participationMode":"by-role","allowDuplicateRoles":false,"maxRetakes":3}""");
+        var now = DateTimeOffset.UtcNow;
+        var started = module.Start(new GameStartContext("room", [
+            new GameParticipant("p1", "Первый"),
+            new GameParticipant("p2", "Второй")
+        ], now, [ScenePack]), settings.RootElement);
+        Assert.True(started.Accepted);
+
+        using var firstRoles = JsonDocument.Parse("""{"roleIds":["role-a"]}""");
+        var selectedFirst = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "p1", "select-a", 1, now),
+            "dubbing.roles.select", firstRoles.RootElement);
+        Assert.True(selectedFirst.Accepted);
+
+        using var secondRoles = JsonDocument.Parse("""{"roleIds":["role-b"]}""");
+        var selectedSecond = module.HandleCommand(selectedFirst.State,
+            new GameCommandContext("room", "session", "p2", "select-b", 2, now),
+            "dubbing.roles.select", secondRoles.RootElement);
+        Assert.True(selectedSecond.Accepted);
+
+        using var empty = JsonDocument.Parse("{}");
+        var begun = module.HandleCommand(selectedSecond.State,
+            new GameCommandContext("room", "session", "host", "begin", 3, now, "Host"),
+            "dubbing.host.begin", empty.RootElement);
+        Assert.True(begun.Accepted);
+        Assert.Equal(0, begun.State.GetProperty("activeMemberIndex").GetInt32());
+
+        var next = module.HandleCommand(begun.State,
+            new GameCommandContext("room", "session", "host", "next", 4, now, "Host"),
+            "dubbing.host.next", empty.RootElement);
+        Assert.True(next.Accepted);
+        Assert.Equal(1, next.State.GetProperty("activeMemberIndex").GetInt32());
+        Assert.Equal(1, next.State.GetProperty("activeLineIndex").GetInt32());
+    }
+
+    [Fact]
+    public void OneParticipantCanSelectMultipleCharacterRoles()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"sequential","participationMode":"by-role","allowDuplicateRoles":false,"maxRetakes":3}""");
+        var now = DateTimeOffset.UtcNow;
+        var started = module.Start(new GameStartContext("room", [
+            new GameParticipant("p1", "Актёр"),
+            new GameParticipant("p2", "Второй участник")
+        ], now, [ScenePack]), settings.RootElement);
+        using var bothRoles = JsonDocument.Parse("""{"roleIds":["role-a","role-b"]}""");
+
+        var selected = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "p1", "select-both", 1, now),
+            "dubbing.roles.select", bothRoles.RootElement);
+
+        Assert.True(selected.Accepted);
+        Assert.Equal(2, selected.State.GetProperty("members")[0].GetProperty("roleIds").GetArrayLength());
+    }
+
+    [Fact]
+    public void RoleSelectionRequiresEverySpeakingCharacterToHaveAnActor()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"sequential","participationMode":"by-role","allowDuplicateRoles":false,"maxRetakes":3}""");
+        var now = DateTimeOffset.UtcNow;
+        var started = module.Start(new GameStartContext("room", [
+            new GameParticipant("p1", "Актёр")
+        ], now, [ScenePack]), settings.RootElement);
+        using var onlyFirstRole = JsonDocument.Parse("""{"roleIds":["role-a"]}""");
+        var selected = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "p1", "select-a", 1, now),
+            "dubbing.roles.select", onlyFirstRole.RootElement);
+        using var empty = JsonDocument.Parse("{}");
+
+        var begin = module.HandleCommand(selected.State,
+            new GameCommandContext("room", "session", "host", "begin", 2, now, "Host"),
+            "dubbing.host.begin", empty.RootElement);
+
+        Assert.False(begin.Accepted);
+        Assert.Equal("dubbing.roles_not_assigned", begin.ErrorCode);
+    }
+
+    [Fact]
+    public void SceneContent_AcceptsSeparateDialogueAndBackgroundStems()
+    {
+        var contentType = new DubbingScenesContentType();
+        using var payload = JsonDocument.Parse($$"""
+        {
+          "scene": {
+            "id": "scene-1",
+            "title": "Сцена со звуком",
+            "video": { "mediaAssetId": "{{VideoId}}" },
+            "audio": {
+              "background": { "mediaAssetId": "9f876e4b-0e3d-4a4e-88d9-69c2cc7a7e35" },
+              "dialogue": { "mediaAssetId": "e71b1d95-3a62-44a5-a130-2f80cdbff9c1" },
+              "backgroundVolume": 0.75
+            },
+            "roles": [{ "id": "role-a", "name": "Персонаж 1" }],
+            "lines": [{ "id": "line-a", "roleId": "role-a", "text": "Тест", "startMs": 0, "endMs": 1000 }]
+          }
+        }
+        """);
+
+        var result = contentType.Validate(payload.RootElement, 1);
+
+        Assert.True(result.IsValid);
+    }
+}

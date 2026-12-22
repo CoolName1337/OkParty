@@ -69,7 +69,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         var members = context.Participants.Select(x => new Member(x.MemberId, x.DisplayName, [], 0, 0, [])).ToArray();
         var state = new State("role-selection", scenes, members, 0, 0, 0, null,
             String(settings, "performanceMode", "sequential"), String(settings, "participationMode", "by-line"),
-            BoolValue(settings, "allowPvp"), BoolValue(settings, "allowDuplicateRoles"),
+            BoolValue(settings, "allowDuplicateRoles"),
             IntValue(settings, "maxRetakes", 3), false, null);
         return new(true, null, JsonSerializer.SerializeToElement(state, Json),
             [new("dubbing.started", JsonSerializer.SerializeToElement(new { players = members.Length, scenes = scenes.Length }))]);
@@ -119,9 +119,16 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         if (commandType == "dubbing.host.begin")
         {
             if (current.Phase != "role-selection") return Reject(state, "dubbing.cannot_begin");
-            if (current.ParticipationMode == "by-role" && current.Members.Any(x => x.RoleIds.Length == 0))
+            var firstLine = current.Scenes[current.SceneIndex].Lines[0];
+            if (current.ParticipationMode == "by-role" &&
+                current.Scenes[current.SceneIndex].Lines.Select(x => x.RoleId).Distinct(StringComparer.Ordinal)
+                    .Any(roleId => !current.Members.Any(member => member.RoleIds.Contains(roleId, StringComparer.Ordinal))))
                 return Reject(state, "dubbing.roles_not_assigned");
-            return Accept(current with { Phase = "recording", ActiveMemberIndex = 0, ActiveLineIndex = 0 }, "dubbing.recording_started");
+            var firstMember = current.ParticipationMode == "by-role"
+                ? FindEligibleMemberIndex(current.Members, firstLine, 0)
+                : 0;
+            if (firstMember < 0) return Reject(state, "dubbing.roles_not_assigned");
+            return Accept(current with { Phase = "recording", ActiveMemberIndex = firstMember, ActiveLineIndex = 0 }, "dubbing.recording_started");
         }
 
         if (commandType == "dubbing.recording.submit")
@@ -161,8 +168,19 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             if (current.Phase != "recording") return Reject(state, "dubbing.not_recording");
             var lineCount = current.Scenes[current.SceneIndex].Lines.Length;
             if (current.ActiveLineIndex + 1 < lineCount)
-                return Accept(current with { ActiveLineIndex = current.ActiveLineIndex + 1,
-                    ActiveMemberIndex = current.PerformanceMode == "sequential" ? (current.ActiveMemberIndex + 1) % current.Members.Length : current.ActiveMemberIndex }, "dubbing.line_advanced");
+            {
+                var nextLineIndex = current.ActiveLineIndex + 1;
+                var nextMemberIndex = current.ActiveMemberIndex;
+                if (current.PerformanceMode == "sequential")
+                {
+                    nextMemberIndex = current.ParticipationMode == "by-role"
+                        ? FindEligibleMemberIndex(current.Members, current.Scenes[current.SceneIndex].Lines[nextLineIndex],
+                            (current.ActiveMemberIndex + 1) % current.Members.Length)
+                        : (current.ActiveMemberIndex + 1) % current.Members.Length;
+                    if (nextMemberIndex < 0) return Reject(state, "dubbing.roles_not_assigned");
+                }
+                return Accept(current with { ActiveLineIndex = nextLineIndex, ActiveMemberIndex = nextMemberIndex }, "dubbing.line_advanced");
+            }
             if (current.SceneIndex + 1 < current.Scenes.Length)
                 return Accept(current with { SceneIndex = current.SceneIndex + 1, ActiveLineIndex = 0, ActiveMemberIndex = 0 }, "dubbing.scene_advanced");
             return Accept(current with { Phase = "completed", CompletedAt = context.ReceivedAt }, "dubbing.completed");
@@ -195,18 +213,29 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         return JsonSerializer.SerializeToElement(new
         {
             current.Phase, current.SceneIndex, current.ActiveLineIndex, current.ActiveMemberIndex,
-            current.PerformanceMode, current.ParticipationMode, current.Paused,
-            scene = new { scene.Id, scene.Title, scene.Video, roles = scene.Roles, lines = visibleLines },
+            current.PerformanceMode, current.ParticipationMode, current.AllowDuplicateRoles, current.MaxRetakes, current.Paused,
+            scene = new { scene.Id, scene.Title, scene.Video, audio = scene.Audio, roles = scene.Roles, lines = visibleLines },
             scenes = current.Phase == "completed"
-                ? current.Scenes.Select((item, index) => new { index, item.Id, item.Title, item.Video, roles = item.Roles, lines = item.Lines }).ToArray()
+                ? current.Scenes.Select((item, index) => new { index, item.Id, item.Title, item.Video, audio = item.Audio, roles = item.Roles, lines = item.Lines }).ToArray()
                 : null,
             activeLine = canSeeActiveLine ? activeLine : null,
-            members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.MemberId == viewer.MemberId || isBigScreen || isHost ? x.RoleIds : Array.Empty<string>() }),
+            members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.RoleIds }),
             progress,
             myRecordings = me?.Recordings ?? [],
             recordings = current.Phase == "completed" ? current.Members.SelectMany(x => x.Recordings.Select(r => new { memberId = x.MemberId, x.DisplayName, r.LineId, r.MediaAssetId, r.DurationMs })) : null,
             results = current.Phase == "completed" ? progress.OrderByDescending(x => x.percentage).ToArray() : null
         }, Json);
+    }
+
+    private static int FindEligibleMemberIndex(Member[] members, Line line, int startIndex)
+    {
+        if (members.Length == 0) return -1;
+        for (var offset = 0; offset < members.Length; offset++)
+        {
+            var index = (startIndex + offset) % members.Length;
+            if (members[index].RoleIds.Contains(line.RoleId, StringComparer.Ordinal)) return index;
+        }
+        return -1;
     }
 
     private static GameCommandResult Accept(State state, string eventName) =>
@@ -247,6 +276,8 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
                 line.GetProperty("text").GetString()!,
                 line.TryGetProperty("startMs", out var start) && start.TryGetInt32(out var s) ? s : 0,
                 line.TryGetProperty("endMs", out var end) && end.TryGetInt32(out var e) ? e : 0))
+            .OrderBy(line => line.StartMs)
+            .ThenBy(line => line.EndMs)
             .ToArray();
         return new Scene(
             scene.GetProperty("id").GetString()!,
@@ -254,16 +285,19 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             scene.TryGetProperty("video", out var video)
                 ? video.Clone()
                 : JsonDocument.Parse("{}").RootElement.Clone(),
+            scene.TryGetProperty("audio", out var audio)
+                ? audio.Clone()
+                : null,
             roles,
             lines);
     }
 
     private sealed record Role(string Id, string Name);
     private sealed record Line(string Id, string RoleId, string Text, int StartMs, int EndMs);
-    private sealed record Scene(string Id, string Title, JsonElement Video, Role[] Roles, Line[] Lines);
+    private sealed record Scene(string Id, string Title, JsonElement Video, JsonElement? Audio, Role[] Roles, Line[] Lines);
     private sealed record Recording(string Id, Guid MediaAssetId, string LineId, int DurationMs, DateTimeOffset SubmittedAt);
     private sealed record Member(string MemberId, string DisplayName, string[] RoleIds, int CompletedLines, int Score, Recording[] Recordings = null!);
     private sealed record State(string Phase, Scene[] Scenes, Member[] Members, int SceneIndex, int ActiveLineIndex,
         int ActiveMemberIndex, DateTimeOffset? CompletedAt, string PerformanceMode, string ParticipationMode,
-        bool AllowPvp, bool AllowDuplicateRoles, int MaxRetakes, bool Paused, string? Reserved = null);
+        bool AllowDuplicateRoles, int MaxRetakes, bool Paused, string? Reserved = null);
 }

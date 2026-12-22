@@ -5,7 +5,7 @@ import MediaAssetPicker from "./MediaAssetPicker";
 
 type LineDraft = { id: string; roleId: string; text: string; startMs: number; endMs: number };
 type RoleDraft = { id: string; name: string };
-type SceneDraft = { id: string; title: string; video: MediaAssetReference[]; roles: RoleDraft[]; lines: LineDraft[] };
+type SceneDraft = { id: string; title: string; video: MediaAssetReference[]; backgroundAudio: MediaAssetReference[]; dialogueAudio: MediaAssetReference[]; backgroundVolume: number; roles: RoleDraft[]; lines: LineDraft[] };
 type DubbingDocument = { item: ContentItem; payload: { scene?: any; scenes?: any[] } };
 
 const id = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
@@ -15,6 +15,9 @@ const blankScene = (): SceneDraft => {
     id: id(),
     title: "Новая сцена",
     video: [],
+    backgroundAudio: [],
+    dialogueAudio: [],
+    backgroundVolume: 0.85,
     roles: [{ id: roleId, name: "Персонаж 1" }],
     lines: [{ id: id(), roleId, text: "", startMs: 0, endMs: 1500 }]
   };
@@ -82,6 +85,9 @@ export default function DubbingContentStudio({
           id: saved.id,
           title: saved.title ?? document.item.title,
           video: [{ mediaAssetId: saved.video.mediaAssetId, contentType: "video/mp4", fileName: "Исходное видео" }],
+          backgroundAudio: (saved.audio?.background?.mediaAssetId ?? saved.audio?.backgroundMediaAssetId) ? [{ mediaAssetId: saved.audio?.background?.mediaAssetId ?? saved.audio?.backgroundMediaAssetId, contentType: "audio/wav", fileName: "Фон / музыка / эффекты" }] : [],
+          dialogueAudio: (saved.audio?.dialogue?.mediaAssetId ?? saved.audio?.dialogueMediaAssetId) ? [{ mediaAssetId: saved.audio?.dialogue?.mediaAssetId ?? saved.audio?.dialogueMediaAssetId, contentType: "audio/wav", fileName: "Оригинальные голоса" }] : [],
+          backgroundVolume: Number(saved.audio?.backgroundVolume ?? 0.85),
           roles: saved.roles ?? [],
           lines: (saved.lines ?? []).map((line: LineDraft) => ({ ...line }))
         });
@@ -163,6 +169,11 @@ export default function DubbingContentStudio({
           id: scene.id,
           title: title.trim(),
           video: { mediaAssetId: scene.video[0].mediaAssetId },
+          audio: {
+            background: scene.backgroundAudio[0] ? { mediaAssetId: scene.backgroundAudio[0].mediaAssetId } : null,
+            dialogue: scene.dialogueAudio[0] ? { mediaAssetId: scene.dialogueAudio[0].mediaAssetId } : null,
+            backgroundVolume: scene.backgroundVolume
+          },
           roles: scene.roles,
           lines: scene.lines
         }
@@ -253,6 +264,19 @@ export default function DubbingContentStudio({
                 <div className="dubbing-playback-time"><Clock3 size={13}/>{(playbackMs / 1000).toFixed(2)} сек <span>/</span> {(durationMs / 1000).toFixed(2)} сек</div>
               </div>
             )}
+            <div className="dubbing-audio-stems">
+              <section className="dubbing-audio-stem-card">
+                <div><strong>Фон, музыка и эффекты</strong><small>Отдельная дорожка без исходных голосов, целиком от нулевого таймкода и синхронно с видео. Именно она сохранится в финальном видео.</small></div>
+                <MediaAssetPicker value={scene.backgroundAudio} maxFiles={1} disabled={busy} onChange={backgroundAudio => patchScene({ backgroundAudio })}/>
+                <label className="dubbing-volume-control"><span>Громкость фона <b>{Math.round(scene.backgroundVolume * 100)}%</b></span><input type="range" min={0} max={1.5} step={0.05} value={scene.backgroundVolume} onChange={event => patchScene({ backgroundVolume: Number(event.target.value) })}/></label>
+                {!scene.backgroundAudio.length && <small className="dubbing-audio-warning">Фоновая дорожка не добавлена: в результате останутся только новые голоса. Исходную смешанную аудиодорожку не используем, чтобы не вернуть оригинальные диалоги.</small>}
+              </section>
+              <section className="dubbing-audio-stem-card">
+                <div><strong>Оригинальные голоса (для сверки)</strong><small>Не попадут в итоговый микс. Можно загрузить отдельно выделенную дорожку диалогов для reference.</small></div>
+                <MediaAssetPicker value={scene.dialogueAudio} maxFiles={1} disabled={busy} onChange={dialogueAudio => patchScene({ dialogueAudio })}/>
+                <small className="dubbing-audio-note">Автоматическое AI-разделение исходного видео пока не подключено. Экспортируй обе дорожки из аудиоредактора в WAV 48 kHz, одинаковой длины и с началом ровно в 0:00.</small>
+              </section>
+            </div>
             <div className="dubbing-role-editor">
               <div className="dubbing-section-heading"><div><span>02</span><strong>Персонажи</strong></div><button type="button" className="button secondary" onClick={addRole} disabled={scene.roles.length >= 32}><Plus size={14}/> Добавить</button></div>
               {scene.roles.map(role => (
