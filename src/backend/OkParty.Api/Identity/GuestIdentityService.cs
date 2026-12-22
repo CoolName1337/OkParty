@@ -21,12 +21,46 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IHostEnvir
         if (!string.IsNullOrWhiteSpace(token))
         {
             var existing = await FindAsync(token, ct);
-            if (existing is not null)
-            {
-                return existing;
-            }
+            if (existing is not null) return existing;
         }
 
+        return await CreateAsync(http, ct);
+    }
+
+    /// <summary>
+    /// Revokes only the current browser session when it still points to the
+    /// expected stale identity, then issues a new device-bound guest identity.
+    /// The old identity and all of its data remain intact.
+    /// </summary>
+    public async Task<GuestIdentity> RotateAsync(HttpContext http, string expectedIdentityId, CancellationToken ct)
+    {
+        var token = ReadToken(http);
+        if (!string.IsNullOrWhiteSpace(token) && token.Length is >= 40 and <= 128)
+        {
+            await using var revoke = dataSource.CreateCommand("""
+                UPDATE guest_sessions
+                SET revoked_at = now()
+                WHERE token_hash = @hash
+                  AND identity_id = @identity_id
+                  AND revoked_at IS NULL
+                """);
+            revoke.Parameters.AddWithValue("hash", HashToken(token));
+            revoke.Parameters.AddWithValue("identity_id", expectedIdentityId);
+            await revoke.ExecuteNonQueryAsync(ct);
+        }
+
+        return await CreateAsync(http, ct);
+    }
+
+    public async Task<GuestIdentity?> ResolveAsync(HttpContext http, CancellationToken ct)
+    {
+        var token = ReadToken(http);
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        return await FindAsync(token, ct);
+    }
+
+    private async Task<GuestIdentity> CreateAsync(HttpContext http, CancellationToken ct)
+    {
         var identityId = Guid.NewGuid().ToString("N");
         var newToken = CreateToken();
         var tokenHash = HashToken(newToken);
@@ -57,18 +91,8 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IHostEnvir
         return new GuestIdentity(identityId);
     }
 
-    public async Task<GuestIdentity?> ResolveAsync(HttpContext http, CancellationToken ct)
-    {
-        var token = ReadToken(http);
-        if (string.IsNullOrWhiteSpace(token)) return null;
-
-        var identity = await FindAsync(token, ct);
-        return identity;
-    }
-
     private async Task<GuestIdentity?> FindAsync(string token, CancellationToken ct)
     {
-        // Reject malformed/oversized cookie values before touching the database.
         if (token.Length is < 40 or > 128) return null;
         var hash = HashToken(token);
         await using var command = dataSource.CreateCommand("""
@@ -81,14 +105,11 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IHostEnvir
         return id is null ? null : new GuestIdentity(id);
     }
 
-
     private string? ReadToken(HttpContext http) =>
         http.Request.Cookies[environment.IsDevelopment() ? "okparty_guest_dev" : CookieName];
 
     private void SetCookie(HttpContext http, string token, DateTimeOffset expiresAt)
     {
-        // __Host- cookies require Secure, Path=/ and no Domain attribute.
-        // Development uses a separate cookie name; production always uses Secure, including behind TLS-terminating proxies.
         var secure = !environment.IsDevelopment();
         var name = secure ? CookieName : "okparty_guest_dev";
         http.Response.Cookies.Append(name, token, new CookieOptions
