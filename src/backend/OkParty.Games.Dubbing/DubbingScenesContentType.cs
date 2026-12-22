@@ -82,6 +82,7 @@ public sealed class DubbingScenesContentType : IContentTypeDefinition
                 if (audio.TryGetProperty(key, out var track) && track.ValueKind != JsonValueKind.Null &&
                     (track.ValueKind != JsonValueKind.Object ||
                      !track.TryGetProperty("mediaAssetId", out var trackId) ||
+                     trackId.ValueKind != JsonValueKind.String ||
                      !Guid.TryParse(trackId.GetString(), out _)))
                     return ContentValidationResult.Reject("content.dubbing.audio_invalid");
             foreach (var key in new[] { "backgroundMediaAssetId", "dialogueMediaAssetId" })
