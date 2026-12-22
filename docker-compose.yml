@@ -32,6 +32,30 @@ services:
       retries: 10
     restart: unless-stopped
 
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: okparty-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5000
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=okparty;Username=okparty;Password=okparty
+      ConnectionStrings__Redis: redis:6379,abortConnect=false
+      Media__LocalRoot: /app/data/media
+      Authentication__Google__ClientId: ${Authentication__Google__ClientId:-}
+      Authentication__Google__ClientSecret: ${Authentication__Google__ClientSecret:-}
+    ports:
+      - "5000:5000"
+    volumes:
+      - okparty-media-data:/app/data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     container_name: okparty-postgres-exporter
@@ -96,3 +120,4 @@ volumes:
   okparty-redis-data:
   okparty-prometheus-data:
   okparty-grafana-data:
+  okparty-media-data:
