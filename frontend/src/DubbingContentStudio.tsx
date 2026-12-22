@@ -173,11 +173,10 @@ export default function DubbingContentStudio({
           video.onerror = () => reject(new Error("Не удалось перейти к первому кадру видео."));
         });
       }
-      const width = 480;
-      const height = Math.max(1, Math.round(width * video.videoHeight / Math.max(1, video.videoWidth)));
+      const scale = Math.min(1, 360 / Math.max(1, video.videoWidth), 240 / Math.max(1, video.videoHeight));
       const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = Math.min(height, 480);
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
       const context = canvas.getContext("2d");
       if (!context) return null;
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -212,7 +211,7 @@ export default function DubbingContentStudio({
             title: title.trim(),
             ...(previewImage ? { previewImage } : {}),
             video: { mediaAssetId: scene.video[0].mediaAssetId },
-          audio: {
+            audio: {
             background: scene.backgroundAudio[0] ? { mediaAssetId: scene.backgroundAudio[0].mediaAssetId } : null,
             dialogue: scene.dialogueAudio[0] ? { mediaAssetId: scene.dialogueAudio[0].mediaAssetId } : null,
             backgroundVolume: scene.backgroundVolume
