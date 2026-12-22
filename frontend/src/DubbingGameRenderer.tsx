@@ -285,7 +285,7 @@ export default function DubbingGameRenderer({
         </div> : <small className="dubbing-audio-warning">Сцена пока звучит из исходного видео. Этот смешанный звук нужен только для ориентира и не попадёт в финальный микс. Для сохранения музыки и эффектов добавь отдельный stem фона в конструкторе.</small>}
 
         {active.phase === "role-selection" ? <section className="dubbing-role-panel">
-          <div className="eyebrow">РАСПРЕДЕЛЕНИЕ РОЛЕЙ</div>
+          {active.participationMode === "by-role" ? <div className="eyebrow">РАСПРЕДЕЛЕНИЕ ПЕРСОНАЖЕЙ</div> : <div className="eyebrow">ПОДГОТОВКА СЕССИИ</div>}
           <h2>{active.participationMode === "by-role" ? "Выбери своих персонажей" : "Готовимся к озвучке"}</h2>
           {active.participationMode === "by-role" ? <>
             <p>Отметь одного или нескольких персонажей. Один участник может забрать сразу несколько ролей.</p>
@@ -307,13 +307,13 @@ export default function DubbingGameRenderer({
           </> : <>
             <p>Ведущий будет открывать реплики по очереди. На каждой реплике можно будет записать свой дубль.</p>
           </>}
-          <div className="dubbing-assignment-summary">
+          {active.participationMode === "by-role" && <div className="dubbing-assignment-summary">
             <strong><Users size={15}/> Участники и персонажи</strong>
             {active.members.map(member => {
               const names = member.roleIds.map(id => active.scene.roles.find(role => role.id === id)?.name).filter(Boolean);
               return <div key={member.memberId}><span>{member.displayName}{member.memberId === me.memberId ? " · ты" : ""}</span><small>{names.length ? names.join(", ") : "Роли ещё не выбраны"}</small></div>;
             })}
-          </div>
+          </div>}
           {isHost && <button className="button primary dubbing-begin-button"
             disabled={busy || (active.participationMode === "by-role" && missingRoles.length > 0)}
             onClick={() => send("dubbing.host.begin")}>
