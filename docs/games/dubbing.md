@@ -31,13 +31,18 @@ The server validates the current phase, actor membership, role ownership, line I
 
 ## Media and recording pipeline
 
-The pack stores media asset IDs, never binary data. Source video playback uses the shared media platform. Recording upload, guest-scoped temporary assets, waveform preview, synchronized playback/mixing, pause/seek and downloadable final render require a dedicated session-recording pipeline. The initial module contract accepts a media asset ID after upload; it does not yet implement that upload/render pipeline. This separation is intentional: raw takes and final mixes must not be stored in Redis game state or embedded in PostgreSQL session snapshots.
+The pack stores media asset IDs, never binary data. Source video playback uses the shared media platform. Controller recordings are stored outside the game snapshot in `dubbing_takes`, with room/member/scene/line ownership and a separate object-storage key. Guest users can upload without an OkParty account; upload authorization requires a live Dubbing room membership and recording phase.
 
-## Follow-up implementation
+The controller uses browser `MediaRecorder` with echo cancellation, noise suppression, local preview, and retake support. The server validates the audio container signature, MIME type, file size (20 MB), duration (100 ms–120 s), current scene/line, role assignment and ownership again when the game command is submitted.
 
-- Add guest-authorized recording upload with strict MIME/size/duration limits and short-lived session ownership.
-- Persist take metadata and storage references independently from game state.
-- Add browser MediaRecorder capture, retake/preview, and resumable uploads.
-- Build a deterministic render/mix worker (per-line timeline, source audio ducking, player tracks, codec normalization).
-- Publish render progress over SignalR; provide host pause/seek/playback controls and authorized download URLs.
+After the session is completed, any room member can request a scene render. The API loads the pinned pack version, source video, and latest take per player/line, then invokes FFmpeg to delay and mix voice tracks against the original video timeline. The resulting MP4 is persisted separately in `dubbing_renders`, can be played in the room and downloaded. Configure `Dubbing:FFmpegPath` if the executable is not available as `ffmpeg` on PATH. The API runtime must have FFmpeg with H.264/AAC support installed.
+
+Raw takes and final mixes are not stored in Redis game state or embedded in PostgreSQL session snapshots.
+
+## Remaining follow-up
+
+- Move synchronous scene rendering to a background job with progress events for long videos.
+- Add whole-pack single-file concatenation, waveform editing, and per-line volume controls.
+- Add source-audio ducking and configurable track levels.
 - Add competitive judging/scoring and detailed performance statistics.
+- Add explicit final-render playback controls for pause/seek and persistent links outside the room lifetime.
