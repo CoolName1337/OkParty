@@ -18,7 +18,7 @@ public sealed class JeopardyGameModuleTests
         var catalog = new GameCatalog([_module], [_module], [_module]);
         using var settings = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":false,"buzzWindowSeconds":8,"answerWindowSeconds":15,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""");
 
-        var result = catalog.ValidateSetup("jeopardy", "classic", 2, true, false, settings.RootElement);
+        var result = catalog.ValidateSetup("jeopardy", "classic", 2, true, settings.RootElement);
 
         Assert.False(result.IsValid);
         Assert.Equal("game.host_participation_not_supported", result.ErrorCode);
