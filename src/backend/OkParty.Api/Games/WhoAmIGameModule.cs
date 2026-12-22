@@ -22,7 +22,6 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
     {
         if (request.PlayerCount is < 2 or > 24) return GameSetupValidation.Reject("whoami.player_count_out_of_range");
-        if (request.AllowSpectators) return GameSetupValidation.Reject("game.spectators_not_supported");
         var settings = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Defaults : request.Settings;
         if (settings.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
         var max = 5;

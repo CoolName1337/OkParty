@@ -50,7 +50,6 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
     {
         if (request.PlayerCount is < 2 or > 24) return GameSetupValidation.Reject("quiz.player_count_out_of_range");
-        if (request.AllowSpectators) return GameSetupValidation.Reject("game.spectators_not_supported");
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
