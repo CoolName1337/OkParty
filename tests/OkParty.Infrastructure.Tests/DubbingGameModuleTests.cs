@@ -129,6 +129,31 @@ public sealed class DubbingGameModuleTests
     }
 
     [Fact]
+    public void HostCanNavigateToPreviousLineInSequentialSession()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"sequential","participationMode":"by-line"}""");
+        var now = DateTimeOffset.UtcNow;
+        var started = module.Start(new GameStartContext("room", [
+            new GameParticipant("p1", "Первый"),
+            new GameParticipant("p2", "Второй")
+        ], now, [ScenePack]), settings.RootElement);
+        using var empty = JsonDocument.Parse("{}");
+        var begun = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "host", "begin", 1, now, "Host"),
+            "dubbing.host.begin", empty.RootElement);
+        var next = module.HandleCommand(begun.State,
+            new GameCommandContext("room", "session", "host", "next", 2, now, "Host"),
+            "dubbing.host.next", empty.RootElement);
+        var previous = module.HandleCommand(next.State,
+            new GameCommandContext("room", "session", "host", "previous", 3, now, "Host"),
+            "dubbing.host.previous", empty.RootElement);
+
+        Assert.True(previous.Accepted);
+        Assert.Equal(0, previous.State.GetProperty("activeLineIndex").GetInt32());
+    }
+
+    [Fact]
     public void SceneContent_AcceptsSeparateDialogueAndBackgroundStems()
     {
         var contentType = new DubbingScenesContentType();

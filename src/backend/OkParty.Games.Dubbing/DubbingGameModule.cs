@@ -159,6 +159,22 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
                 [new("dubbing.recording_submitted", JsonSerializer.SerializeToElement(new { memberId = member.MemberId, lineId = targetLine.Id }))]);
         }
 
+        if (commandType == "dubbing.host.previous")
+        {
+            if (current.Phase != "recording") return Reject(state, "dubbing.not_recording");
+            if (current.ActiveLineIndex <= 0) return Reject(state, "dubbing.first_line");
+            var previousLineIndex = current.ActiveLineIndex - 1;
+            var previousMemberIndex = current.ActiveMemberIndex;
+            if (current.PerformanceMode == "sequential")
+            {
+                previousMemberIndex = current.ParticipationMode == "by-role"
+                    ? FindEligibleMemberIndex(current.Members, current.Scenes[current.SceneIndex].Lines[previousLineIndex], 0)
+                    : (current.ActiveMemberIndex - 1 + current.Members.Length) % current.Members.Length;
+                if (previousMemberIndex < 0) return Reject(state, "dubbing.roles_not_assigned");
+            }
+            return Accept(current with { ActiveLineIndex = previousLineIndex, ActiveMemberIndex = previousMemberIndex }, "dubbing.line_rewound");
+        }
+
         if (commandType == "dubbing.host.next")
         {
             if (current.Phase != "recording") return Reject(state, "dubbing.not_recording");
