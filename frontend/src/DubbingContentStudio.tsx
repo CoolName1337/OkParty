@@ -13,17 +13,17 @@ export default function DubbingContentStudio({account,onBack,initialItemId}:{acc
  const [items,setItems]=useState<ContentItem[]>([]),[title,setTitle]=useState(""),[description,setDescription]=useState("");
  const [scenes,setScenes]=useState<SceneDraft[]>([blankScene()]),[editingId,setEditingId]=useState<string|null>(null),[version,setVersion]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const videoRefs=useRef<Record<string,HTMLVideoElement|null>>({});
- const captureTime=(sceneIndex:number,lineId:string,field:"startMs"|"endMs")=>{
-  const scene=scenes[sceneIndex],video=videoRefs.current[scene.id];if(!video)return;
-  const value=Math.max(0,Math.round(video.currentTime*1000));
-  patchScene(sceneIndex,{lines:scene.lines.map(line=>line.id===lineId?{...line,[field]:value}:line)});
- };
  const load=useCallback(async()=>{if(account)setItems((await req<ContentItem[]>("/api/v1/content")).filter(x=>x.contentTypeId==="dubbing.scenes"));},[account]);
  useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:"Ошибка загрузки"));},[load]);
  const reset=()=>{setTitle("");setDescription("");setScenes([blankScene()]);setEditingId(null);setVersion(1);setError("");};
  const edit=async(itemId:string)=>{setBusy(true);try{const doc=await req<{item:ContentItem;payload:{scenes:any[]}}>("/api/v1/content/"+itemId);setEditingId(itemId);setVersion(doc.item.currentVersion);setTitle(doc.item.title);setDescription(doc.item.description??"");setScenes(doc.payload.scenes.map(s=>({...s,video:[{mediaAssetId:s.video.mediaAssetId,contentType:"video/mp4",fileName:"Исходное видео"}]})));}catch(e){setError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setBusy(false);}};
  useEffect(()=>{if(initialItemId&&items.some(x=>x.id===initialItemId))void edit(initialItemId);},[initialItemId,items.length]);
  const patchScene=(si:number,patch:Partial<SceneDraft>)=>setScenes(v=>v.map((s,i)=>i===si?{...s,...patch}:s));
+ const captureTime=(sceneIndex:number,lineId:string,field:"startMs"|"endMs")=>{
+  const scene=scenes[sceneIndex],video=videoRefs.current[scene.id];if(!video)return;
+  const value=Math.max(0,Math.round(video.currentTime*1000));
+  patchScene(sceneIndex,{lines:scene.lines.map(line=>line.id===lineId?{...line,[field]:value}:line)});
+ };
  const save=async()=>{if(!title.trim()){setError("Укажи название пака.");return;}if(scenes.some(s=>!s.title.trim()||!s.video[0]?.mediaAssetId||!s.roles.length||!s.lines.length||s.lines.some(l=>!l.text.trim()||!s.roles.some(r=>r.id===l.roleId)))){setError("Для каждой сцены нужны видео, роли и заполненные реплики с назначенной ролью.");return;}
  const payload={title:title.trim(),description:description.trim()||null,payload:{scenes:scenes.map(s=>({id:s.id,title:s.title.trim(),video:{mediaAssetId:s.video[0].mediaAssetId},roles:s.roles,lines:s.lines}))}};
  setBusy(true);setError("");try{if(editingId)await req("/api/v1/content/"+editingId,{method:"PUT",body:JSON.stringify({...payload,expectedVersion:version})});else await req("/api/v1/content",{method:"POST",body:JSON.stringify({contentTypeId:"dubbing.scenes",...payload})});reset();await load();}catch(e){setError(e instanceof Error?e.message:"Ошибка сохранения");}finally{setBusy(false);}};
