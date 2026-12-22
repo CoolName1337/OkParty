@@ -301,6 +301,13 @@ app.MapGet("/api/v1/auth/google/complete", async (
     var account = await accounts.SignInWithGoogleAsync(
         subject, email, displayName, guest.Id, ct);
 
+    if (!account.GuestIdentityLinked)
+    {
+        app.Logger.LogInformation(
+            "Google sign-in succeeded, but the browser guest identity was already claimed. Rotating device guest session.");
+        await identities.RotateAsync(http, guest.Id, ct);
+    }
+
     var appPrincipal = AccountClaimsFactory.Create(account);
     await http.SignInAsync(
         CookieAuthenticationDefaults.AuthenticationScheme,
