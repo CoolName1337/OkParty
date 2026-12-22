@@ -74,6 +74,12 @@ public sealed class DubbingScenesContentType : IContentTypeDefinition
             !video.TryGetProperty("mediaAssetId", out var mediaId) || !Guid.TryParse(mediaId.GetString(), out _))
             return ContentValidationResult.Reject("content.dubbing.video_required");
 
+        if (scene.TryGetProperty("previewImage", out var previewImage) &&
+            (previewImage.ValueKind != JsonValueKind.String ||
+             !previewImage.GetString()!.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal) ||
+             previewImage.GetString()!.Length > 180_000))
+            return ContentValidationResult.Reject("content.dubbing.preview_invalid");
+
         if (scene.TryGetProperty("audio", out var audio))
         {
             if (audio.ValueKind != JsonValueKind.Object)
