@@ -488,8 +488,6 @@ public static class PostgresDatabase
                 id uuid PRIMARY KEY,
                 room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
                 member_id text NOT NULL,
-                scene_index integer NOT NULL CHECK (scene_index >= 0),
-                line_id varchar(120) NOT NULL,
                 storage_key text NOT NULL UNIQUE,
                 original_file_name varchar(180) NOT NULL,
                 content_type varchar(120) NOT NULL,
@@ -500,6 +498,23 @@ public static class PostgresDatabase
             );
             CREATE INDEX ix_dubbing_takes_room_member
                 ON dubbing_takes (room_id, member_id, created_at DESC);
+            CREATE INDEX ix_dubbing_takes_room_created
+                ON dubbing_takes (room_id, created_at);
+            """;
+        await using var checkDubbing = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 7)", connection, transaction);
+        var dubbingApplied = (bool)(await checkDubbing.ExecuteScalarAsync(cancellationToken))!;
+        if (!dubbingApplied)
+        {
+            await using var dubbingMigration = new NpgsqlCommand(dubbingSql, connection, transaction);
+            await dubbingMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordDubbing = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (7)", connection, transaction);
+            await recordDubbing.ExecuteNonQueryAsync(cancellationToken);
+        }
+        const string dubbingCompositionSql = """
+            ALTER TABLE dubbing_takes
+                ADD COLUMN scene_index integer NOT NULL DEFAULT 0 CHECK (scene_index >= 0),
+                ADD COLUMN line_id varchar(120) NOT NULL DEFAULT '';
+            DROP INDEX IF EXISTS ix_dubbing_takes_room_created;
             CREATE INDEX ix_dubbing_takes_room_scene_line
                 ON dubbing_takes (room_id, scene_index, line_id, created_at DESC);
             CREATE TABLE dubbing_renders (
@@ -513,14 +528,14 @@ public static class PostgresDatabase
                 UNIQUE (room_id, scene_index)
             );
             """;
-        await using var checkDubbing = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 7)", connection, transaction);
-        var dubbingApplied = (bool)(await checkDubbing.ExecuteScalarAsync(cancellationToken))!;
-        if (!dubbingApplied)
+        await using var checkDubbingComposition = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 8)", connection, transaction);
+        var dubbingCompositionApplied = (bool)(await checkDubbingComposition.ExecuteScalarAsync(cancellationToken))!;
+        if (!dubbingCompositionApplied)
         {
-            await using var dubbingMigration = new NpgsqlCommand(dubbingSql, connection, transaction);
-            await dubbingMigration.ExecuteNonQueryAsync(cancellationToken);
-            await using var recordDubbing = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (7)", connection, transaction);
-            await recordDubbing.ExecuteNonQueryAsync(cancellationToken);
+            await using var dubbingCompositionMigration = new NpgsqlCommand(dubbingCompositionSql, connection, transaction);
+            await dubbingCompositionMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordDubbingComposition = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (8)", connection, transaction);
+            await recordDubbingComposition.ExecuteNonQueryAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
     }
