@@ -126,4 +126,30 @@ public sealed class DubbingGameModuleTests
         Assert.False(begin.Accepted);
         Assert.Equal("dubbing.roles_not_assigned", begin.ErrorCode);
     }
+
+    [Fact]
+    public void SceneContent_AcceptsSeparateDialogueAndBackgroundStems()
+    {
+        var contentType = new DubbingScenesContentType();
+        using var payload = JsonDocument.Parse($$"""
+        {
+          "scene": {
+            "id": "scene-1",
+            "title": "Сцена со звуком",
+            "video": { "mediaAssetId": "{{VideoId}}" },
+            "audio": {
+              "background": { "mediaAssetId": "9f876e4b-0e3d-4a4e-88d9-69c2cc7a7e35" },
+              "dialogue": { "mediaAssetId": "e71b1d95-3a62-44a5-a130-2f80cdbff9c1" },
+              "backgroundVolume": 0.75
+            },
+            "roles": [{ "id": "role-a", "name": "Персонаж 1" }],
+            "lines": [{ "id": "line-a", "roleId": "role-a", "text": "Тест", "startMs": 0, "endMs": 1000 }]
+          }
+        }
+        """);
+
+        var result = contentType.Validate(payload.RootElement, 1);
+
+        Assert.True(result.IsValid);
+    }
 }
