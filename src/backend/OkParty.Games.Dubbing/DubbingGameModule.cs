@@ -9,15 +9,13 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement Defaults = JsonDocument.Parse("""
-    {"performanceMode":"sequential","participationMode":"by-line","allowPvp":false,"allowDuplicateRoles":false,"maxRetakes":3}
+    {"performanceMode":"sequential","participationMode":"by-line","allowPvp":false}
     """).RootElement.Clone();
     private static readonly JsonElement Schema = JsonDocument.Parse("""
     {"type":"object","additionalProperties":false,"properties":{
       "performanceMode":{"enum":["sequential","parallel"]},
       "participationMode":{"enum":["by-line","by-role"]},
-      "allowPvp":{"type":"boolean"},
-      "allowDuplicateRoles":{"type":"boolean"},
-      "maxRetakes":{"type":"integer","minimum":0,"maximum":10}
+      "allowPvp":{"type":"boolean"}
     }}
     """).RootElement.Clone();
 
@@ -32,7 +30,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
-        new("studio", "Студия дубляжа", "Совместная озвучка сцен.", 1, 16, false, Defaults, Schema)
+        new("studio", "Студия дубляжа", "Совместная озвучка сцен.", 1, 16, true, Defaults, Schema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
@@ -47,13 +45,12 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         {
             if (!new[] { "performanceMode", "participationMode", "allowPvp", "allowDuplicateRoles", "maxRetakes" }.Contains(p.Name, StringComparer.Ordinal))
                 return GameSetupValidation.Reject("game.settings_unknown_property");
-            merged[p.Name] = JsonNode.Parse(p.Value.GetRawText());
+            if (p.Name is not ("allowDuplicateRoles" or "maxRetakes")) merged[p.Name] = JsonNode.Parse(p.Value.GetRawText());
         }
         var normalized = JsonSerializer.SerializeToElement(merged);
         if (!TextChoice(normalized, "performanceMode", "sequential", "parallel") ||
             !TextChoice(normalized, "participationMode", "by-line", "by-role") ||
-            !Bool(normalized, "allowPvp") || !Bool(normalized, "allowDuplicateRoles") ||
-            !Int(normalized, "maxRetakes", 0, 10))
+            !Bool(normalized, "allowPvp"))
             return GameSetupValidation.Reject("dubbing.settings_invalid");
         return GameSetupValidation.Accept(preset, normalized);
     }
@@ -69,8 +66,8 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         var members = context.Participants.Select(x => new Member(x.MemberId, x.DisplayName, [], 0, 0, [])).ToArray();
         var state = new State("role-selection", scenes, members, 0, 0, 0, null,
             String(settings, "performanceMode", "sequential"), String(settings, "participationMode", "by-line"),
-            BoolValue(settings, "allowDuplicateRoles"),
-            IntValue(settings, "maxRetakes", 3), false, null);
+            false,
+            int.MaxValue, false, null);
         return new(true, null, JsonSerializer.SerializeToElement(state, Json),
             [new("dubbing.started", JsonSerializer.SerializeToElement(new { players = members.Length, scenes = scenes.Length }))]);
     }
@@ -108,7 +105,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             var selected = roleIds.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
                 .Select(x => x.GetString()!).Distinct(StringComparer.Ordinal).ToArray();
             if (selected.Length == 0 || selected.Any(x => !available.Contains(x))) return Reject(state, "dubbing.invalid_roles");
-            if (!current.AllowDuplicateRoles && current.Members.Where(x => x.MemberId != context.MemberId)
+            if (current.Members.Where(x => x.MemberId != context.MemberId)
                 .SelectMany(x => x.RoleIds).Intersect(selected, StringComparer.Ordinal).Any())
                 return Reject(state, "dubbing.role_already_taken");
             var updated = current with { Members = current.Members.Select(x => x.MemberId == context.MemberId ? x with { RoleIds = selected } : x).ToArray() };
@@ -151,7 +148,6 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             if (current.PerformanceMode == "sequential" && current.Scenes[current.SceneIndex].Lines[current.ActiveLineIndex].Id != targetLine.Id)
                 return Reject(state, "dubbing.line_not_active");
             var prior = member.Recordings.Count(x => x.LineId == targetLine.Id);
-            if (prior > current.MaxRetakes) return Reject(state, "dubbing.retakes_exceeded");
             var recording = new Recording(Guid.NewGuid().ToString("N"), assetId, targetLine.Id, durationMs, context.ReceivedAt);
             var updatedMember = member with
             {
@@ -213,7 +209,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         return JsonSerializer.SerializeToElement(new
         {
             current.Phase, current.SceneIndex, current.ActiveLineIndex, current.ActiveMemberIndex,
-            current.PerformanceMode, current.ParticipationMode, current.AllowDuplicateRoles, current.MaxRetakes, current.Paused,
+            current.PerformanceMode, current.ParticipationMode, AllowDuplicateRoles = false, MaxRetakes = int.MaxValue, current.Paused,
             scene = new { scene.Id, scene.Title, scene.Video, audio = scene.Audio, roles = scene.Roles, lines = visibleLines },
             scenes = current.Phase == "completed"
                 ? current.Scenes.Select((item, index) => new { index, item.Id, item.Title, item.Video, audio = item.Audio, roles = item.Roles, lines = item.Lines }).ToArray()

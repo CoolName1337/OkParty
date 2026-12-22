@@ -731,7 +731,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
   const [draftJeopardySettings, setDraftJeopardySettings] = useState({ questionSelectionSeconds: 20, allowFalseStarts: false, buzzWindowSeconds: 8, answerWindowSeconds: 45, answerRevealSeconds: 5, wrongAnswerPenalty: true });
-  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line", allowDuplicateRoles: false, maxRetakes: 3 });
+  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line" });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -796,7 +796,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     setDraftQuizSettings({ questionTimeSeconds: Number(room.settings?.questionTimeSeconds ?? 20), pointsPerQuestion: Number(room.settings?.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(room.settings?.shuffleQuestions ?? true), speedBonusEnabled: Boolean(room.settings?.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(room.settings?.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(room.settings?.streakBonusEnabled ?? true), streakBonusEvery: Number(room.settings?.streakBonusEvery ?? 3), streakBonusPoints: Number(room.settings?.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(room.settings?.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(room.settings?.nextQuestionDelaySeconds ?? 5) });
     setDraftWhoAmISettings({ limitAttempts: Boolean(room.settings?.limitAttempts ?? true), maxAttempts: Number(room.settings?.maxAttempts ?? 5) });
     setDraftJeopardySettings({ questionSelectionSeconds: Number(room.settings?.questionSelectionSeconds ?? 20), allowFalseStarts: Boolean(room.settings?.allowFalseStarts ?? false), buzzWindowSeconds: Number(room.settings?.buzzWindowSeconds ?? 8), answerWindowSeconds: Number(room.settings?.answerWindowSeconds ?? 45), answerRevealSeconds: Number(room.settings?.answerRevealSeconds ?? 5), wrongAnswerPenalty: Boolean(room.settings?.wrongAnswerPenalty ?? true) });
-    setDraftDubbingSettings({ performanceMode: String(room.settings?.performanceMode ?? "sequential"), participationMode: String(room.settings?.participationMode ?? "by-line"), allowDuplicateRoles: Boolean(room.settings?.allowDuplicateRoles ?? false), maxRetakes: Number(room.settings?.maxRetakes ?? 3) });
+    setDraftDubbingSettings({ performanceMode: String(room.settings?.performanceMode ?? "sequential"), participationMode: String(room.settings?.participationMode ?? "by-line") });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftGameId(room.gameId);
     setDraftPresetId(room.presetId ?? "");
@@ -839,7 +839,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       }));
     }
     if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({questionSelectionSeconds:Number(d.questionSelectionSeconds??20),allowFalseStarts:Boolean(d.allowFalseStarts??false),buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),answerRevealSeconds:Number(d.answerRevealSeconds??5),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
-    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line"),allowDuplicateRoles:Boolean(d.allowDuplicateRoles??false),maxRetakes:Number(d.maxRetakes??3)}); }
+    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line")}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -1212,15 +1212,11 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
               </section></div>
             </div>}
             {draftGameId==="dubbing" && <div className="qs">
-              <div className="qs-col"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
-                <label className="qs-field"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
-                <label className="qs-field"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий выдаёт следующую</option><option value="by-role">По персонажам · участники выбирают роли</option></select></label>
+              <div className="qs-col dubbing-format-settings"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
+                <label className="qs-field dubbing-format-select"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
+                <label className="qs-field dubbing-format-select"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий выдаёт следующую</option><option value="by-role">По персонажам · участники выбирают роли</option></select></label>
               </section></div>
-              <div className="qs-col"><section className="qs-card"><div className="qs-title">Дополнительные правила</div>
-                <label className="qs-row"><span className="qs-text"><strong>Один персонаж — несколько игроков</strong><small>Несколько участников могут выбрать одного персонажа. Один участник в любом случае может взять сразу несколько ролей.</small></span><input type="checkbox" className="qs-switch" checked={draftDubbingSettings.allowDuplicateRoles} onChange={e=>{setDraftDubbingSettings(v=>({...v,allowDuplicateRoles:e.target.checked}));draftsDirty.current=true;}}/></label>
-                
-                <label className="qs-field"><span>Количество переозвучек</span><div className="qs-input"><input type="number" min={0} max={10} value={draftDubbingSettings.maxRetakes} onChange={e=>{setDraftDubbingSettings(v=>({...v,maxRetakes:Number(e.target.value)}));draftsDirty.current=true;}}/><em>раз</em></div></label>
-              </section></div>
+
             </div>}
             {draftGameId==="alias" && (()=>{
               const s=draftSettings;
