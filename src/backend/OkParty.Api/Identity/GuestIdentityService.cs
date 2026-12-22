@@ -57,6 +57,46 @@ public sealed class GuestIdentityService(NpgsqlDataSource dataSource, IHostEnvir
         return new GuestIdentity(identityId);
     }
 
+    /// <summary>Replaces a stale or conflicting browser guest identity without changing its owner or data.</summary>
+    public async Task<GuestIdentity> RotateAsync(HttpContext http, CancellationToken ct)
+    {
+        var oldToken = ReadToken(http);
+        var identityId = Guid.NewGuid().ToString("N");
+        var newToken = CreateToken();
+        var expiresAt = DateTimeOffset.UtcNow.Add(SessionLifetime);
+
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        if (!string.IsNullOrWhiteSpace(oldToken) && oldToken.Length is >= 40 and <= 128)
+        {
+            await using var revoke = new NpgsqlCommand(
+                "UPDATE guest_sessions SET revoked_at = now() WHERE token_hash = @hash AND revoked_at IS NULL",
+                connection, transaction);
+            revoke.Parameters.AddWithValue("hash", HashToken(oldToken));
+            await revoke.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var identity = new NpgsqlCommand(
+            "INSERT INTO guest_identities (id, created_at) VALUES (@id, now())", connection, transaction))
+        {
+            identity.Parameters.AddWithValue("id", identityId);
+            await identity.ExecuteNonQueryAsync(ct);
+        }
+        await using (var session = new NpgsqlCommand("""
+            INSERT INTO guest_sessions (token_hash, identity_id, created_at, expires_at)
+            VALUES (@hash, @identity_id, now(), @expires_at)
+            """, connection, transaction))
+        {
+            session.Parameters.AddWithValue("hash", HashToken(newToken));
+            session.Parameters.AddWithValue("identity_id", identityId);
+            session.Parameters.AddWithValue("expires_at", expiresAt);
+            await session.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+        SetCookie(http, newToken, expiresAt);
+        return new GuestIdentity(identityId);
+    }
+
     public async Task<GuestIdentity?> ResolveAsync(HttpContext http, CancellationToken ct)
     {
         var token = ReadToken(http);
