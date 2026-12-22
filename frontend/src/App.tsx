@@ -9,6 +9,7 @@ import WhoAmIGameRenderer from "./WhoAmIGameRenderer";
 import WhoAmIContentStudio from "./WhoAmIContentStudio";
 import JeopardyContentStudio from "./JeopardyContentStudio";
 import JeopardyGameRenderer, { type JeopardyState } from "./JeopardyGameRenderer";
+import DubbingGameRenderer from "./DubbingGameRenderer";
 import DubbingContentStudio from "./DubbingContentStudio";
 import BillingPage from "./BillingPage";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
@@ -905,6 +906,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
   }
   if (active && room.gameId === "whoami") { return <div className={me.isBigScreen ? "whoami-session-shell is-big-screen" : "whoami-session-shell is-player-view"}><WhoAmIGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "jeopardy") { return <div className={me.isBigScreen ? "jeopardy-session-shell is-big-screen" : "jeopardy-session-shell is-player-view"}><JeopardyGameRenderer active={active as unknown as JeopardyState} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
+  if (active && room.gameId === "dubbing") { return <div className={me.isBigScreen ? "dubbing-session-shell is-big-screen" : "dubbing-session-shell is-player-view"}><DubbingGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
       <QuizGameRenderer active={{
