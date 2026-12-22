@@ -1,0 +1,188 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Npgsql;
+using OkParty.Api.Identity;
+using OkParty.Api.Rooms;
+using OkParty.Domain.Rooms;
+
+namespace OkParty.Api.Media;
+
+public sealed record DubbingRenderResponse(Guid Id, int SceneIndex, string FileName, long SizeBytes, DateTimeOffset CreatedAt);
+
+/// <summary>Server-side FFmpeg composition. The pack snapshot supplies authoritative source video and line offsets.</summary>
+public sealed class DubbingCompositionService(
+    NpgsqlDataSource dataSource,
+    IMediaStorage storage,
+    IRoomRepository rooms,
+    OkParty.Api.Games.IGameSessionRepository sessions,
+    IConfiguration configuration)
+{
+    public async Task<DubbingRenderResponse> ComposeSceneAsync(
+        string roomCode, GuestIdentity identity, int sceneIndex, CancellationToken ct)
+    {
+        var room = await rooms.GetByCodeAsync(roomCode, ct);
+        if (room is null || room.Status != RoomStatus.InGame || room.GameSetup.GameId != "dubbing")
+            throw new MediaValidationException("dubbing.room_not_found");
+        if (!room.Members.Any(x => x.IdentityId == identity.Id))
+            throw new MediaValidationException("dubbing.room_access_denied");
+        var session = await sessions.GetByRoomIdAsync(room.Id, ct);
+        if (session is null || session.GameId != "dubbing" ||
+            !session.State.TryGetProperty("phase", out var phase) || phase.GetString() != "completed")
+            throw new MediaValidationException("dubbing.session_not_completed");
+
+        var pack = room.GameSetup.ContentPacks?.SingleOrDefault(x => x.ContentTypeId == "dubbing.scenes");
+        if (pack?.Payload is not { } payload || !payload.TryGetProperty("scenes", out var scenes) ||
+            scenes.ValueKind != JsonValueKind.Array || sceneIndex < 0 || sceneIndex >= scenes.GetArrayLength())
+            throw new MediaValidationException("dubbing.scene_not_found");
+        var scene = scenes[sceneIndex];
+        var videoId = Guid.Parse(scene.GetProperty("video").GetProperty("mediaAssetId").GetString()!);
+        var offsets = scene.GetProperty("lines").EnumerateArray().ToDictionary(
+            x => x.GetProperty("id").GetString()!,
+            x => x.GetProperty("startMs").GetInt32(),
+            StringComparer.Ordinal);
+
+        var takes = new List<(Guid Id, string StorageKey, string LineId)>();
+        await using (var command = dataSource.CreateCommand("""
+            SELECT DISTINCT ON (member_id, line_id) id, storage_key, line_id
+            FROM dubbing_takes
+            WHERE room_id = @room AND scene_index = @scene
+            ORDER BY member_id, line_id, created_at DESC
+            """))
+        {
+            command.Parameters.AddWithValue("room", room.Id);
+            command.Parameters.AddWithValue("scene", sceneIndex);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                takes.Add((reader.GetGuid(0), reader.GetString(1), reader.GetString(2)));
+        }
+        if (takes.Count == 0) throw new MediaValidationException("dubbing.no_recordings");
+
+        string videoKey;
+        await using (var command = dataSource.CreateCommand("SELECT storage_key FROM media_assets WHERE id = @id"))
+        {
+            command.Parameters.AddWithValue("id", videoId);
+            videoKey = await command.ExecuteScalarAsync(ct) as string
+                ?? throw new MediaValidationException("dubbing.source_video_missing");
+        }
+
+        var workDir = Path.Combine(Path.GetTempPath(), "okparty-dubbing", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(workDir);
+        var outputPath = Path.Combine(workDir, "dubbed.mp4");
+        var inputPaths = new List<string>();
+        try
+        {
+            var videoPath = Path.Combine(workDir, "source-video");
+            await CopyToFileAsync(videoKey, videoPath, ct);
+            inputPaths.Add(videoPath);
+            foreach (var take in takes)
+            {
+                var path = Path.Combine(workDir, take.Id.ToString("N") + ".audio");
+                await CopyToFileAsync(take.StorageKey, path, ct);
+                inputPaths.Add(path);
+            }
+
+            var filters = new List<string>();
+            for (var index = 0; index < takes.Count; index++)
+            {
+                var delay = offsets.TryGetValue(takes[index].LineId, out var ms) ? Math.Max(0, ms) : 0;
+                filters.Add($"[{index + 1}:a]adelay={delay}|{delay},volume=1.0[a{index}]");
+            }
+            var inputs = string.Concat(Enumerable.Range(0, takes.Count).Select(i => $"[a{i}]"));
+            filters.Add($"{inputs}amix=inputs={takes.Count}:duration=longest:dropout_transition=0[aout]");
+            var filter = string.Join(";", filters);
+
+            var ffmpeg = configuration["Dubbing:FFmpegPath"] ?? "ffmpeg";
+            var start = new ProcessStartInfo(ffmpeg)
+            {
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var path in inputPaths) { start.ArgumentList.Add("-i"); start.ArgumentList.Add(path); }
+            start.ArgumentList.Add("-filter_complex"); start.ArgumentList.Add(filter);
+            start.ArgumentList.Add("-map"); start.ArgumentList.Add("0:v:0");
+            start.ArgumentList.Add("-map"); start.ArgumentList.Add("[aout]");
+            start.ArgumentList.Add("-c:v"); start.ArgumentList.Add("libx264");
+            start.ArgumentList.Add("-preset"); start.ArgumentList.Add("veryfast");
+            start.ArgumentList.Add("-crf"); start.ArgumentList.Add("23");
+            start.ArgumentList.Add("-c:a"); start.ArgumentList.Add("aac");
+            start.ArgumentList.Add("-b:a"); start.ArgumentList.Add("192k");
+            start.ArgumentList.Add("-movflags"); start.ArgumentList.Add("+faststart");
+            start.ArgumentList.Add("-shortest");
+            start.ArgumentList.Add("-y"); start.ArgumentList.Add(outputPath);
+
+            using var process = Process.Start(start) ?? throw new MediaValidationException("dubbing.ffmpeg_unavailable");
+            var stderrTask = process.StandardError.ReadToEndAsync(ct);
+            await process.WaitForExitAsync(ct);
+            var stderr = await stderrTask;
+            if (process.ExitCode != 0 || !File.Exists(outputPath))
+                throw new MediaValidationException("dubbing.composition_failed: " + stderr[..Math.Min(stderr.Length, 600)]);
+
+            var renderId = Guid.NewGuid();
+            var storageKey = $"dubbing/{room.Id}/renders/{renderId:N}.mp4";
+            await using (var stream = File.OpenRead(outputPath))
+                await storage.SaveAsync(storageKey, stream, ct);
+            var info = new FileInfo(outputPath);
+            var fileName = $"okparty-dubbing-scene-{sceneIndex + 1}.mp4";
+            try
+            {
+                await using var insert = dataSource.CreateCommand("""
+                    INSERT INTO dubbing_renders (id, room_id, scene_index, storage_key, file_name, size_bytes, created_at)
+                    VALUES (@id, @room, @scene, @key, @name, @size, now())
+                    ON CONFLICT (room_id, scene_index) DO UPDATE SET
+                        id = EXCLUDED.id, storage_key = EXCLUDED.storage_key,
+                        file_name = EXCLUDED.file_name, size_bytes = EXCLUDED.size_bytes, created_at = now()
+                    """);
+                insert.Parameters.AddWithValue("id", renderId);
+                insert.Parameters.AddWithValue("room", room.Id);
+                insert.Parameters.AddWithValue("scene", sceneIndex);
+                insert.Parameters.AddWithValue("key", storageKey);
+                insert.Parameters.AddWithValue("name", fileName);
+                insert.Parameters.AddWithValue("size", info.Length);
+                await insert.ExecuteNonQueryAsync(ct);
+            }
+            catch
+            {
+                await storage.DeleteAsync(storageKey, CancellationToken.None);
+                throw;
+            }
+            return new DubbingRenderResponse(renderId, sceneIndex, fileName, info.Length, DateTimeOffset.UtcNow);
+        }
+        finally
+        {
+            try { Directory.Delete(workDir, recursive: true); } catch { }
+        }
+    }
+
+    public async Task<MediaFileResult?> OpenRenderAsync(string roomCode, int sceneIndex, GuestIdentity identity, CancellationToken ct)
+    {
+        var room = await rooms.GetByCodeAsync(roomCode, ct);
+        if (room is null || !room.Members.Any(x => x.IdentityId == identity.Id)) return null;
+        string? key = null;
+        string? name = null;
+        long size = 0;
+        await using (var command = dataSource.CreateCommand("""
+            SELECT storage_key, file_name, size_bytes FROM dubbing_renders
+            WHERE room_id = @room AND scene_index = @scene
+            """))
+        {
+            command.Parameters.AddWithValue("room", room.Id);
+            command.Parameters.AddWithValue("scene", sceneIndex);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) return null;
+            key = reader.GetString(0); name = reader.GetString(1); size = reader.GetInt64(2);
+        }
+        var stream = await storage.OpenReadAsync(key!, ct);
+        return stream is null ? null : new MediaFileResult(stream, "video/mp4", name!, size);
+    }
+
+    private async Task CopyToFileAsync(string storageKey, string path, CancellationToken ct)
+    {
+        var source = await storage.OpenReadAsync(storageKey, ct)
+            ?? throw new MediaValidationException("dubbing.media_file_missing");
+        await using (source)
+        await using (var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, FileOptions.Asynchronous))
+            await source.CopyToAsync(target, ct);
+    }
+}
