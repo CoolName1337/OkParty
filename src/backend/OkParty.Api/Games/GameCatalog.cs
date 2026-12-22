@@ -41,9 +41,7 @@ public sealed class GameCatalog(
             return GameSetupValidation.Reject("game.player_count_out_of_range");
         if (playerCount < preset.MinimumPlayers || playerCount > preset.MaximumPlayers)
             return GameSetupValidation.Reject("game.player_count_out_of_preset_range");
-        if (allowSpectators && !definition.Definition.Capabilities.HasFlag(GameCapability.Spectators))
-            return GameSetupValidation.Reject("game.spectators_not_supported");
-        if (hostParticipatesAsPlayer && !definition.Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
+if (hostParticipatesAsPlayer && !definition.Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
             return GameSetupValidation.Reject("game.host_participation_not_supported");
         return definition.ValidateSetup(new GameSetupRequest(
             presetId, playerCount, hostParticipatesAsPlayer, allowSpectators, settings), preset);
