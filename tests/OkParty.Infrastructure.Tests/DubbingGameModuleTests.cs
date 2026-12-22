@@ -178,4 +178,87 @@ public sealed class DubbingGameModuleTests
 
         Assert.True(result.IsValid);
     }
+
+    [Fact]
+    public void RoleSelectionCanBeUpdatedImmediatelyAndCleared()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"parallel","participationMode":"by-role"}""");
+        var now = DateTimeOffset.UtcNow;
+        var started = module.Start(new GameStartContext("room", [
+            new GameParticipant("p1", "Первый"),
+            new GameParticipant("p2", "Второй")
+        ], now, [ScenePack]), settings.RootElement);
+
+        using var select = JsonDocument.Parse("""{"roleIds":["role-a"]}""");
+        var selected = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "p1", "select", 1, now),
+            "dubbing.roles.select", select.RootElement);
+        Assert.True(selected.Accepted);
+
+        using var clear = JsonDocument.Parse("""{"roleIds":[]}""");
+        var cleared = module.HandleCommand(selected.State,
+            new GameCommandContext("room", "session", "p1", "clear", 2, now),
+            "dubbing.roles.select", clear.RootElement);
+
+        Assert.True(cleared.Accepted);
+        Assert.Empty(cleared.State.GetProperty("members")[0].GetProperty("roleIds").EnumerateArray());
+    }
+
+    [Fact]
+    public void BigScreenHostCanFinishOnlyAfterEveryLineHasARecording()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"sequential","participationMode":"by-role"}""");
+        using var empty = JsonDocument.Parse("{}");
+        var now = DateTimeOffset.UtcNow;
+        var started = module.Start(new GameStartContext("room", [
+            new GameParticipant("p1", "Первый"),
+            new GameParticipant("p2", "Второй")
+        ], now, [ScenePack]), settings.RootElement);
+
+        using var roleA = JsonDocument.Parse("""{"roleIds":["role-a"]}""");
+        using var roleB = JsonDocument.Parse("""{"roleIds":["role-b"]}""");
+        var selectedA = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "p1", "role-a", 1, now),
+            "dubbing.roles.select", roleA.RootElement);
+        var selectedB = module.HandleCommand(selectedA.State,
+            new GameCommandContext("room", "session", "p2", "role-b", 2, now),
+            "dubbing.roles.select", roleB.RootElement);
+
+        var begun = module.HandleCommand(selectedB.State,
+            new GameCommandContext("room", "session", "host", "begin", 3, now, "HostBigScreen"),
+            "dubbing.host.begin", empty.RootElement);
+        Assert.True(begun.Accepted);
+
+        var prematureFinish = module.HandleCommand(begun.State,
+            new GameCommandContext("room", "session", "host", "finish-early", 4, now, "HostBigScreen"),
+            "dubbing.host.finish", empty.RootElement);
+        Assert.False(prematureFinish.Accepted);
+        Assert.Equal("dubbing.lines_not_completed", prematureFinish.ErrorCode);
+
+        using var takeA = JsonDocument.Parse($$"""{"mediaAssetId":"{{Guid.NewGuid()}}","lineId":"line-a","durationMs":1000}""");
+        var recordedA = module.HandleCommand(begun.State,
+            new GameCommandContext("room", "session", "p1", "take-a", 4, now),
+            "dubbing.recording.submit", takeA.RootElement);
+        Assert.True(recordedA.Accepted);
+
+        var advanced = module.HandleCommand(recordedA.State,
+            new GameCommandContext("room", "session", "host", "next", 5, now, "HostBigScreen"),
+            "dubbing.host.next", empty.RootElement);
+        Assert.True(advanced.Accepted);
+
+        using var takeB = JsonDocument.Parse($$"""{"mediaAssetId":"{{Guid.NewGuid()}}","lineId":"line-b","durationMs":1000}""");
+        var recordedB = module.HandleCommand(advanced.State,
+            new GameCommandContext("room", "session", "p2", "take-b", 6, now),
+            "dubbing.recording.submit", takeB.RootElement);
+        Assert.True(recordedB.Accepted);
+
+        var finished = module.HandleCommand(recordedB.State,
+            new GameCommandContext("room", "session", "host", "finish", 7, now, "HostBigScreen"),
+            "dubbing.host.finish", empty.RootElement);
+
+        Assert.True(finished.Accepted);
+        Assert.Equal("completed", finished.State.GetProperty("phase").GetString());
+    }
 }
