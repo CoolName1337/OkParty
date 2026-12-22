@@ -1,3 +1,12 @@
+const decodedAudioCache = new Map<string, Promise<AudioBuffer>>();
+async function getDecodedAudioBuffer(url: string, response: Response): Promise<AudioBuffer> {
+  const cached = decodedAudioCache.get(url);
+  if (cached) return cached;
+  const promise = (async () => { const context = new AudioContext(); try { return await context.decodeAudioData(await response.arrayBuffer()); } finally { if (context.state !== "closed") await context.close().catch(() => undefined); } })();
+  decodedAudioCache.set(url, promise);
+  try { return await promise; } catch (error) { decodedAudioCache.delete(url); throw error; }
+}
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Download, Mic, Play, SkipForward, Square, Trophy, Users, Volume2 } from "lucide-react";
 import type { Member } from "./ui-models";
@@ -72,6 +81,11 @@ export default function DubbingGameRenderer({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const takeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const takePlaybackFrameRef = useRef(0);
+  const micContextRef = useRef<AudioContext | null>(null);
+  const micAnalyserRef = useRef<AnalyserNode | null>(null);
+  const micFrameRef = useRef(0);
+  const preservePreviewAfterTakeRef = useRef(false);
 
   const myRoles = active.members.find(x => x.memberId === me.memberId)?.roleIds ?? [];
   const myRoleKey = myRoles.join("|");
@@ -111,6 +125,8 @@ export default function DubbingGameRenderer({
     : active.activeLineIndex + 1;
   const displayedLineCount = active.performanceMode === "parallel" ? active.scene.lines.length : lineCount;
 
+  const stopTakePlayback = () => { cancelAnimationFrame(takePlaybackFrameRef.current); takeAudioRef.current?.pause(); takeAudioRef.current = null; };
+  const stopMicMeter = () => { cancelAnimationFrame(micFrameRef.current); micAnalyserRef.current = null; const context = micContextRef.current; micContextRef.current = null; if (context && context.state !== "closed") void context.close(); };
   const syncStemPlayback = () => {
     const player = videoRef.current;
     if (!player) return;
@@ -152,11 +168,13 @@ export default function DubbingGameRenderer({
     const buildWaveform = async (url: string | null, startMs: number, endMs: number, setSamples: (samples: number[]) => void) => {
       if (!url || endMs <= startMs) { setSamples([]); return; }
       try {
-        const response = await fetch(url, { credentials: "include" });
-        if (!response.ok) throw new Error("Не удалось загрузить аудио для волны");
-        const decoder = new AudioContext();
-        try {
-          const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+        let buffer = await decodedAudioCache.get(url)!;
+        if (!buffer) {
+          const response = await fetch(url, { credentials: "include" });
+          if (!response.ok) throw new Error("Не удалось загрузить аудио для волны");
+          buffer = await getDecodedAudioBuffer(url, response);
+        }
+        {
           if (cancelled) return;
           const channel = buffer.getChannelData(0);
           const firstSample = Math.max(0, Math.floor(startMs / 1000 * buffer.sampleRate));
@@ -171,11 +189,10 @@ export default function DubbingGameRenderer({
           });
           const maxPeak = Math.max(0.01, ...peaks);
           if (!cancelled) setSamples(peaks.map(peak => Math.max(0.025, peak / maxPeak)));
-        } finally { await decoder.close().catch(() => undefined); }
+        }
       } catch { if (!cancelled) setSamples([]); }
     };
-    setOriginalWaveform([]);
-    setTakeWaveform([]);
+    // Keep previous waveform bars visible while the next line is decoded.
     if (line) {
       void buildWaveform(dialogueAudioUrl ?? video, line.startMs, line.endMs, setOriginalWaveform);
       void buildWaveform(lineTakeUrl, 0, lineTake?.durationMs ?? (line.endMs - line.startMs), setTakeWaveform);
@@ -189,7 +206,8 @@ export default function DubbingGameRenderer({
     let frame = 0;
     const update = () => {
       if (waveformPlayheadRef.current && line) {
-        const progress = Math.max(0, Math.min(1, (player.currentTime * 1000 - line.startMs) / Math.max(1, line.endMs - line.startMs)));
+        const take = takeAudioRef.current;
+        const progress = take && !take.paused ? Math.max(0, Math.min(1, take.currentTime / Math.max(0.1, take.duration || (line.endMs-line.startMs)/1000))) : Math.max(0, Math.min(1, (player.currentTime * 1000 - line.startMs) / Math.max(1, line.endMs - line.startMs)));
         waveformPlayheadRef.current.style.left = (progress * 100) + "%";
       }
       if (!player.paused && !player.ended) frame = requestAnimationFrame(update);
@@ -197,20 +215,24 @@ export default function DubbingGameRenderer({
     const start = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update); };
     const stop = () => cancelAnimationFrame(frame);
     player.addEventListener("play", start);
+    takeAudioRef.current?.addEventListener("play", start);
     player.addEventListener("pause", stop);
     player.addEventListener("seeked", update);
     if (!player.paused) start();
     return () => {
       stop();
       player.removeEventListener("play", start);
+      takeAudioRef.current?.removeEventListener("play", start);
       player.removeEventListener("pause", stop);
       player.removeEventListener("seeked", update);
     };
   }, [line?.id, line?.startMs, line?.endMs, active.phase]);
 
   const stopRecording = () => {
+    preservePreviewAfterTakeRef.current = true;
     videoRef.current?.pause();
     pauseStemPlayback();
+    stopMicMeter();
     if (recorder.current && recorder.current.state !== "inactive") {
       recorder.current.stop();
       setRecording(false);
@@ -219,6 +241,7 @@ export default function DubbingGameRenderer({
 
   const startRecording = async () => {
     if (!line || !canRecord) return;
+    stopTakePlayback();
     setError("");
     if (!window.isSecureContext) { setError("Для доступа к микрофону открой OkParty по HTTPS или на localhost. Браузеры блокируют запись на обычном HTTP."); return; }
     if (!navigator.mediaDevices?.getUserMedia) { setError("Браузер не предоставил доступ к микрофону. Проверь разрешение микрофона для сайта."); return; }
@@ -229,6 +252,23 @@ export default function DubbingGameRenderer({
       });
       streamRef.current = stream;
       chunks.current = [];
+      const micContext = new AudioContext();
+      const micSource = micContext.createMediaStreamSource(stream);
+      const micAnalyser = micContext.createAnalyser();
+      micAnalyser.fftSize = 256;
+      micSource.connect(micAnalyser);
+      micContextRef.current = micContext;
+      micAnalyserRef.current = micAnalyser;
+      const meterData = new Uint8Array(micAnalyser.fftSize);
+      const drawMicWave = () => {
+        const analyser = micAnalyserRef.current;
+        if (!analyser) return;
+        analyser.getByteTimeDomainData(meterData);
+        const peaks = Array.from({length:144},(_,i)=>{const from=Math.floor(i*meterData.length/144),to=Math.max(from+1,Math.floor((i+1)*meterData.length/144));let peak=0;for(let j=from;j<to;j++)peak=Math.max(peak,Math.abs(meterData[j]-128)/128);return Math.max(.025,peak);});
+        setTakeWaveform(peaks);
+        micFrameRef.current=requestAnimationFrame(drawMicWave);
+      };
+      micFrameRef.current=requestAnimationFrame(drawMicWave);
       await ensureAudioGraph();
       const mimeType = recorderMime();
       const mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
@@ -236,6 +276,7 @@ export default function DubbingGameRenderer({
       startedAt.current = performance.now();
       mediaRecorder.ondataavailable = event => { if (event.data.size) chunks.current.push(event.data); };
       mediaRecorder.onstop = async () => {
+        stopMicMeter();
         stream.getTracks().forEach(track => track.stop());
         streamRef.current = null;
         const blob = new Blob(chunks.current, { type: mediaRecorder.mimeType || "audio/webm" });
@@ -281,6 +322,7 @@ export default function DubbingGameRenderer({
 
   useEffect(() => {
     if (active.phase !== "recording" || active.paused || !line || recording) return;
+    if (preservePreviewAfterTakeRef.current) { preservePreviewAfterTakeRef.current = false; return; }
     const player = videoRef.current;
     if (!player) return;
     const startAt = line.startMs / 1000;
@@ -299,12 +341,11 @@ export default function DubbingGameRenderer({
     return () => { if (previewUrl) URL.revokeObjectURL(previewUrl); };
   }, [previewUrl]);
 
-  useEffect(() => {
-    takeAudioRef.current?.pause();
-    takeAudioRef.current = null;
-  }, [line?.id]);
+  useEffect(() => { stopTakePlayback(); }, [line?.id]);
 
   useEffect(() => () => {
+    stopMicMeter();
+    stopTakePlayback();
     streamRef.current?.getTracks().forEach(track => track.stop());
     const context = audioContextRef.current;
     audioContextRef.current = null;
@@ -359,7 +400,7 @@ export default function DubbingGameRenderer({
           <section className="dubbing-player-line"><div className="dubbing-player-line-meta"><span>{roleForLine?.name??"РЕПЛИКА"}</span><span>{line?`${(line.startMs/1000).toFixed(2)} — ${(line.endMs/1000).toFixed(2)}`:""}</span></div><strong>{line?.text??"Сейчас озвучивает другой участник"}</strong>{active.performanceMode==="sequential"&&<small>Ход участника: {activeActor?.displayName??"—"}</small>}</section>
           <div className="dubbing-waveform" role="img" aria-label="Звуковая дорожка: оригинал голубым, запись оранжевым"><div className="dubbing-waveform-bars dubbing-waveform-original">{originalWaveform.map((peak,index)=><i key={index} style={{height:Math.max(4,peak*100)+"%"}}/>)}</div>{takeWaveform.length>0&&<div className="dubbing-waveform-bars dubbing-waveform-take">{takeWaveform.map((peak,index)=><i key={index} style={{height:Math.max(4,peak*100)+"%"}}/>)}</div>}<div className="dubbing-waveform-playhead" ref={waveformPlayheadRef}/></div>
           <div className="dubbing-stem-controls"><Volume2 size={16}/><strong>Громкость оригинала</strong><input aria-label="Громкость оригинала" type="range" min="0" max="1" step="0.05" value={originalVolume} onChange={event=>setOriginalVolume(Number(event.target.value))}/><b>{Math.round(originalVolume*100)}%</b>{backgroundAudioUrl&&<label><input type="checkbox" checked={playBackgroundStem} onChange={event=>setPlayBackgroundStem(event.target.checked)}/> Фон и эффекты</label>}{dialogueAudioUrl&&<label><input type="checkbox" checked={playDialogueStem} onChange={event=>setPlayDialogueStem(event.target.checked)}/> Голоса</label>}</div>
-          <div className="dubbing-player-actions">{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-nav" disabled={busy||recording||uploading||active.activeLineIndex<=0} onClick={()=>send("dubbing.host.previous")}><ChevronLeft size={17}/> НАЗАД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex<=0} onClick={()=>setSelectedLineId(active.scene.lines[Math.max(0,currentLineIndex-1)].id)}><ChevronLeft size={17}/> НАЗАД</button>}<button className="dubbing-action-original" disabled={!line||busy} onClick={()=>{const player=videoRef.current;if(!player||!line)return;void ensureAudioGraph();player.currentTime=line.startMs/1000;void player.play().catch(()=>undefined);}}><Play size={16}/> ОРИГИНАЛ</button><button className="dubbing-action-record" disabled={busy||uploading||(!recording&&!canRecord)} onClick={()=>recording?stopRecording():void startRecording()}>{recording?<><Square size={16}/> ОСТАНОВИТЬ</>:<><Mic size={16}/> ЗАПИСАТЬ</>}</button><button className="dubbing-action-take" disabled={!lineTakeUrl} onClick={()=>{takeAudioRef.current?.pause();const audio=new Audio(lineTakeUrl!);takeAudioRef.current=audio;void audio.play().catch(()=>setError("Не удалось воспроизвести запись этой реплики."));}}><Play size={15}/> МОЙ ДУБЛЬ</button>{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-next" disabled={busy||recording||uploading} onClick={()=>send("dubbing.host.next")}><SkipForward size={16}/> ВПЕРЁД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex>=active.scene.lines.length-1} onClick={()=>setSelectedLineId(active.scene.lines[Math.min(active.scene.lines.length-1,currentLineIndex+1)].id)}><ChevronRight size={17}/> ВПЕРЁД</button>}</div>
+          <div className="dubbing-player-actions">{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-nav" disabled={busy||recording||uploading||active.activeLineIndex<=0} onClick={()=>send("dubbing.host.previous")}><ChevronLeft size={17}/> НАЗАД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex<=0} onClick={()=>setSelectedLineId(active.scene.lines[Math.max(0,currentLineIndex-1)].id)}><ChevronLeft size={17}/> НАЗАД</button>}<button className="dubbing-action-original" disabled={!line||busy} onClick={()=>{const player=videoRef.current;if(!player||!line)return;stopTakePlayback();pauseStemPlayback();void ensureAudioGraph();player.currentTime=line.startMs/1000;void player.play().catch(()=>undefined);}}><Play size={16}/> ОРИГИНАЛ</button><button className="dubbing-action-record" disabled={busy||uploading||(!recording&&!canRecord)} onClick={()=>recording?stopRecording():void startRecording()}>{recording?<><Square size={16}/> ОСТАНОВИТЬ</>:<><Mic size={16}/> ЗАПИСАТЬ</>}</button><button className="dubbing-action-take" disabled={!lineTakeUrl} onClick={()=>{const player=videoRef.current;player?.pause();pauseStemPlayback();stopTakePlayback();const audio=new Audio(lineTakeUrl!);takeAudioRef.current=audio;audio.currentTime=0;void audio.play().then(()=>{const tick=()=>{if(takeAudioRef.current!==audio||audio.paused)return;if(waveformPlayheadRef.current&&line){const p=Math.max(0,Math.min(1,audio.currentTime/Math.max(.1,audio.duration||(line.endMs-line.startMs)/1000)));waveformPlayheadRef.current.style.left=(p*100)+"%";}takePlaybackFrameRef.current=requestAnimationFrame(tick);};tick();}).catch(()=>setError("Не удалось воспроизвести запись этой реплики."));audio.onended=()=>{cancelAnimationFrame(takePlaybackFrameRef.current);if(waveformPlayheadRef.current)waveformPlayheadRef.current.style.left="0%";};}}><Play size={15}/> МОЙ ДУБЛЬ</button>{active.performanceMode==="sequential"&&isHost&&<button className="dubbing-action-next" disabled={busy||recording||uploading} onClick={()=>send("dubbing.host.next")}><SkipForward size={16}/> ВПЕРЁД</button>}{active.performanceMode==="parallel"&&<button className="dubbing-action-nav" disabled={!line||recording||uploading||busy||currentLineIndex>=active.scene.lines.length-1} onClick={()=>setSelectedLineId(active.scene.lines[Math.min(active.scene.lines.length-1,currentLineIndex+1)].id)}><ChevronRight size={17}/> ВПЕРЁД</button>}</div>
           <div className="dubbing-player-footer"><span>{active.progress.find(item=>item.memberId===me.memberId)?.completedLines??0} реплик записано тобой</span>{uploading&&<span>Сохраняем запись…</span>}</div>
         </>}
         {error&&<div className="inline-error">{error}</div>}
