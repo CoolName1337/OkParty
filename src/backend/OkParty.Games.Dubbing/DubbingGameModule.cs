@@ -276,6 +276,8 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
                 line.GetProperty("text").GetString()!,
                 line.TryGetProperty("startMs", out var start) && start.TryGetInt32(out var s) ? s : 0,
                 line.TryGetProperty("endMs", out var end) && end.TryGetInt32(out var e) ? e : 0))
+            .OrderBy(line => line.StartMs)
+            .ThenBy(line => line.EndMs)
             .ToArray();
         return new Scene(
             scene.GetProperty("id").GetString()!,
@@ -285,14 +287,14 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
                 : JsonDocument.Parse("{}").RootElement.Clone(),
             scene.TryGetProperty("audio", out var audio)
                 ? audio.Clone()
-                : JsonDocument.Parse("{}").RootElement.Clone(),
+                : null,
             roles,
             lines);
     }
 
     private sealed record Role(string Id, string Name);
     private sealed record Line(string Id, string RoleId, string Text, int StartMs, int EndMs);
-    private sealed record Scene(string Id, string Title, JsonElement Video, JsonElement Audio, Role[] Roles, Line[] Lines);
+    private sealed record Scene(string Id, string Title, JsonElement Video, JsonElement? Audio, Role[] Roles, Line[] Lines);
     private sealed record Recording(string Id, Guid MediaAssetId, string LineId, int DurationMs, DateTimeOffset SubmittedAt);
     private sealed record Member(string MemberId, string DisplayName, string[] RoleIds, int CompletedLines, int Score, Recording[] Recordings = null!);
     private sealed record State(string Phase, Scene[] Scenes, Member[] Members, int SceneIndex, int ActiveLineIndex,
