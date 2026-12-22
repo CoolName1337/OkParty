@@ -182,6 +182,8 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         var visibleLines = scene.Lines.Where(line =>
             isBigScreen || isHost || current.ParticipationMode == "by-line" ||
             me?.RoleIds.Contains(line.RoleId, StringComparer.Ordinal) == true).ToArray();
+        var activeLine = scene.Lines.ElementAtOrDefault(current.ActiveLineIndex);
+        var canSeeActiveLine = activeLine is not null && (isBigScreen || isHost || current.ParticipationMode == "by-line" || me?.RoleIds.Contains(activeLine.RoleId, StringComparer.Ordinal) == true);
         var progress = current.Members.Select(member => new
         {
             member.MemberId, member.DisplayName, member.CompletedLines,
@@ -193,6 +195,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             current.Phase, current.SceneIndex, current.ActiveLineIndex, current.ActiveMemberIndex,
             current.PerformanceMode, current.ParticipationMode, current.Paused,
             scene = new { scene.Id, scene.Title, scene.Video, roles = scene.Roles, lines = visibleLines },
+            activeLine = canSeeActiveLine ? activeLine : null,
             members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.MemberId == viewer.MemberId || isBigScreen || isHost ? x.RoleIds : Array.Empty<string>() }),
             progress,
             myRecordings = me?.Recordings ?? [],
