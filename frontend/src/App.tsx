@@ -9,6 +9,7 @@ import WhoAmIGameRenderer from "./WhoAmIGameRenderer";
 import WhoAmIContentStudio from "./WhoAmIContentStudio";
 import JeopardyContentStudio from "./JeopardyContentStudio";
 import JeopardyGameRenderer, { type JeopardyState } from "./JeopardyGameRenderer";
+import DubbingContentStudio from "./DubbingContentStudio";
 import BillingPage from "./BillingPage";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
@@ -359,7 +360,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [sort, setSort] = useState<"updated" | "name">("updated");
-  const [builder, setBuilder] = useState<"alias" | "quiz" | "whoami" | "jeopardy" | null>(null);
+  const [builder, setBuilder] = useState<"alias" | "quiz" | "whoami" | "jeopardy" | "dubbing" | null>(null);
   const [quizInitialId, setQuizInitialId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -383,6 +384,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
     setError("");
     if (item.contentTypeId === "whoami.identities") { setQuizInitialId(item.id); setBuilder("whoami"); return; }
     if (item.contentTypeId === "jeopardy.board") { setQuizInitialId(item.id); setBuilder("jeopardy"); return; }
+    if (item.contentTypeId === "dubbing.scenes") { setQuizInitialId(item.id); setBuilder("dubbing"); return; }
     if (item.contentTypeId === "quiz.questions") {
       setQuizInitialId(item.id);
       setBuilder("quiz");
@@ -467,6 +469,7 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
   if (builder === "whoami") return <WhoAmIContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "quiz") return <QuizContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "jeopardy") return <JeopardyContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
+  if (builder === "dubbing") return <DubbingContentStudio account={account} initialItemId={quizInitialId} onBack={() => { setBuilder(null); setQuizInitialId(null); void load(); }}/>;
   if (builder === "alias") return <main className="studio-wrap studio-builder-wrap">
     <button className="back-link" onClick={() => { reset(); setBuilder(null); }}><ArrowLeft size={16}/> Назад к моим пакам</button>
     <div className="studio-heading"><div><div className="eyebrow">ALIAS BUILDER</div><h1>{editingId ? "Редактирование " : "Создай свой "}<em>пак.</em></h1><p>Собери набор слов, который появится в твоей коллекции и будет доступен в комнате.</p></div></div>
@@ -489,19 +492,21 @@ function ContentStudio({ account, games, onOpen, onBack }: { account: Account | 
     <header className="studio-catalog-header"><div><span className="eyebrow">OKPARTY · STUDIO</span><h1>Твоя <em>коллекция.</em></h1><p>Все твои наборы в одном месте. Выбирай пак для игры или открывай его конструктор.</p></div></header>
     {!account ? <section className="studio-login"><div className="waiting-icon"><LockKeyhole size={24}/></div><h2>Нужен аккаунт OkParty</h2><p>Создавать и хранить собственные паки можно после входа.</p><a className="button primary" href="/api/v1/auth/google"><LogIn size={16}/> Войти через Google</a></section> : <>
       <div className="studio-catalog-toolbar"><label className="room-catalog-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Найти свой пак…"/></label><button className="room-catalog-sort-button" onClick={() => setSort(value => value === "updated" ? "name" : "updated")}><Filter size={16}/>{sort === "updated" ? "Сначала новые" : "По названию"}<ChevronDown size={14}/></button></div>
-      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button><button className={typeFilter==="whoami.identities"?"active":""} onClick={()=>setTypeFilter("whoami.identities")}><Users size={15}/> Кто я?</button><button className={typeFilter==="jeopardy.board"?"active":""} onClick={()=>setTypeFilter("jeopardy.board")}><Gamepad2 size={15}/> Своя игра</button></div>
+      <div className="studio-type-chips"><button className={typeFilter==="all"?"active":""} onClick={()=>setTypeFilter("all")}><Layers size={15}/> Все мои паки</button><button className={typeFilter==="alias.words"?"active":""} onClick={()=>setTypeFilter("alias.words")}><Clapperboard size={15}/> Alias</button><button className={typeFilter==="quiz.questions"?"active":""} onClick={()=>setTypeFilter("quiz.questions")}><Brain size={15}/> Quiz</button><button className={typeFilter==="whoami.identities"?"active":""} onClick={()=>setTypeFilter("whoami.identities")}><Users size={15}/> Кто я?</button><button className={typeFilter==="jeopardy.board"?"active":""} onClick={()=>setTypeFilter("jeopardy.board")}><Gamepad2 size={15}/> Своя игра</button><button className={typeFilter==="dubbing.scenes"?"active":""} onClick={()=>setTypeFilter("dubbing.scenes")}><Clapperboard size={15}/> Дубляж</button></div>
       <section className="studio-owned-section"><div className="room-catalog-section-title"><div><span className="eyebrow">ТВОЯ БИБЛИОТЕКА</span><h2>Мои паки</h2></div><small>{sorted.length} наборов</small></div>
         <div className="studio-owned-grid">
           {typeFilter === "alias.words" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { reset(); setBuilder("alias"); }}><div className="studio-owned-art alias"><Plus size={27}/><span>ALIAS</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать пак Alias</h3><p>Добавь слова и выражения для своей компании.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "whoami.identities" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("whoami"); }}><div className="studio-owned-art whoami"><Plus size={27}/><span>WHO AM I</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать набор «Кто я?»</h3><p>Добавь персонажей и понятия для угадывания.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "jeopardy.board" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("jeopardy"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>JEOPARDY</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВОЕ ТАБЛО</span></div><h3>Создать свою игру</h3><p>Добавь категории, вопросы, стоимость и медиа.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
+          {typeFilter === "dubbing.scenes" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("dubbing"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>DUBBING</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ ПАК</span></div><h3>Создать пак дубляжа</h3><p>Добавь видео, роли и реплики с таймкодами.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {typeFilter === "quiz.questions" && <button type="button" className="studio-owned-card studio-create-card" disabled={busy} onClick={() => { setQuizInitialId(null); setBuilder("quiz"); }}><div className="studio-owned-art quiz"><Plus size={27}/><span>QUIZ</span></div><div className="studio-owned-copy"><div className="studio-owned-meta"><span>НОВЫЙ НАБОР</span></div><h3>Создать квиз</h3><p>Составь вопросы, варианты и правильные ответы.</p></div><span className="studio-create-arrow"><Plus size={22}/></span></button>}
           {sorted.map(item => {
+          const dubbing = item.contentTypeId === "dubbing.scenes";
           const jeopardy = item.contentTypeId === "jeopardy.board";
           const quiz = item.contentTypeId === "quiz.questions";
           const whoami = item.contentTypeId === "whoami.identities";
           const published = item.status.toLowerCase() === "published";
-          const gameName = jeopardy ? "Своя игра" : whoami ? "WhoAmI" : quiz ? "Quiz" : "Alias";
+          const gameName = dubbing ? "Дубляж" : jeopardy ? "Своя игра" : whoami ? "WhoAmI" : quiz ? "Quiz" : "Alias";
           return <article className="studio-owned-card" key={item.id}>
             <div className={"studio-owned-art "+(jeopardy?"quiz":whoami?"whoami":quiz?"quiz":"alias")}>{jeopardy?<Gamepad2 size={27}/>:whoami?<Users size={27}/>:quiz?<Brain size={27}/>:<Clapperboard size={27}/>}<span>{gameName}</span></div>
             <div className="studio-owned-copy"><div className="studio-owned-meta"><span>{gameName}</span><span>v{item.currentVersion}</span><span className={published?"published":""}>{published?"Опубликован":"Приватный"}</span></div><h3>{item.title}</h3><p>{item.description || (jeopardy?"Табло категорий и вопросов":quiz?"Набор вопросов для викторины":"Набор слов для Alias")}</p></div>
