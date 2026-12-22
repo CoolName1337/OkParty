@@ -566,11 +566,11 @@ dubbingMedia.MapPost("", async (
     if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = DubbingRecordingService.MaxTakeBytes + 1024 * 1024;
     var form = await http.Request.ReadFormAsync(ct);
     var file = form.Files.GetFile("file");
-    if (file is null || !int.TryParse(form["durationMs"], out var durationMs))
+    if (file is null || !int.TryParse(form["durationMs"], out var durationMs) || string.IsNullOrWhiteSpace(form["lineId"]))
         return Results.BadRequest(new { error = "dubbing.recording.file_and_duration_required" });
     try
     {
-        var take = await recordings.UploadAsync(code, identity, file, durationMs, ct);
+        var take = await recordings.UploadAsync(code, identity, file, form["lineId"].ToString(), durationMs, ct);
         return Results.Created($"/api/v1/rooms/{code}/dubbing/recordings/{take.Id}", take);
     }
     catch (MediaValidationException ex) { return Results.BadRequest(new { error = ex.ErrorCode }); }
