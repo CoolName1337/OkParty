@@ -49,7 +49,7 @@ public sealed class DubbingRecordingService(
 
         var session = await sessions.GetByRoomIdAsync(room.Id, ct);
         if (session is null || session.GameId != "dubbing" ||
-            !session.State.TryGetProperty("Phase", out var phase) ||
+            !session.State.TryGetProperty("phase", out var phase) ||
             phase.GetString() != "recording")
             throw new MediaValidationException("dubbing.not_recording");
 

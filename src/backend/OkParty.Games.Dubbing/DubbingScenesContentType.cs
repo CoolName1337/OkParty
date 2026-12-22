@@ -74,6 +74,26 @@ public sealed class DubbingScenesContentType : IContentTypeDefinition
             !video.TryGetProperty("mediaAssetId", out var mediaId) || !Guid.TryParse(mediaId.GetString(), out _))
             return ContentValidationResult.Reject("content.dubbing.video_required");
 
+        if (scene.TryGetProperty("audio", out var audio))
+        {
+            if (audio.ValueKind != JsonValueKind.Object)
+                return ContentValidationResult.Reject("content.dubbing.audio_invalid");
+            foreach (var key in new[] { "background", "dialogue" })
+                if (audio.TryGetProperty(key, out var track) && track.ValueKind != JsonValueKind.Null &&
+                    (track.ValueKind != JsonValueKind.Object ||
+                     !track.TryGetProperty("mediaAssetId", out var trackId) ||
+                     !Guid.TryParse(trackId.GetString(), out _)))
+                    return ContentValidationResult.Reject("content.dubbing.audio_invalid");
+            foreach (var key in new[] { "backgroundMediaAssetId", "dialogueMediaAssetId" })
+                if (audio.TryGetProperty(key, out var asset) && asset.ValueKind != JsonValueKind.Null &&
+                    (asset.ValueKind != JsonValueKind.String || !Guid.TryParse(asset.GetString(), out _)))
+                    return ContentValidationResult.Reject("content.dubbing.audio_invalid");
+            if (audio.TryGetProperty("backgroundVolume", out var backgroundVolume) &&
+                (backgroundVolume.ValueKind != JsonValueKind.Number ||
+                 !backgroundVolume.TryGetDouble(out var volume) || volume is < 0 or > 1.5))
+                return ContentValidationResult.Reject("content.dubbing.audio_volume_invalid");
+        }
+
         return ContentValidationResult.Accept();
     }
 

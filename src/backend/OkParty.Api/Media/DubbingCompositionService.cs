@@ -31,11 +31,36 @@ public sealed class DubbingCompositionService(
             throw new MediaValidationException("dubbing.session_not_completed");
 
         var pack = room.GameSetup.ContentPacks?.SingleOrDefault(x => x.ContentTypeId == "dubbing.scenes");
-        if (pack?.Payload is not { } payload || !payload.TryGetProperty("scenes", out var scenes) ||
-            scenes.ValueKind != JsonValueKind.Array || sceneIndex < 0 || sceneIndex >= scenes.GetArrayLength())
+        if (pack?.Payload is not { } payload)
             throw new MediaValidationException("dubbing.scene_not_found");
-        var scene = scenes[sceneIndex];
+        JsonElement scene;
+        if (payload.TryGetProperty("scene", out var singleScene))
+        {
+            if (sceneIndex != 0) throw new MediaValidationException("dubbing.scene_not_found");
+            scene = singleScene;
+        }
+        else if (payload.TryGetProperty("scenes", out var legacyScenes) &&
+                 legacyScenes.ValueKind == JsonValueKind.Array &&
+                 sceneIndex >= 0 && sceneIndex < legacyScenes.GetArrayLength())
+            scene = legacyScenes[sceneIndex];
+        else
+            throw new MediaValidationException("dubbing.scene_not_found");
         var videoId = Guid.Parse(scene.GetProperty("video").GetProperty("mediaAssetId").GetString()!);
+        Guid? backgroundAudioId = null;
+        var backgroundVolume = 0.85;
+        if (scene.TryGetProperty("audio", out var audio) && audio.ValueKind == JsonValueKind.Object)
+        {
+            if (audio.TryGetProperty("background", out var backgroundTrack) &&
+                backgroundTrack.ValueKind == JsonValueKind.Object &&
+                backgroundTrack.TryGetProperty("mediaAssetId", out var nestedBackgroundId) &&
+                Guid.TryParse(nestedBackgroundId.GetString(), out var nestedBackgroundAssetId))
+                backgroundAudioId = nestedBackgroundAssetId;
+            else if (audio.TryGetProperty("backgroundMediaAssetId", out var legacyBackgroundId) &&
+                     Guid.TryParse(legacyBackgroundId.GetString(), out var legacyBackgroundAssetId))
+                backgroundAudioId = legacyBackgroundAssetId;
+            if (audio.TryGetProperty("backgroundVolume", out var volume) && volume.TryGetDouble(out var parsedVolume))
+                backgroundVolume = Math.Clamp(parsedVolume, 0d, 1.5d);
+        }
         var offsets = scene.GetProperty("lines").EnumerateArray().ToDictionary(
             x => x.GetProperty("id").GetString()!,
             x => x.GetProperty("startMs").GetInt32(),
@@ -80,6 +105,21 @@ public sealed class DubbingCompositionService(
                 await CopyToFileAsync(take.StorageKey, path, ct);
                 inputPaths.Add(path);
             }
+            string? backgroundPath = null;
+            if (backgroundAudioId is { } backgroundId)
+            {
+                string? backgroundKey;
+                await using (var command = dataSource.CreateCommand("SELECT storage_key FROM media_assets WHERE id = @id"))
+                {
+                    command.Parameters.AddWithValue("id", backgroundId);
+                    backgroundKey = await command.ExecuteScalarAsync(ct) as string;
+                }
+                if (backgroundKey is null)
+                    throw new MediaValidationException("dubbing.background_audio_missing");
+                backgroundPath = Path.Combine(workDir, "background-audio");
+                await CopyToFileAsync(backgroundKey, backgroundPath, ct);
+                inputPaths.Add(backgroundPath);
+            }
 
             var filters = new List<string>();
             for (var index = 0; index < takes.Count; index++)
@@ -87,8 +127,14 @@ public sealed class DubbingCompositionService(
                 var delay = offsets.TryGetValue(takes[index].LineId, out var ms) ? Math.Max(0, ms) : 0;
                 filters.Add($"[{index + 1}:a]adelay={delay}|{delay},volume=1.0[a{index}]");
             }
-            var inputs = string.Concat(Enumerable.Range(0, takes.Count).Select(i => $"[a{i}]"));
-            filters.Add($"{inputs}amix=inputs={takes.Count}:duration=longest:dropout_transition=0[mixed]");
+            var mixInputs = Enumerable.Range(0, takes.Count).Select(i => $"[a{i}]").ToList();
+            if (backgroundPath is not null)
+            {
+                var backgroundInputIndex = takes.Count + 1;
+                filters.Add($"[{backgroundInputIndex}:a]volume={backgroundVolume.ToString(System.Globalization.CultureInfo.InvariantCulture)}[background]");
+                mixInputs.Add("[background]");
+            }
+            filters.Add($"{string.Concat(mixInputs)}amix=inputs={mixInputs.Count}:duration=longest:dropout_transition=0[mixed]");
             filters.Add("[mixed]apad[aout]");
             var filter = string.Join(";", filters);
 
