@@ -32,7 +32,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
 
     public IReadOnlyList<GamePresetDefinition> GetPresets() =>
     [
-        new("studio", "Студия дубляжа", "Совместная озвучка сцен.", 1, 16, false, Defaults, Schema)
+        new("studio", "Студия дубляжа", "Совместная озвучка сцен.", 1, 16, true, Defaults, Schema)
     ];
 
     public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
