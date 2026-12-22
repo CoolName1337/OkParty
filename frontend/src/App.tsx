@@ -1008,15 +1008,20 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       method: "POST", body: JSON.stringify({ commandId, expectedVersion, commandType, payload })
     });
     try {
-      try {
-        await submit(session.version);
-      } catch (firstError) {
-        if (!commandType.startsWith("dubbing.")) throw firstError;
-        // Parallel takes and role selections can race. Refresh the authoritative
-        // version and retry with the same idempotency key once.
-        await refresh();
-        const latest = await api<{ version: number }>(`/api/v1/rooms/${code}/game`);
-        await submit(latest.version);
+      let expectedVersion = session.version;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await submit(expectedVersion);
+          break;
+        } catch (commandError) {
+          const isVersionConflict = commandError instanceof Error && commandError.message === "game.version_conflict";
+          if (!commandType.startsWith("dubbing.") || !isVersionConflict || attempt === 2) throw commandError;
+          // Parallel takes and role selections can race. Retry with the latest
+          // authoritative version while keeping the same idempotency key.
+          await refresh();
+          const latest = await api<{ version: number }>(`/api/v1/rooms/${code}/game`);
+          expectedVersion = latest.version;
+        }
       }
       await refresh();
     } catch (e) { setError(prettyError(e)); await refresh().catch(() => undefined); } finally { setBusy(false); }
