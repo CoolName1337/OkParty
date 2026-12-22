@@ -171,18 +171,29 @@ export default function DubbingGameRenderer({
   }, [dialogueAudioUrl, video, previewUrl]);
 
   useEffect(() => {
-    let frame = 0;
     const player = videoRef.current;
+    if (!player) return;
+    let frame = 0;
     const update = () => {
-      if (player && waveformPlayheadRef.current && line) {
+      if (waveformPlayheadRef.current && line) {
         const progress = Math.max(0, Math.min(1, (player.currentTime * 1000 - line.startMs) / Math.max(1, line.endMs - line.startMs)));
         waveformPlayheadRef.current.style.transform = "translateX(" + (progress * 100) + "%)";
       }
-      if (player && !player.paused && !player.ended) frame = requestAnimationFrame(update);
+      if (!player.paused && !player.ended) frame = requestAnimationFrame(update);
     };
-    if (player && !player.paused) frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
-  }, [line?.id, line?.startMs, line?.endMs, recording, active.phase]);
+    const start = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update); };
+    const stop = () => cancelAnimationFrame(frame);
+    player.addEventListener("play", start);
+    player.addEventListener("pause", stop);
+    player.addEventListener("seeked", update);
+    if (!player.paused) start();
+    return () => {
+      stop();
+      player.removeEventListener("play", start);
+      player.removeEventListener("pause", stop);
+      player.removeEventListener("seeked", update);
+    };
+  }, [line?.id, line?.startMs, line?.endMs, active.phase]);
 
   const stopRecording = () => {
     videoRef.current?.pause();
