@@ -2578,3 +2578,27 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 @keyframes dubbing-loader-spin {
   to { transform: rotate(360deg); }
 }
+
+
+/* Dubbing role tiles and BigScreen progress-only surface */
+.dubbing-role-list{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.dubbing-role-list button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:78px;padding:13px 15px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;background:rgba(255,255,255,.035);color:inherit;text-align:left;cursor:pointer;transition:border-color .16s ease,background .16s ease,transform .16s ease}
+.dubbing-role-list button:hover:not(:disabled){transform:translateY(-2px);border-color:#9bbd58;background:rgba(155,189,88,.08)}
+.dubbing-role-list button:disabled{opacity:.48;cursor:not-allowed}
+.dubbing-role-list button.selected{border-color:#9bbd58;background:rgba(155,189,88,.14)}
+.dubbing-role-list button>span{display:grid;gap:6px}
+.dubbing-role-list button strong{font-size:14px}
+.dubbing-role-list button small{font-size:11px;color:var(--muted,#aaa)}
+.dubbing-role-list button>b{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.08);font-size:16px}
+.dubbing-bigscreen-progress{display:grid;gap:24px;max-width:1180px;width:100%;margin:clamp(24px,5vh,64px) auto;padding:clamp(22px,4vw,48px);border:1px solid #363c30;border-radius:22px;background:#1b2019;color:#f1f2e9;box-shadow:0 18px 60px #0005}
+.dubbing-bigscreen-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:clamp(20px,3vw,34px);font-weight:800}
+.dubbing-bigscreen-heading strong{color:#d7f66d;font-variant-numeric:tabular-nums}
+.dubbing-team-progress{height:13px}
+.dubbing-bigscreen-assignments{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.dubbing-bigscreen-assignments>div{display:grid;gap:7px;padding:18px;border:1px solid #414938;border-radius:14px;background:#252b20}
+.dubbing-bigscreen-assignments strong{font-size:clamp(16px,2vw,22px)}
+.dubbing-bigscreen-assignments span{color:#d7f66d;font-size:13px;font-weight:800}
+.dubbing-bigscreen-assignments small,.dubbing-bigscreen-hint{color:#aab09d;font-size:13px}
+.dubbing-bigscreen-progress .dubbing-progress{padding:0;border:0;background:transparent}
+.dubbing-finish-button{justify-self:start;min-height:52px;padding-inline:24px;font-size:15px}
+@media(min-width:761px){.dubbing-session.dubbing-player-layout.is-big-screen{min-height:calc(100vh - 150px);align-content:start}}
