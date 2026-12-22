@@ -222,14 +222,40 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
 
     private static Scene[] ReadScenes(GameContentPackSnapshot pack)
     {
-        if (pack.Payload is not { } payload || !payload.TryGetProperty("scenes", out var scenes) || scenes.ValueKind != JsonValueKind.Array) return [];
-        return scenes.EnumerateArray().Select(scene =>
-        {
-            var roles = scene.GetProperty("roles").EnumerateArray().Select(role => new Role(role.GetProperty("id").GetString()!, role.GetProperty("name").GetString()!)).ToArray();
-            var lines = scene.GetProperty("lines").EnumerateArray().Select(line => new Line(line.GetProperty("id").GetString()!, line.GetProperty("roleId").GetString()!, line.GetProperty("text").GetString()!, line.TryGetProperty("startMs", out var start) && start.TryGetInt32(out var s) ? s : 0, line.TryGetProperty("endMs", out var end) && end.TryGetInt32(out var e) ? e : 0)).ToArray();
-            return new Scene(scene.GetProperty("id").GetString()!, scene.GetProperty("title").GetString()!,
-                scene.TryGetProperty("video", out var video) ? video.Clone() : JsonDocument.Parse("{}").RootElement.Clone(), roles, lines);
-        }).ToArray();
+        if (pack.Payload.ValueKind != JsonValueKind.Object) return [];
+
+        // Current Studio contract: one content pack is one scene.
+        // Legacy packs with a "scenes" array remain readable for existing rooms/content.
+        if (pack.Payload.TryGetProperty("scene", out var singleScene))
+            return [ReadScene(singleScene)];
+
+        if (!pack.Payload.TryGetProperty("scenes", out var scenes) || scenes.ValueKind != JsonValueKind.Array)
+            return [];
+
+        return scenes.EnumerateArray().Select(ReadScene).ToArray();
+    }
+
+    private static Scene ReadScene(JsonElement scene)
+    {
+        var roles = scene.GetProperty("roles").EnumerateArray()
+            .Select(role => new Role(role.GetProperty("id").GetString()!, role.GetProperty("name").GetString()!))
+            .ToArray();
+        var lines = scene.GetProperty("lines").EnumerateArray()
+            .Select(line => new Line(
+                line.GetProperty("id").GetString()!,
+                line.GetProperty("roleId").GetString()!,
+                line.GetProperty("text").GetString()!,
+                line.TryGetProperty("startMs", out var start) && start.TryGetInt32(out var s) ? s : 0,
+                line.TryGetProperty("endMs", out var end) && end.TryGetInt32(out var e) ? e : 0))
+            .ToArray();
+        return new Scene(
+            scene.GetProperty("id").GetString()!,
+            scene.GetProperty("title").GetString()!,
+            scene.TryGetProperty("video", out var video)
+                ? video.Clone()
+                : JsonDocument.Parse("{}").RootElement.Clone(),
+            roles,
+            lines);
     }
 
     private sealed record Role(string Id, string Name);
