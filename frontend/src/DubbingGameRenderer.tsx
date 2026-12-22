@@ -37,6 +37,9 @@ type DubbingActive = {
   progress: { memberId: string; displayName: string; completedLines: number; totalLines: number; percentage: number }[];
   myRecordings: { id: string; mediaAssetId: string; lineId: string; durationMs: number }[];
   results?: { memberId: string; displayName: string; completedLines: number; percentage: number }[] | null;
+  totalLineCount?: number;
+  recordedLineCount?: number;
+  canFinish?: boolean;
   scenes?: { index: number; id: string; title: string; video: { mediaAssetId: string; mediaUrl?: string }; audio?: { background?: DubbingAudioStem | null; dialogue?: DubbingAudioStem | null; backgroundVolume?: number }; roles: { id: string; name: string }[]; lines: DubbingLine[] }[] | null;
 };
 const recorderMime = () => ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find(x => MediaRecorder.isTypeSupported(x)) ?? "";
@@ -161,6 +164,7 @@ export default function DubbingGameRenderer({
   };
   useEffect(() => {
     let cancelled = false;
+    if (me.isBigScreen) return () => { cancelled = true; };
     const buildWaveform = async (url: string | null, startMs: number, endMs: number, setSamples: (samples: number[]) => void) => {
       if (!url || endMs <= startMs) { setSamples([]); return; }
       try {
@@ -194,7 +198,7 @@ export default function DubbingGameRenderer({
       void buildWaveform(lineTakeUrl, 0, lineTake?.durationMs ?? (line.endMs - line.startMs), setTakeWaveform);
     }
     return () => { cancelled = true; };
-  }, [dialogueAudioUrl, video, line?.id, line?.startMs, line?.endMs, lineTakeUrl, lineTake?.durationMs]);
+  }, [dialogueAudioUrl, video, line?.id, line?.startMs, line?.endMs, lineTakeUrl, lineTake?.durationMs, me.isBigScreen]);
 
   useEffect(() => {
     const player = videoRef.current;
@@ -323,14 +327,14 @@ export default function DubbingGameRenderer({
   };
 
   useEffect(() => {
-    if (active.phase !== "recording" || active.paused || !line || recording) return;
+    if (me.isBigScreen || active.phase !== "recording" || active.paused || !line || recording) return;
     if (preservePreviewAfterTakeRef.current) { preservePreviewAfterTakeRef.current = false; return; }
     const player = videoRef.current;
     if (!player) return;
     const startAt = line.startMs / 1000;
     if (Math.abs(player.currentTime - startAt) > 0.4) player.currentTime = startAt;
     void player.play().catch(() => undefined);
-  }, [active.phase, active.scene.id, line?.id, active.paused]);
+  }, [active.phase, active.scene.id, line?.id, active.paused, me.isBigScreen]);
 
   useEffect(() => {
     if (active.paused) {
@@ -387,11 +391,40 @@ export default function DubbingGameRenderer({
     }
   };
 
-  const toggleRole = (roleId: string, checked: boolean) => {
-    setDraftRoleIds(current => checked
-      ? [...current, roleId]
-      : current.filter(id => id !== roleId));
+  const toggleRole = (roleId: string) => {
+    const next = selected.has(roleId) ? draftRoleIds.filter(id => id !== roleId) : [...draftRoleIds, roleId];
+    setDraftRoleIds(next);
+    send("dubbing.roles.select", { roleIds: next });
   };
+  const roleLineCount = (roleId: string) => active.scene.lines.filter(item => item.roleId === roleId).length;
+  const totalLines = active.totalLineCount ?? active.scene.lines.length;
+  const recordedLines = active.recordedLineCount ?? active.progress.reduce((sum, item) => sum + item.completedLines, 0);
+  const teamPercentage = Math.min(100, Math.round(recordedLines * 100 / Math.max(1, totalLines)));
+
+  const autoComposeKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (active.phase !== "completed") { autoComposeKey.current = null; return; }
+    const key = roomCode + ":" + active.sceneIndex;
+    if (autoComposeKey.current === key) return;
+    autoComposeKey.current = key;
+    void composeAll();
+  }, [active.phase, active.sceneIndex, roomCode]);
+
+  if (me.isBigScreen) return <main className="dubbing-session dubbing-player-layout is-big-screen">
+    <header className="dubbing-player-topbar"><div className="dubbing-player-brand"><span className="dubbing-brand-mark">▣</span><strong>{active.scene.title}</strong></div><div className="dubbing-player-counter">{active.phase === "role-selection" ? "РАСПРЕДЕЛЕНИЕ РОЛЕЙ" : active.phase === "recording" ? "ХОД ОЗВУЧКИ" : "РЕЗУЛЬТАТЫ"}</div></header>
+    {active.phase !== "completed" ? <section className="dubbing-bigscreen-progress">
+      <div className="dubbing-bigscreen-heading"><span>{active.phase === "role-selection" ? "Подготовка сцены" : "Озвучка в процессе"}</span><strong>{recordedLines} / {totalLines} реплик</strong></div>
+      <div className="dubbing-progress-track dubbing-team-progress"><i style={{width:teamPercentage+"%"}}/></div>
+      {active.phase === "role-selection" && <div className="dubbing-bigscreen-assignments">{active.scene.roles.map(role => {
+        const owners = active.members.filter(member => member.roleIds.includes(role.id));
+        return <div key={role.id}><strong>{role.name}</strong><span>{roleLineCount(role.id)} реплик</span><small>{owners.map(owner => owner.displayName).join(", ") || "Ожидаем исполнителя"}</small></div>;
+      })}</div>}
+      <div className="dubbing-progress">{active.progress.map(item => <div className="dubbing-progress-row" key={item.memberId}><div><strong>{item.displayName}</strong><span>{item.completedLines} реплик</span></div><div className="dubbing-progress-track"><i style={{width:item.percentage+"%"}}/></div><b>{item.percentage}%</b></div>)}</div>
+      {active.phase === "role-selection" && isHost && <button className="button primary dubbing-begin-button" disabled={busy || (active.participationMode === "by-role" && missingRoles.length > 0)} onClick={() => send("dubbing.host.begin")}><Play size={16}/> Подтвердить роли и начать озвучку</button>}
+      {active.phase === "recording" && isHost && active.canFinish && <button className="button primary dubbing-finish-button" disabled={busy} onClick={() => send("dubbing.host.finish")}><Check size={16}/> Перейти к результату</button>}
+      {active.phase === "recording" && !active.canFinish && <p className="dubbing-bigscreen-hint">Когда все реплики будут озвучены, здесь появится переход к результату.</p>}
+    </section> : <section className="dubbing-results"><h2><Trophy size={20}/> Итоги озвучки</h2><div className="dubbing-render-status"><Loader2 size={22} className="dubbing-loader"/><strong>{composing ? "Создаём финальное видео…" : Object.keys(renderUrls).length ? "Видео готово" : "Ожидаем сборку видео…"}</strong><span>Сборка запускается автоматически при переходе к результатам.</span></div>{composeError && <><div className="inline-error">{composeError}</div><button className="button primary" disabled={composing} onClick={() => void composeAll()}>Повторить сборку</button></>}{completedScenes.map(scene => renderUrls[scene.index] && <div className="dubbing-final-render" key={scene.index}><h3>{scene.title}</h3><video controls playsInline src={renderUrls[scene.index]}/><a className="button secondary" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-" + (scene.index + 1) + ".mp4"}><Download size={15}/> Скачать видео</a></div>)}<button className="button secondary" onClick={onReturnToLobby}><Check size={15}/> Вернуться в комнату</button></section>}
+  </main>;
 
   return <main className={"dubbing-session dubbing-player-layout " + (me.isBigScreen ? "is-big-screen" : "is-controller")}>
     <header className="dubbing-player-topbar"><div className="dubbing-player-brand"><span className="dubbing-brand-mark">▣</span><strong>{active.scene.title}</strong></div><div className="dubbing-player-counter">{active.phase==="recording"?`РЕПЛИКА ${lineNumber}/${displayedLineCount}`:active.phase==="role-selection"?"ПОДГОТОВКА":"РЕЗУЛЬТАТЫ"}</div><div className="dubbing-player-clock">{line?`${Math.max(0,(line.endMs-videoTimeMs)/1000).toFixed(1)} сек`:"—"}</div></header>
