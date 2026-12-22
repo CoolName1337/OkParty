@@ -871,7 +871,7 @@ function RoomPage({ code, games, account, onBack }: { code: string; games: Game[
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit" | "dubbing.host.next" | "dubbing.host.finish" | "dubbing.host.pause" | "dubbing.host.resume", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     try {
