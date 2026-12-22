@@ -197,6 +197,9 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             current.Phase, current.SceneIndex, current.ActiveLineIndex, current.ActiveMemberIndex,
             current.PerformanceMode, current.ParticipationMode, current.Paused,
             scene = new { scene.Id, scene.Title, scene.Video, roles = scene.Roles, lines = visibleLines },
+            scenes = current.Phase == "completed"
+                ? current.Scenes.Select((item, index) => new { index, item.Id, item.Title, item.Video, roles = item.Roles, lines = item.Lines }).ToArray()
+                : null,
             activeLine = canSeeActiveLine ? activeLine : null,
             members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.MemberId == viewer.MemberId || isBigScreen || isHost ? x.RoleIds : Array.Empty<string>() }),
             progress,
