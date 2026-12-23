@@ -1044,8 +1044,11 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
 
   const teamCount = Math.max(2, Math.min(8, Number(draftSettings.teamCount ?? 2)));
   const teamNames = [draftSettings.teamOneName, draftSettings.teamTwoName, draftSettings.teamThreeName, draftSettings.teamFourName, draftSettings.teamFiveName, draftSettings.teamSixName, draftSettings.teamSevenName, draftSettings.teamEightName];
-  const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
-  const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
+  const teamParticipants = room.members.filter(member => !member.isBigScreen &&
+    (member.role === "Player" || member.role === "Host" && room.hostParticipatesAsPlayer));
+  const assignedTeamCounts = Array.from({length: teamCount}, (_, team) =>
+    teamParticipants.filter(member => member.teamId === String(team)).length);
+  const unassignedPlayers = teamParticipants.filter(member => member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
   const jeopardyRolesReady = room.members.filter(member => !member.isBigScreen).filter(member => member.gameRole === "host").length === 1 && room.members.filter(member => !member.isBigScreen && member.gameRole === "player").length >= 2;
    const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" && draftGameId !== "jeopardy" || draftContentPackIds.length > 0) && (draftGameId !== "dubbing" || draftContentPackIds.length === 1) && (draftGameId !== "jeopardy" || jeopardyRolesReady);
