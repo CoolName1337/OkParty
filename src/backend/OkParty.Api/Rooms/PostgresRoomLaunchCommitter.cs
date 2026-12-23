@@ -32,33 +32,47 @@ public sealed class PostgresRoomLaunchCommitter(NpgsqlDataSource dataSource) : I
                 recipientMemberId = gameEvent.RecipientMemberId
             }).ToArray();
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        const string roomSql = "UPDATE rooms SET snapshot = @snapshot WHERE id = @id";
-        await using (var updateRoom = new NpgsqlCommand(roomSql, connection, transaction))
+        var expectedRoomVersion = room.Version;
+        var nextRoomVersion = checked(expectedRoomVersion + 1);
+        room.SetVersion(nextRoomVersion);
+        try
         {
-            updateRoom.Parameters.AddWithValue("id", room.Id);
-            updateRoom.Parameters.Add(new NpgsqlParameter("snapshot", NpgsqlDbType.Jsonb)
+            await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+            const string roomSql = """
+                UPDATE rooms SET snapshot = @snapshot, version = @next_version
+                WHERE id = @id AND version = @expected_version
+                """;
+            await using (var updateRoom = new NpgsqlCommand(roomSql, connection, transaction))
             {
-                Value = JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions)
-            });
-            if (await updateRoom.ExecuteNonQueryAsync(cancellationToken) != 1)
-                throw new InvalidOperationException("The room disappeared before the game launch could be committed.");
-        }
+                updateRoom.Parameters.AddWithValue("id", room.Id);
+                updateRoom.Parameters.AddWithValue("expected_version", expectedRoomVersion);
+                updateRoom.Parameters.AddWithValue("next_version", nextRoomVersion);
+                updateRoom.Parameters.Add(new NpgsqlParameter("snapshot", NpgsqlDbType.Jsonb)
+                { Value = JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions) });
+                if (await updateRoom.ExecuteNonQueryAsync(cancellationToken) != 1)
+                    throw new InvalidOperationException("room.version_conflict");
+            }
 
-        const string sessionSql = """
-            INSERT INTO game_sessions (room_id, game_id, version, snapshot)
-            VALUES (@room_id, @game_id, @version, @snapshot)
-            """;
-        await using (var insertSession = new NpgsqlCommand(sessionSql, connection, transaction))
+            const string sessionSql = """
+                INSERT INTO game_sessions (room_id, game_id, version, snapshot)
+                VALUES (@room_id, @game_id, @version, @snapshot)
+                """;
+            await using (var insertSession = new NpgsqlCommand(sessionSql, connection, transaction))
+            {
+                PostgresGameSessionRepository.AddSessionParameters(insertSession, session);
+                await insertSession.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await PostgresGameSessionRepository.InsertOutboxEventsAsync(connection, transaction,
+                JsonSerializer.Serialize(events), cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
         {
-            PostgresGameSessionRepository.AddSessionParameters(insertSession, session);
-            await insertSession.ExecuteNonQueryAsync(cancellationToken);
+            room.SetVersion(expectedRoomVersion);
+            throw;
         }
-
-        await PostgresGameSessionRepository.InsertOutboxEventsAsync(connection, transaction,
-            JsonSerializer.Serialize(events), cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
     }
 }

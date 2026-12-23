@@ -23,44 +23,43 @@ public sealed class RoomLaunchService(
 
         var module = games.GetModule(room.GameSetup.GameId);
         if (module is null) return LaunchRoomResult.Conflict("game.module_not_registered");
-        var isJeopardy = string.Equals(room.GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase);
-        var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
-        var hostParticipatesAsPlayer = !isJeopardy && room.GameSetup.HostParticipatesAsPlayer && !hostIsBigScreen;
-        List<GameParticipant> participants;
-        if (isJeopardy)
+        var definition = games.Find(room.GameSetup.GameId)?.Definition;
+        if (definition is null) return LaunchRoomResult.Conflict("game.definition_not_registered");
+
+        var assignedRoleCounts = room.Members
+            .Where(x => !string.IsNullOrWhiteSpace(x.GameRole))
+            .GroupBy(x => x.GameRole!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.Count(), StringComparer.OrdinalIgnoreCase);
+        foreach (var role in definition.Roles)
         {
-            var gameHosts = room.Members.Where(x => string.Equals(x.GameRole, "host", StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (gameHosts.Length != 1)
-                return LaunchRoomResult.Conflict("jeopardy.exactly_one_host_required");
-            participants = room.Members.Where(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
-                .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
-            if (participants.Count < 1)
-                return LaunchRoomResult.Conflict("jeopardy.at_least_one_player_required");
-        }
-        else
-        {
-            participants = room.Members.Where(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-                .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
-            if (hostParticipatesAsPlayer)
-            {
-                var host = room.Members.Single(x => x.MemberId == room.HostMemberId);
-                participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName, host.TeamId));
-            }
+            assignedRoleCounts.TryGetValue(role.Id, out var assignedCount);
+            if (assignedCount < role.MinimumCount || role.MaximumCount is int maximum && assignedCount > maximum)
+                return LaunchRoomResult.Conflict("game.role_assignment_invalid");
         }
 
-        var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
-            participants.Count, hostParticipatesAsPlayer, room.GameSetup.Settings);
+        var hostIsBigScreen = room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen;
+        var hostParticipatesAsPlayer = room.GameSetup.HostParticipatesAsPlayer
+            && !hostIsBigScreen
+            && definition.Capabilities.HasFlag(GameCapability.HostMayPlay);
+        var participants = room.Members
+            .Where(x => x.Role == RoomRole.Player && !x.IsBigScreen
+                && (definition.ParticipantGameRoleId is null
+                    || string.Equals(x.GameRole, definition.ParticipantGameRoleId, StringComparison.OrdinalIgnoreCase)))
+            .Select(x => new GameParticipant(x.MemberId, x.DisplayName, x.TeamId)).ToList();
+        if (hostParticipatesAsPlayer)
+        {
+            var host = room.Members.Single(x => x.MemberId == room.HostMemberId);
+            participants.Insert(0, new GameParticipant(host.MemberId, host.DisplayName, host.TeamId));
+        }
+
+        var validation = games.ValidateSetup(room.GameSetup.GameId, participants.Count, hostParticipatesAsPlayer, room.GameSetup.Settings);
         if (!validation.IsValid) return LaunchRoomResult.Conflict(validation.ErrorCode ?? "game.setup_invalid");
 
         var hostIdentityId = room.Members.Single(x => x.MemberId == room.HostMemberId).IdentityId;
         var entitlementSnapshot = hostIdentityId is null
             ? null
             : await entitlements.ResolveForIdentityAsync(hostIdentityId, ct);
-        var platformMaximumPlayers = entitlementSnapshot is not null
-            && entitlementSnapshot.Entitlements.TryGetValue("room.max_players", out var playerLimit)
-            && playerLimit.TryGetInt32(out var parsedLimit)
-                ? Math.Clamp(parsedLimit, 1, 99)
-                : 6;
+        var platformMaximumPlayers = RoomCapacityPolicy.GetPlayerLimit(entitlementSnapshot);
         try { room.Start(requesterMemberId, platformMaximumPlayers); }
         catch (InvalidOperationException ex) { return LaunchRoomResult.Conflict(ex.Message); }
 
@@ -92,10 +91,13 @@ public sealed class RoomLaunchService(
         var module = games.GetModule(session.GameId);
         if (module is null) return null;
         var member = room.Members.Single(x => x.MemberId == memberId);
-        var viewerRole = session.GameId == "dubbing" && member.Role == RoomRole.Host
-            ? member.IsBigScreen ? "HostBigScreen" : "Host"
-            : session.GameId == "jeopardy" ? member.GameRole ?? "none"
-            : member.IsBigScreen ? "BigScreen" : member.Role.ToString();
+        var definition = games.Find(session.GameId)?.Definition;
+        var viewerRole = member.Role == RoomRole.Host && member.IsBigScreen
+            && definition?.HostBigScreenViewerRole is { Length: > 0 } hostBigScreenRole
+                ? hostBigScreenRole
+                : definition?.ParticipantGameRoleId is not null && member.GameRole is not null
+                    ? member.GameRole
+                    : member.IsBigScreen ? "BigScreen" : member.Role.ToString();
         var projected = module.ProjectState(session.State, new GameViewer(memberId, viewerRole));
         projected = mediaProjector.Project(projected, room.Id, memberId);
         return new GameSessionResponse(session.RoomId, session.GameId, session.ContractVersion, session.Version, session.StartedAt, projected);

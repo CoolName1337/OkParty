@@ -6,7 +6,7 @@ using OkParty.Contracts.Games;
 namespace OkParty.Games.Quiz;
 
 /// <summary>Server-authoritative quiz. Timing, scoring, streaks and progression are decided only by the server.</summary>
-public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetProvider
+public sealed class QuizGameModule : IGameModule, IGameDefinition
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement Defaults = JsonDocument.Parse("""
@@ -33,23 +33,14 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
     """).RootElement.Clone();
 
     public string GameId => "quiz";
-    string IGamePresetProvider.GameId => GameId;
     public int ContractVersion => 2;
     public GameDefinitionDescriptor Definition { get; } = new(
-        "quiz", 2, "Квиз", "Отвечайте на вопросы, собирайте серии и зарабатывайте бонусы за скорость.",
+"quiz", 2, "Квиз", "Отвечайте на вопросы, собирайте серии и зарабатывайте бонусы за скорость.",
         2, 24, GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.ContentPacks,
         Array.Empty<GameRoleDefinition>(), new[] { "quiz.questions" });
-
-    // The platform currently expects a launch profile. Quiz exposes exactly one neutral profile;
-    // all player-facing configuration lives in the game's rules document.
-    public IReadOnlyList<GamePresetDefinition> GetPresets() =>
-    [
-        new("default", "Квиз", "Правила настраиваются в комнате.", 2, 24, true, Defaults, Schema)
-    ];
-
-    public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
+    public JsonElement DefaultSettings => Defaults;
+    public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
-        if (request.PlayerCount is < 2 or > 24) return GameSetupValidation.Reject("quiz.player_count_out_of_range");
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (overrides.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
@@ -73,7 +64,7 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition, IGamePresetPr
             !Boolean(normalized,"hostConfirmsNextQuestion") ||
             !Integer(normalized,"nextQuestionDelaySeconds",1,30))
             return GameSetupValidation.Reject("quiz.settings_out_of_range");
-        return GameSetupValidation.Accept(preset, normalized);
+        return GameSetupValidation.Accept(normalized);
     }
 
     public GameStartResult Start(GameStartContext context, JsonElement settings)

@@ -29,17 +29,39 @@ public sealed class RedisRoomRepository(IConnectionMultiplexer redis) : IRoomRep
     public async Task SaveAsync(Room room, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await _db.StringSetAsync(RoomKey(room.Id), JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions));
+        const string script = """
+            local current = redis.call('GET', KEYS[1])
+            if not current then return -1 end
+            local snapshot = cjson.decode(current)
+            if tonumber(snapshot.version or 0) ~= tonumber(ARGV[1]) then return 0 end
+            redis.call('SET', KEYS[1], ARGV[2])
+            return 1
+            """;
+        var expectedVersion = room.Version;
+        var nextVersion = checked(expectedVersion + 1);
+        room.SetVersion(nextVersion);
+        var payload = JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions);
+        var result = (long)await _db.ScriptEvaluateAsync(script, [RoomKey(room.Id)], [expectedVersion, payload]);
+        if (result != 1)
+        {
+            room.SetVersion(expectedVersion);
+            throw new InvalidOperationException(result == -1 ? "Room does not exist." : "room.version_conflict");
+        }
     }
 
     public async Task DeleteAsync(Room room, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string script = """
+            local current = redis.call('GET', KEYS[1])
+            if not current then return 0 end
+            local snapshot = cjson.decode(current)
+            if tonumber(snapshot.version or 0) ~= tonumber(ARGV[2]) then return -1 end
             if redis.call('GET', KEYS[2]) == ARGV[1] then redis.call('DEL', KEYS[2]) end
             return redis.call('DEL', KEYS[1])
             """;
-        await _db.ScriptEvaluateAsync(script, [RoomKey(room.Id), CodeKey(room.Code)], [room.Id]);
+        var result = (long)await _db.ScriptEvaluateAsync(script, [RoomKey(room.Id), CodeKey(room.Code)], [room.Id, room.Version]);
+        if (result != 1) throw new InvalidOperationException(result == -1 ? "room.version_conflict" : "Room does not exist.");
     }
 
     public async Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken)

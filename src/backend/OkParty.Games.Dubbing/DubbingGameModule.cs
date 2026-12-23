@@ -5,7 +5,7 @@ using OkParty.Contracts.Games;
 namespace OkParty.Games.Dubbing;
 
 /// <summary>Server-authoritative session state for collaborative video dubbing.</summary>
-public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePresetProvider
+public sealed class DubbingGameModule : IGameModule, IGameDefinition
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement Defaults = JsonDocument.Parse("""
@@ -20,22 +20,15 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
     """).RootElement.Clone();
 
     public string GameId => "dubbing";
-    string IGamePresetProvider.GameId => GameId;
     public int ContractVersion => 1;
     public GameDefinitionDescriptor Definition { get; } = new(
-        "dubbing", 1, "Дубляж",
+"dubbing", 1, "Дубляж",
         "Озвучивайте роли в выбранных сценах, записывайте свои реплики и смотрите общий результат.",
         1, 16, GameCapability.CustomSettings | GameCapability.ContentPacks | GameCapability.GameRoles | GameCapability.HostMayPlay,
-        [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"]);
-
-    public IReadOnlyList<GamePresetDefinition> GetPresets() =>
-    [
-        new("studio", "Студия дубляжа", "Совместная озвучка сцен.", 1, 16, true, Defaults, Schema)
-    ];
-
-    public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
+        [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"], null, "HostBigScreen");
+    public JsonElement DefaultSettings => Defaults;
+    public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
-        if (request.PlayerCount is < 1 or > 16) return GameSetupValidation.Reject("dubbing.player_count_out_of_range");
         if (request.Settings.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined or JsonValueKind.Null))
             return GameSetupValidation.Reject("game.settings_must_be_object");
         var supplied = request.Settings.ValueKind == JsonValueKind.Object
@@ -52,7 +45,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             !TextChoice(normalized, "participationMode", "by-line", "by-role") ||
             !Bool(normalized, "allowPvp"))
             return GameSetupValidation.Reject("dubbing.settings_invalid");
-        return GameSetupValidation.Accept(preset, normalized);
+        return GameSetupValidation.Accept(normalized);
     }
 
     public GameStartResult Start(GameStartContext context, JsonElement settings)

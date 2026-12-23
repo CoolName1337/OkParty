@@ -3,7 +3,9 @@ using OkParty.Api.Identity;
 
 namespace OkParty.Api.Rooms;
 
-public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identities, IRoomLock roomLock, IEmptyRoomCleanupQueue cleanup) : Hub
+public sealed class RoomHub(
+    IRoomRepository rooms, GuestIdentityService identities, IRoomLock roomLock,
+    IEmptyRoomCleanupQueue cleanup, ILogger<RoomHub> logger) : Hub
 {
     private const string RoomIdItem = "okparty.room-id";
     private const string MemberIdItem = "okparty.member-id";
@@ -12,26 +14,23 @@ public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identiti
     {
         var http = Context.GetHttpContext();
         if (http is null) throw new HubException("hub.identity_required");
-
         var identity = await identities.ResolveAsync(http, Context.ConnectionAborted);
         if (identity is null) throw new HubException("hub.identity_required");
 
         var initial = await rooms.GetByCodeAsync(roomCode, Context.ConnectionAborted);
         if (initial is null) throw new HubException("room.not_found");
+        if (Context.Items.TryGetValue(RoomIdItem, out var joinedRoom)
+            && joinedRoom is string existingRoomId && existingRoomId != initial.Id)
+            throw new HubException("hub.connection_already_joined_another_room");
 
         await using var lease = await roomLock.AcquireAsync(initial.Id, Context.ConnectionAborted);
         var room = await rooms.GetByIdAsync(initial.Id, Context.ConnectionAborted);
         if (room is null) throw new HubException("room.not_found");
-
         var member = room.Members.SingleOrDefault(candidate => candidate.IdentityId == identity.Id);
         if (member is null) throw new HubException("room.membership_required");
 
-        // The server derives the group keys from the room record; clients cannot choose arbitrary groups.
-        if (!member.IsConnected)
-        {
-            room.SetConnection(member.MemberId, true);
-            await rooms.SaveAsync(room, Context.ConnectionAborted);
-        }
+        room.AddConnection(member.MemberId, Context.ConnectionId);
+        await rooms.SaveAsync(room, Context.ConnectionAborted);
         await cleanup.RemoveAsync(room.Id, Context.ConnectionAborted);
 
         Context.Items[RoomIdItem] = room.Id;
@@ -50,9 +49,9 @@ public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identiti
             {
                 await using var lease = await roomLock.AcquireAsync(roomId, CancellationToken.None);
                 var room = await rooms.GetByIdAsync(roomId, CancellationToken.None);
-                if (room is not null && room.Members.Any(member => member.MemberId == memberId && member.IsConnected))
+                if (room is not null)
                 {
-                    room.SetConnection(memberId, false);
+                    room.RemoveConnection(memberId, Context.ConnectionId);
                     await rooms.SaveAsync(room, CancellationToken.None);
                     if (room.Members.All(member => !member.IsConnected))
                         await cleanup.ScheduleAsync(room.Id, DateTimeOffset.UtcNow.AddMinutes(1), CancellationToken.None);
@@ -61,12 +60,12 @@ public sealed class RoomHub(IRoomRepository rooms, GuestIdentityService identiti
                     await Clients.Group($"room:{roomId}").SendAsync("RoomChanged");
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // A disconnect must not prevent SignalR from releasing the connection.
+                logger.LogError(ex, "Failed to persist SignalR disconnect for room {RoomId}, member {MemberId}, connection {ConnectionId}",
+                    roomId, memberId, Context.ConnectionId);
             }
         }
-
         await base.OnDisconnectedAsync(exception);
     }
 }

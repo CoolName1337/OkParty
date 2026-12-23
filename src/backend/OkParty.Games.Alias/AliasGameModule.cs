@@ -5,10 +5,10 @@ using OkParty.Contracts.Games;
 
 namespace OkParty.Games.Alias;
 
-public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetProvider
+public sealed class AliasGameModule : IGameModule, IGameDefinition
 {
     private static readonly JsonSerializerOptions StateJsonOptions = new(JsonSerializerDefaults.Web);
-    private static readonly JsonElement DefaultSettings = JsonDocument.Parse("""
+    private static readonly JsonElement Defaults = JsonDocument.Parse("""
         { "roundDurationSeconds": 60, "targetScore": 30, "teamCount": 2, "skipPenalty": false, "completeLastWordAfterTimeout": true }
         """).RootElement.Clone();
     private static readonly JsonElement SettingsSchema = JsonDocument.Parse("""
@@ -40,25 +40,15 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
     ];
 
     public string GameId => "alias";
-    string IGamePresetProvider.GameId => GameId;
     public int ContractVersion => 1;
     public GameDefinitionDescriptor Definition { get; } = new(
-        "alias", 1, "Alias", "Explain words to your teammates without saying the target word.",
+"alias", 1, "Alias", "Explain words to your teammates without saying the target word.",
         2, 24, GameCapability.Teams | GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.ContentPacks,
         Array.Empty<GameRoleDefinition>(),
         new[] { "alias.words" });
-
-    public IReadOnlyList<GamePresetDefinition> GetPresets() =>
-    [
-        new("quick", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema),
-        new("classic", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema),
-        new("party", "Alias", "Командная игра с ходами по таймеру.", 2, 24, true, DefaultSettings, SettingsSchema)
-    ];
-
-    public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
+    public JsonElement DefaultSettings => Defaults;
+    public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
-        if (request.PlayerCount < preset.MinimumPlayers || request.PlayerCount > preset.MaximumPlayers)
-            return GameSetupValidation.Reject("game.player_count_out_of_preset_range");
         if (request.HostParticipatesAsPlayer && !Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
             return GameSetupValidation.Reject("game.host_participation_not_supported");
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
@@ -67,7 +57,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
         var allowed = new HashSet<string>(StringComparer.Ordinal) { "roundDurationSeconds", "targetScore", "teamMode", "teamCount", "teamOneName", "teamTwoName", "teamThreeName", "teamFourName", "teamFiveName", "teamSixName", "teamSevenName", "teamEightName", "skipPenalty", "completeLastWordAfterTimeout", "repeatLastWordUntilTurnEnds" };
         foreach (var property in overrides.EnumerateObject())
             if (!allowed.Contains(property.Name)) return GameSetupValidation.Reject("game.settings_unknown_property");
-        var merged = JsonNode.Parse(preset.DefaultSettings.GetRawText())!.AsObject();
+        var merged = JsonNode.Parse(Defaults.GetRawText())!.AsObject();
         foreach (var property in overrides.EnumerateObject())
             if (!string.Equals(property.Name, "teamMode", StringComparison.Ordinal) && !string.Equals(property.Name, "repeatLastWordUntilTurnEnds", StringComparison.Ordinal))
                 merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
@@ -80,7 +70,7 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition, IGamePresetP
             !IsTeamNameValid(settings, "teamFiveName") || !IsTeamNameValid(settings, "teamSixName") ||
             !IsTeamNameValid(settings, "teamSevenName") || !IsTeamNameValid(settings, "teamEightName") || !IsBoolean(settings, "skipPenalty") || !IsBoolean(settings, "completeLastWordAfterTimeout"))
             return GameSetupValidation.Reject("game.settings_out_of_range");
-        return GameSetupValidation.Accept(preset, settings);
+        return GameSetupValidation.Accept(settings);
     }
 
     public GameStartResult Start(GameStartContext context, JsonElement settings)

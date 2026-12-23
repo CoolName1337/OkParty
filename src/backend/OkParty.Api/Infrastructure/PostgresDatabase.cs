@@ -567,6 +567,18 @@ public static class PostgresDatabase
             await using var recordDubbingAsync = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (9)", connection, transaction);
             await recordDubbingAsync.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string roomConcurrencySql = """
+            ALTER TABLE rooms ADD COLUMN version bigint NOT NULL DEFAULT 0;
+            """;
+        await using var checkRoomConcurrency = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 10)", connection, transaction);
+        var roomConcurrencyApplied = (bool)(await checkRoomConcurrency.ExecuteScalarAsync(cancellationToken))!;
+        if (!roomConcurrencyApplied)
+        {
+            await using var roomConcurrencyMigration = new NpgsqlCommand(roomConcurrencySql, connection, transaction);
+            await roomConcurrencyMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordRoomConcurrency = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (10)", connection, transaction);
+            await recordRoomConcurrency.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }

@@ -35,11 +35,10 @@ public sealed class DubbingGameModuleTests
         using var settings = JsonDocument.Parse("""{"performanceMode":"parallel","participationMode":"by-role","allowDuplicateRoles":true,"maxRetakes":5}""");
 
         var result = module.ValidateSetup(
-            new GameSetupRequest("studio", 3, false, settings.RootElement),
-            Assert.Single(module.GetPresets()));
+            new GameSetupRequest(false, settings.RootElement));
 
         Assert.True(result.IsValid);
-        Assert.True(Assert.Single(module.GetPresets()).HostParticipatesAsPlayer);
+        Assert.True(module.Definition.Capabilities.HasFlag(GameCapability.HostMayPlay));
         Assert.Equal("parallel", result.NormalizedSettings.GetProperty("performanceMode").GetString());
         Assert.Equal("by-role", result.NormalizedSettings.GetProperty("participationMode").GetString());
         Assert.False(result.NormalizedSettings.TryGetProperty("allowDuplicateRoles", out _));

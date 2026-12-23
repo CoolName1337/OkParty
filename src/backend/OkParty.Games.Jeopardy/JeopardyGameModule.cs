@@ -5,30 +5,22 @@ using OkParty.Contracts.Games;
 namespace OkParty.Games.Jeopardy;
 
 /// <summary>Server-authoritative multi-round Jeopardy with private submissions and five question mechanics.</summary>
-public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePresetProvider
+public sealed class JeopardyGameModule : IGameModule, IGameDefinition
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement Defaults = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":false,"buzzWindowSeconds":8,"answerWindowSeconds":45,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""").RootElement.Clone();
     private static readonly JsonElement Schema = JsonDocument.Parse("""{"type":"object","additionalProperties":false,"properties":{"questionSelectionSeconds":{"type":"integer","minimum":5,"maximum":60},"allowFalseStarts":{"type":"boolean"},"buzzWindowSeconds":{"type":"integer","minimum":3,"maximum":30},"answerWindowSeconds":{"type":"integer","minimum":5,"maximum":180},"answerRevealSeconds":{"type":"integer","minimum":0,"maximum":30},"wrongAnswerPenalty":{"type":"boolean"}}}""").RootElement.Clone();
 
     public string GameId => "jeopardy";
-    string IGamePresetProvider.GameId => GameId;
     public int ContractVersion => 1;
     public GameDefinitionDescriptor Definition { get; } = new(
-        "jeopardy", 1, "Своя игра",
+"jeopardy", 1, "Своя игра",
         "Раунды, тематические вопросы и пять механик ответа для компании.",
         2, 12, GameCapability.CustomSettings | GameCapability.ContentPacks,
-        [new("host", "Ведущий"), new("contestant", "Игрок")], ["jeopardy.board"]);
-
-    public IReadOnlyList<GamePresetDefinition> GetPresets() =>
-    [
-        new("classic", "Классическая", "Ведущий управляет табло и принимает ответы игроков.", 2, 12,
-            false, Defaults, Schema)
-    ];
-
-    public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
+        [new("host", "Ведущий", true, 1, 1), new("contestant", "Игрок", true, 2, 12)], ["jeopardy.board"], "contestant");
+    public JsonElement DefaultSettings => Defaults;
+    public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
-        if (request.PlayerCount is < 2 or > 12) return GameSetupValidation.Reject("jeopardy.player_count_out_of_range");
         var supplied = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
             ? JsonDocument.Parse("{}").RootElement.Clone() : request.Settings.Clone();
         if (supplied.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
@@ -41,7 +33,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition, IGamePres
         if (!Int(normalized, "questionSelectionSeconds", 5, 60) || !Bool(normalized, "allowFalseStarts") ||
             !Int(normalized, "buzzWindowSeconds", 3, 30) || !Int(normalized, "answerWindowSeconds", 5, 180) ||
             !Int(normalized, "answerRevealSeconds", 0, 30) || !Bool(normalized, "wrongAnswerPenalty")) return GameSetupValidation.Reject("jeopardy.settings_invalid");
-        return GameSetupValidation.Accept(preset, normalized);
+        return GameSetupValidation.Accept(normalized);
     }
 
     public GameStartResult Start(GameStartContext context, JsonElement settings)

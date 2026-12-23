@@ -6,15 +6,16 @@ OkParty is designed for people physically gathered in one place. The room has on
 
 ## Presentation modes
 
-- **Player**: a personal controller. It receives the viewer-specific player projection and, only while it is that member's turn, the private Alias word.
-- **Big Screen**: a shared public display. It receives the public game projection, never the current secret word, and is excluded from player limits and game participant assignment.
-- **Host authority is orthogonal**: the room host may use a Big Screen device and still launch/manage the room. Host controls are explicit host-only commands; they do not make the host a player.
+- **Host in BigScreen mode**: the host's browser/device renders the shared public display. It receives the public game projection, never the current secret word.
+- **Host in controller mode**: the host uses their device as a personal controller and participates only when the game's rules say the host plays.
+- **Player**: every other room member is a controller. It receives the viewer-specific player projection and, only while it is that member's turn, private game data.
+- Host authority is independent of participation: the host can manage the room without being a game participant.
 
 ## Device membership
 
-A room member represents a device-bound identity in a room. `IsBigScreen` is a per-room device presentation mode persisted in the room snapshot. A device may choose its mode when creating/joining a room and may switch while the room is waiting. Switching into Player mode is rejected if it would exceed the game's player limit.
+A room member represents one identity in a room and may have multiple active SignalR connections. Only the host member has the `IsBigScreen` presentation flag. The host selects this mode when creating the room or from the room lobby; player devices cannot change it. BigScreen is never added as a separate member and never consumes a player slot. The room aggregate owns the only platform player-count calculation.
 
-The initial implementation intentionally locks mode changes once the match starts. Supporting a live role handoff requires explicit semantics for a player who owns the active turn and must be designed separately; changing the projection alone must not silently alter the participant list or strand a turn.
+The implementation intentionally locks host display-mode changes once the match starts. Supporting a live role handoff requires explicit semantics for a player who owns the active turn and must be designed separately; changing the projection alone must not silently alter the participant list or strand a turn.
 
 ## Alias behavior
 
