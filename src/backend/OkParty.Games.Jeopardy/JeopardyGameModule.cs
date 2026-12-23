@@ -13,12 +13,12 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition
 
     public string GameId => "jeopardy";
     public int ContractVersion => 1;
-    public GameDefinitionDescriptor Definition { get;
-    public JsonElement DefaultSettings => Defaults; } = new(
+    public GameDefinitionDescriptor Definition { get; } = new(
 "jeopardy", 1, "Своя игра",
         "Раунды, тематические вопросы и пять механик ответа для компании.",
         2, 12, GameCapability.CustomSettings | GameCapability.ContentPacks,
         [new("host", "Ведущий", true, 1, 1), new("contestant", "Игрок", true, 2, 12)], ["jeopardy.board"], "contestant");
+    public JsonElement DefaultSettings => Defaults;
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
         var supplied = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
