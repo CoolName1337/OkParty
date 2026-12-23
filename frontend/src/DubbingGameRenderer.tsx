@@ -168,6 +168,251 @@ export default function DubbingGameRenderer({
   };
   useEffect(() => {
     let cancelled = false;
+    if (me.isBigScreen) return () => { cancelled = true; };
+    const buildWaveform = async (url: string | null, startMs: number, endMs: number, setSamples: (samples: number[]) => void) => {
+      if (!url || endMs <= startMs) { setSamples([]); return; }
+      try {
+        let buffer = await decodedAudioCache.get(url)!;
+        if (!buffer) {
+          const response = await fetch(url, { credentials: "include" });
+          if (!response.ok) throw new Error("Не удалось загрузить аудио для волны");
+          buffer = await getDecodedAudioBuffer(url, response);
+        }
+        {
+          if (cancelled) return;
+          const channel = buffer.getChannelData(0);
+          const firstSample = Math.max(0, Math.floor(startMs / 1000 * buffer.sampleRate));
+          const lastSample = Math.min(channel.length, Math.max(firstSample + 1, Math.ceil(endMs / 1000 * buffer.sampleRate)));
+          const bucketCount = 144;
+          const peaks = Array.from({ length: bucketCount }, (_, index) => {
+            const first = firstSample + Math.floor(index * (lastSample - firstSample) / bucketCount);
+            const last = Math.min(lastSample, Math.max(first + 1, firstSample + Math.floor((index + 1) * (lastSample - firstSample) / bucketCount)));
+            let peak = 0;
+            for (let cursor = first; cursor < last; cursor++) peak = Math.max(peak, Math.abs(channel[cursor]));
+            return peak;
+          });
+          const maxPeak = Math.max(0.01, ...peaks);
+          if (!cancelled) setSamples(peaks.map(peak => Math.max(0.025, peak / maxPeak)));
+        }
+      } catch { if (!cancelled) setSamples([]); }
+    };
+    // Keep previous waveform bars visible while the next line is decoded.
+    if (line) {
+      void buildWaveform(dialogueAudioUrl ?? video, line.startMs, line.endMs, setOriginalWaveform);
+      void buildWaveform(lineTakeUrl, 0, lineTake?.durationMs ?? (line.endMs - line.startMs), setTakeWaveform);
+    }
+    return () => { cancelled = true; };
+  }, [dialogueAudioUrl, video, line?.id, line?.startMs, line?.endMs, lineTakeUrl, lineTake?.durationMs, me.isBigScreen]);
+
+  useEffect(() => {
+    const player = videoRef.current;
+    if (!player) return;
+    let frame = 0;
+    const update = () => {
+      if (waveformPlayheadRef.current && line) {
+        const take = takeAudioRef.current;
+        const progress = take && !take.paused ? Math.max(0, Math.min(1, take.currentTime / Math.max(0.1, take.duration || (line.endMs-line.startMs)/1000))) : Math.max(0, Math.min(1, (player.currentTime * 1000 - line.startMs) / Math.max(1, line.endMs - line.startMs)));
+        waveformPlayheadRef.current.style.left = (progress * 100) + "%";
+      }
+      if (!player.paused && !player.ended) frame = requestAnimationFrame(update);
+    };
+    const start = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update); };
+    const stop = () => cancelAnimationFrame(frame);
+    player.addEventListener("play", start);
+    takeAudioRef.current?.addEventListener("play", start);
+    player.addEventListener("pause", stop);
+    player.addEventListener("seeked", update);
+    if (!player.paused) start();
+    return () => {
+      stop();
+      player.removeEventListener("play", start);
+      takeAudioRef.current?.removeEventListener("play", start);
+      player.removeEventListener("pause", stop);
+      player.removeEventListener("seeked", update);
+    };
+  }, [line?.id, line?.startMs, line?.endMs, active.phase]);
+
+  const stopRecording = () => {
+    preservePreviewAfterTakeRef.current = true;
+    videoRef.current?.pause();
+    pauseStemPlayback();
+    if (recorder.current && recorder.current.state !== "inactive") {
+      recorder.current.stop();
+      setRecording(false);
+    }
+  };
+
+  const startRecording = async () => {
+    if (!line || !canRecord) return;
+    stopTakePlayback();
+    setError("");
+    if (!window.isSecureContext) { setError("Для доступа к микрофону открой OkParty по HTTPS или на localhost. Браузеры блокируют запись на обычном HTTP."); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { setError("Браузер не предоставил доступ к микрофону. Проверь разрешение микрофона для сайта."); return; }
+    if (typeof window.MediaRecorder === "undefined") { setError("Этот браузер не поддерживает MediaRecorder. Обнови браузер или используй Chrome, Edge либо Firefox."); return; }
+    try {
+      // Dubbing records a voice while the source video/dialogue is playing.
+      // Browser AEC can mistake the source dialogue for echo and suppress parts
+      // of the actor's voice, so capture a clean/raw microphone signal instead.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: { ideal: 1 },
+          sampleRate: { ideal: 48000 }
+        }
+      });
+      streamRef.current = stream;
+      const audioTrack = stream.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.contentHint = "speech";
+        console.info("[OkParty] Dubbing microphone settings", audioTrack.getSettings());
+      }
+      chunks.current = [];
+      await ensureAudioGraph();
+      const mimeType = recorderMime();
+      const mediaRecorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 160000
+      });
+      recorder.current = mediaRecorder;
+      startedAt.current = performance.now();
+      mediaRecorder.ondataavailable = event => { if (event.data.size) chunks.current.push(event.data); };
+      mediaRecorder.onerror = event => {
+        const detail = (event as Event & { error?: DOMException }).error;
+        setError(detail?.message ? "Ошибка записи микрофона: " + detail.message : "Браузер прервал запись микрофона.");
+        if (mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      };
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+        const blob = new Blob(chunks.current, { type: mediaRecorder.mimeType || "audio/webm" });
+        if (!blob.size) { setError("Не удалось получить аудиозапись."); return; }
+        const local = URL.createObjectURL(blob);
+        setPreviewLineId(line.id);
+        setPreviewUrl(old => { if (old) URL.revokeObjectURL(old); return local; });
+        const durationMs = Math.max(100, Math.round(performance.now() - startedAt.current));
+        setUploading(true);
+        try {
+          const form = new FormData();
+          form.append("file", blob, "dubbing-take." + (blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"));
+          form.append("durationMs", String(durationMs));
+          form.append("lineId", line.id);
+          const response = await fetch("/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/recordings", {
+            method: "POST", credentials: "include", body: form
+          });
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error ?? "Не удалось загрузить запись.");
+          }
+          const take = await response.json() as { id: string; durationMs: number };
+          send("dubbing.recording.submit", { mediaAssetId: take.id, lineId: line.id, durationMs: take.durationMs });
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : "Ошибка загрузки аудио");
+        } finally {
+          setUploading(false);
+        }
+      };
+      // Collect one continuous take and flush it once on stop. Short periodic
+      // slices are unnecessary for these short dialogue lines and can add
+      // avoidable encoder/container edge cases on some browsers.
+      mediaRecorder.start();
+      setRecording(true);
+      const player = videoRef.current;
+      if (player) {
+        player.muted = hasDialogueStem;
+        player.volume = hasDialogueStem ? 1 : originalVolume;
+        player.currentTime = line.startMs / 1000;
+        await player.play().catch(() => setError("Не удалось запустить видео. Нажми Play на видео и повтори запись."));
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Нет доступа к микрофону.");
+    }
+  };
+
+  useEffect(() => {
+    if (me.isBigScreen || active.phase !== "recording" || active.paused || !line || recording) return;
+    if (preservePreviewAfterTakeRef.current) { preservePreviewAfterTakeRef.current = false; return; }
+    const player = videoRef.current;
+    if (!player) return;
+    const startAt = line.startMs / 1000;
+    if (Math.abs(player.currentTime - startAt) > 0.4) player.currentTime = startAt;
+    void player.play().catch(() => undefined);
+  }, [active.phase, active.scene.id, line?.id, active.paused, me.isBigScreen]);
+
+  useEffect(() => {
+    if (active.paused) {
+      videoRef.current?.pause();
+      pauseStemPlayback();
+    }
+  }, [active.paused]);
+
+  useEffect(() => {
+    return () => { if (previewUrl) URL.revokeObjectURL(previewUrl); };
+  }, [previewUrl]);
+
+  useEffect(() => { stopTakePlayback(); }, [line?.id]);
+
+  useEffect(() => () => {
+    stopTakePlayback();
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context && context.state !== "closed") void context.close();
+  }, []);
+
+  const composeAll = async () => {
+    setComposing(true);
+    setComposeError("");
+    try {
+      const next: Record<number, string> = {};
+      for (const scene of completedScenes) {
+        const response = await fetch("/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/renders/" + scene.index, {
+          method: "POST", credentials: "include"
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error ?? "Не удалось запустить сборку сцены " + (scene.index + 1));
+        }
+        const job = await response.json() as { id: string; status: string };
+        let status = job.status;
+        while (status === "queued" || status === "processing") {
+          await new Promise(resolve => window.setTimeout(resolve, 1500));
+          const statusResponse = await fetch("/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/renders/jobs/" + job.id, { credentials: "include", cache: "no-store" });
+          if (!statusResponse.ok) throw new Error("Не удалось проверить статус сборки видео.");
+          const current = await statusResponse.json() as { status: string; errorCode?: string };
+          status = current.status;
+          if (status === "failed") throw new Error(current.errorCode ?? "Не удалось собрать сцену " + (scene.index + 1));
+        }
+        if (status !== "completed") throw new Error("Сборка видео завершилась с неизвестным статусом.");
+        next[scene.index] = "/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/renders/" + scene.index;
+        setRenderUrls(current => ({ ...current, ...next }));
+      }
+    } catch (reason) {
+      setComposeError(reason instanceof Error ? reason.message : "Ошибка сведения аудио");
+    } finally {
+      setComposing(false);
+    }
+  };
+
+  const toggleRole = (roleId: string) => {
+    const next = selected.has(roleId) ? draftRoleIds.filter(id => id !== roleId) : [...draftRoleIds, roleId];
+    send("dubbing.roles.select", { roleIds: next });
+  };
+  const roleLineCount = (roleId: string) => active.scene.lines.filter(item => item.roleId === roleId).length;
+  const totalLines = active.totalLineCount ?? active.scene.lines.length;
+  const recordedLines = active.recordedLineCount ?? active.progress.reduce((sum, item) => sum + item.completedLines, 0);
+  const teamPercentage = Math.min(100, Math.round(recordedLines * 100 / Math.max(1, totalLines)));
+
+  const autoComposeKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (active.phase !== "completed") { autoComposeKey.current = null; return; }
+    const key = roomCode + ":" + active.sceneIndex;
+    if (autoComposeKey.current === key) return;
+    autoComposeKey.current = key;
+    void composeAll();
+  }, [active.phase, active.sceneIndex, roomCode]);
+
     if (me.isBigScreen) return <main className="dubbing-session dubbing-player-layout is-big-screen dubbing-bigscreen-v2">
     <header className="dubbing-player-topbar"><div className="dubbing-player-brand"><span className="dubbing-brand-mark">▣</span><strong>{active.scene.title}</strong></div><div className="dubbing-player-counter">{active.phase === "role-selection" ? "РАСПРЕДЕЛЕНИЕ РОЛЕЙ" : active.phase === "recording" ? "ХОД ОЗВУЧКИ" : "РЕЗУЛЬТАТЫ"}</div></header>
     <section className="dubbing-bigscreen-main">
