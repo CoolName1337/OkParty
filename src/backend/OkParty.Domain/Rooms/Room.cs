@@ -78,7 +78,7 @@ public sealed class Room
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
         if (memberId != HostMemberId) throw new InvalidOperationException("Only the host can change display mode.");
-        if (!isBigScreen && GameSetup.HostParticipatesAsPlayer && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
+        if (!isBigScreen && GameSetup.HostParticipatesAsPlayer && PlayerCount >= EffectivePlatformMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
         _members[index] = member with { IsBigScreen = isBigScreen, GameRole = isBigScreen ? null : member.GameRole };
     }
@@ -216,7 +216,7 @@ public sealed class Room
     {
         EnsureWaiting();
         if (requesterMemberId != HostMemberId) throw new InvalidOperationException("Only the host can start the game.");
-        if (PlayerCount > EffectiveMaximumPlayers(platformMaximumPlayers))
+        if (PlayerCount > EffectivePlatformMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
         Status = RoomStatus.InGame;
     }
