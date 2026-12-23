@@ -323,8 +323,17 @@ public sealed class DubbingCompositionService(
             await using (var stream = File.OpenRead(outputPath))
                 await storage.SaveAsync(storageKey, stream, ct);
             var fileName = $"okparty-dubbing-scene-{sceneIndex + 1}.mp4";
+            string? replacedStorageKey = null;
             try
             {
+                await using (var findPrevious = dataSource.CreateCommand("""
+                    SELECT storage_key FROM dubbing_renders WHERE room_id = @room AND scene_index = @scene
+                    """))
+                {
+                    findPrevious.Parameters.AddWithValue("room", room.Id);
+                    findPrevious.Parameters.AddWithValue("scene", sceneIndex);
+                    replacedStorageKey = await findPrevious.ExecuteScalarAsync(ct) as string;
+                }
                 await using var insert = dataSource.CreateCommand("""
                     INSERT INTO dubbing_renders (id, room_id, scene_index, storage_key, file_name, size_bytes, created_at)
                     VALUES (@id, @room, @scene, @key, @name, @size, now())
@@ -345,6 +354,8 @@ public sealed class DubbingCompositionService(
                 await storage.DeleteAsync(storageKey, CancellationToken.None);
                 throw;
             }
+            if (!string.IsNullOrWhiteSpace(replacedStorageKey) && replacedStorageKey != storageKey)
+                await storage.DeleteAsync(replacedStorageKey, ct);
             return new DubbingRenderResponse(renderId, sceneIndex, fileName, info.Length, DateTimeOffset.UtcNow);
         }
         finally
