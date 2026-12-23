@@ -36,10 +36,15 @@ public sealed class RedisRoomRepository(IConnectionMultiplexer redis) : IRoomRep
     {
         cancellationToken.ThrowIfCancellationRequested();
         const string script = """
+            local current = redis.call('GET', KEYS[1])
+            if not current then return 0 end
+            local snapshot = cjson.decode(current)
+            if tonumber(snapshot.version or 0) ~= tonumber(ARGV[2]) then return -1 end
             if redis.call('GET', KEYS[2]) == ARGV[1] then redis.call('DEL', KEYS[2]) end
             return redis.call('DEL', KEYS[1])
             """;
-        await _db.ScriptEvaluateAsync(script, [RoomKey(room.Id), CodeKey(room.Code)], [room.Id]);
+        var result = (long)await _db.ScriptEvaluateAsync(script, [RoomKey(room.Id), CodeKey(room.Code)], [room.Id, room.Version]);
+        if (result != 1) throw new InvalidOperationException(result == -1 ? "room.version_conflict" : "Room does not exist.");
     }
 
     public async Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken)
