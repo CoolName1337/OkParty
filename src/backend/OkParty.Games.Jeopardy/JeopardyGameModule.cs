@@ -18,7 +18,7 @@ public sealed class JeopardyGameModule : IGameModule, IGameDefinition
         "jeopardy", 1, "Своя игра",
         "Раунды, тематические вопросы и пять механик ответа для компании.",
         2, 12, GameCapability.CustomSettings | GameCapability.ContentPacks,
-        [new("host", "Ведущий"), new("contestant", "Игрок")], ["jeopardy.board"]);
+        [new("host", "Ведущий", true, 1, 1), new("contestant", "Игрок", true, 2, 12)], ["jeopardy.board"], "contestant");
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
         var supplied = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
