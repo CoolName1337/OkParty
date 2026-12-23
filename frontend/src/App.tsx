@@ -11,6 +11,7 @@ import JeopardyContentStudio from "./JeopardyContentStudio";
 import JeopardyGameRenderer, { type JeopardyState } from "./JeopardyGameRenderer";
 import DubbingGameRenderer from "./DubbingGameRenderer";
 import DubbingContentStudio from "./DubbingContentStudio";
+import { MediaLibraryProvider } from "./MediaLibraryContext";
 import BillingPage from "./BillingPage";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
@@ -461,7 +462,13 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
 }
 
 
-function ContentStudio({ account, games, onOpen, onBack, locale }: { account: Account | null; games: Game[]; onOpen: (path: string) => void; onBack: () => void; locale:"ru"|"en" }) {
+type ContentStudioProps = { account: Account | null; games: Game[]; onOpen: (path: string) => void; onBack: () => void; locale: "ru" | "en" };
+
+function ContentStudio(props: ContentStudioProps) {
+  return <MediaLibraryProvider><ContentStudioInner {...props}/></MediaLibraryProvider>;
+}
+
+function ContentStudioInner({ account, games, onOpen, onBack, locale }: ContentStudioProps) {
   const [items, setItems] = useState<ContentItem[]>([]);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
