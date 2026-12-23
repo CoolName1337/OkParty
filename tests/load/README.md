@@ -87,4 +87,4 @@ k6 client-side metrics are written to the terminal and JSON summary. Grafana sho
 
 ## Important limitations
 
-Tests create real data. Churn closes rooms; hot-room and command-race fixtures are left for inspection. Use a disposable DB and reset it between long campaigns. Same-version 409s in command-race are expected, not server failures. This suite does not yet benchmark Dubbing media upload/render or high-volume room broadcast fan-out; realtime currently measures negotiate, WebSocket join and disconnect lifecycle. No capacity claim is made until you run the profiles on your hardware.
+Tests create real data. Baseline, command-race, churn and realtime close their rooms; hot-room leaves one fixture room for inspection. Use a disposable DB and reset it between long campaigns. Same-version 409s in command-race are expected, not server failures. This suite does not yet benchmark Dubbing media upload/render or high-volume room broadcast fan-out; realtime currently measures negotiate, WebSocket join and disconnect lifecycle. No capacity claim is made until you run the profiles on your hardware.
