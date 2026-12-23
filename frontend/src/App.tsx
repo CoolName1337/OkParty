@@ -731,7 +731,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
   const [draftJeopardySettings, setDraftJeopardySettings] = useState({ questionSelectionSeconds: 20, allowFalseStarts: false, buzzWindowSeconds: 8, answerWindowSeconds: 45, answerRevealSeconds: 5, wrongAnswerPenalty: true });
-  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line" });
+  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "parallel", participationMode: "by-line" });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -1213,8 +1213,8 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
             </div>}
             {draftGameId==="dubbing" && <div className="qs">
               <div className="qs-col dubbing-format-settings"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
-                <label className="qs-field dubbing-format-select"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
-                <label className="qs-field dubbing-format-select"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий выдаёт следующую</option><option value="by-role">По персонажам · участники выбирают роли</option></select></label>
+                <label className="qs-field dubbing-format-select"><span>Распределение реплик</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value,performanceMode:e.target.value==="by-line"?"parallel":v.performanceMode}));draftsDirty.current=true;}}><option value="by-line">По репликам · каждый выбирает любую свободную</option><option value="by-role">По ролям · участники выбирают персонажей</option></select></label>
+                {draftDubbingSettings.participationMode==="by-role"&&<label className="qs-field dubbing-format-select"><span>Порядок озвучки</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="parallel">Параллельно</option><option value="sequential">По очереди</option></select></label>}
               </section></div>
 
             </div>}
