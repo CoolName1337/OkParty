@@ -49,7 +49,6 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition
         new[] { "alias.words" });
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
-            return GameSetupValidation.Reject("game.player_count_out_of_preset_range");
         if (request.HostParticipatesAsPlayer && !Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
             return GameSetupValidation.Reject("game.host_participation_not_supported");
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
