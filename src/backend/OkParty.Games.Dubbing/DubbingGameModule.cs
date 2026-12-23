@@ -272,18 +272,24 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             .Select(x => x.LineId).Where(requiredLineIds.Contains).ToHashSet(StringComparer.Ordinal);
         var recordedLineCount = completedLineIds.Count;
         var canFinish = recordedLineCount == totalLineCount;
-        var lineStatuses = scene.Lines.Select(line =>
+        var lineStatuses = visibleLines.Select(line =>
         {
             var recording = current.Members.SelectMany(member => (member.Recordings ?? []).Select(take => new { Member = member, Take = take }))
                 .FirstOrDefault(x => x.Take.LineId == line.Id);
             var claim = (current.LineClaims ?? []).SingleOrDefault(x => x.LineId == line.Id);
             return new { lineId = line.Id, recordingOwnerMemberId = recording?.Member.MemberId, recordingOwnerName = recording?.Member.DisplayName, claimOwnerMemberId = claim?.MemberId, claimOwnerName = claim?.DisplayName };
         }).ToArray();
-        var progress = current.Members.Select(member => new
+        var progress = current.Members.Select(member =>
         {
-            member.MemberId, member.DisplayName, member.CompletedLines,
-            totalLines = totalLineCount,
-            percentage = Math.Min(100, (int)Math.Round(member.CompletedLines * 100d / Math.Max(1, totalLineCount)))
+            var memberTotalLines = current.ParticipationMode == "by-role"
+                ? current.Scenes.Sum(item => item.Lines.Count(line => member.RoleIds.Contains(line.RoleId, StringComparer.Ordinal)))
+                : totalLineCount;
+            return new
+            {
+                member.MemberId, member.DisplayName, member.CompletedLines,
+                totalLines = memberTotalLines,
+                percentage = Math.Min(100, (int)Math.Round(member.CompletedLines * 100d / Math.Max(1, memberTotalLines)))
+            };
         }).ToArray();
         return JsonSerializer.SerializeToElement(new
         {
