@@ -2,15 +2,15 @@ using System.Text.Json;
 
 namespace OkParty.Domain.Rooms;
 
-public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null, string? GameRole = null);
+public sealed record RoomMember(string MemberId, string DisplayName, RoomRole Role, DateTimeOffset JoinedAt, bool IsConnected, string? IdentityId = null, bool IsBigScreen = false, string? TeamId = null, string? GameRole = null, IReadOnlyList<string>? ConnectionIds = null);
 public sealed record RoomContentCardSnapshot(string Text, IReadOnlyList<string> ForbiddenWords);
 // Payload is opaque to the platform. Words/Cards remain optional for snapshots written by older Alias builds.
 public sealed record RoomContentPackSnapshot(
     Guid ContentId, int Version, string Title,
     string? ContentTypeId = null, int SchemaVersion = 1, JsonElement? Payload = null,
     IReadOnlyList<string>? Words = null, IReadOnlyList<RoomContentCardSnapshot>? Cards = null);
-public sealed record RoomGameSetup(string GameId, string? PresetId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
-public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members);
+public sealed record RoomGameSetup(string GameId, int MinimumPlayers, int MaximumPlayers, bool HostParticipatesAsPlayer, JsonElement Settings, IReadOnlyList<RoomContentPackSnapshot>? ContentPacks = null);
+public sealed record RoomSnapshot(string Id, string Code, string HostMemberId, RoomGameSetup GameSetup, RoomStatus Status, DateTimeOffset CreatedAt, IReadOnlyList<RoomMember> Members, long Version = 0);
 
 /// <summary>Platform-owned room aggregate. Game-specific rules live in the selected game module.</summary>
 public sealed class Room
@@ -22,28 +22,36 @@ public sealed class Room
     public RoomGameSetup GameSetup { get; private set; }
     public RoomStatus Status { get; private set; } = RoomStatus.Waiting;
     public DateTimeOffset CreatedAt { get; }
+    public long Version { get; private set; }
     public IReadOnlyList<RoomMember> Members => _members.AsReadOnly();
 
-    public Room(string id, string code, string hostMemberId, string hostDisplayName, RoomGameSetup gameSetup, DateTimeOffset createdAt, string? hostIdentityId = null, bool hostIsBigScreen = false)
+    public Room(string id, string code, string hostMemberId, string hostDisplayName, RoomGameSetup gameSetup, DateTimeOffset createdAt, string? hostIdentityId = null, bool hostIsBigScreen = false, long version = 0)
     {
         if (gameSetup.MinimumPlayers < 1 || gameSetup.MaximumPlayers < gameSetup.MinimumPlayers)
             throw new ArgumentOutOfRangeException(nameof(gameSetup));
-        Id = id; Code = code; HostMemberId = hostMemberId; GameSetup = gameSetup; CreatedAt = createdAt;
+        Id = id; Code = code; HostMemberId = hostMemberId; GameSetup = gameSetup; CreatedAt = createdAt; Version = version;
         _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true, hostIdentityId, hostIsBigScreen));
     }
 
-    public RoomSnapshot ToSnapshot() => new(Id, Code, HostMemberId, GameSetup, Status, CreatedAt, _members.ToArray());
+    public RoomSnapshot ToSnapshot() => new(Id, Code, HostMemberId, GameSetup, Status, CreatedAt, _members.ToArray(), Version);
+
+    public void SetVersion(long version)
+    {
+        if (version < 0) throw new ArgumentOutOfRangeException(nameof(version));
+        Version = version;
+    }
 
     public static Room FromSnapshot(RoomSnapshot snapshot)
     {
         var host = snapshot.Members.Single(x => x.MemberId == snapshot.HostMemberId);
-        var room = new Room(snapshot.Id, snapshot.Code, snapshot.HostMemberId, host.DisplayName, snapshot.GameSetup, snapshot.CreatedAt);
+        var room = new Room(snapshot.Id, snapshot.Code, snapshot.HostMemberId, host.DisplayName, snapshot.GameSetup, snapshot.CreatedAt, version: snapshot.Version);
         room._members.Clear();
-        room._members.AddRange(snapshot.Members.Select(member => member with
+        room._members.AddRange(snapshot.Members.Where(member => member.MemberId == snapshot.HostMemberId || !member.IsBigScreen).Select(member => member with
         {
             // Older persisted snapshots may contain the retired numeric role value 3.
             // Every non-host room member is now a regular participant.
-            Role = member.MemberId == snapshot.HostMemberId ? RoomRole.Host : RoomRole.Player
+            Role = member.MemberId == snapshot.HostMemberId ? RoomRole.Host : RoomRole.Player,
+            IsBigScreen = member.MemberId == snapshot.HostMemberId && member.IsBigScreen
         }));
         room.Status = snapshot.Status;
         return room;
@@ -55,9 +63,10 @@ public sealed class Room
         if (_members.Any(x => x.IdentityId == identityId && identityId is not null)) return _members.Single(x => x.IdentityId == identityId);
         if (_members.Any(x => x.MemberId == memberId)) return _members.Single(x => x.MemberId == memberId);
         if (requestedRole != RoomRole.Player) throw new InvalidOperationException("New room members must join as players.");
-        if (requestedRole == RoomRole.Player && !isBigScreen && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
+        if (isBigScreen) throw new InvalidOperationException("Only the host can use BigScreen display mode.");
+        if (PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
-        var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId, isBigScreen);
+        var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId, false);
         _members.Add(member);
         return member;
     }
@@ -68,9 +77,31 @@ public sealed class Room
         var index = _members.FindIndex(x => x.MemberId == memberId);
         if (index < 0) throw new InvalidOperationException("Room member was not found.");
         var member = _members[index];
-        if (!isBigScreen && (member.Role == RoomRole.Player || member.Role == RoomRole.Host && GameSetup.HostParticipatesAsPlayer) && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
+        if (memberId != HostMemberId) throw new InvalidOperationException("Only the host can change display mode.");
+        if (!isBigScreen && GameSetup.HostParticipatesAsPlayer && PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
         _members[index] = member with { IsBigScreen = isBigScreen, GameRole = isBigScreen ? null : member.GameRole };
+    }
+
+    public void AddConnection(string memberId, string connectionId)
+    {
+        if (string.IsNullOrWhiteSpace(connectionId)) throw new ArgumentException("Connection id is required.", nameof(connectionId));
+        var index = _members.FindIndex(x => x.MemberId == memberId);
+        if (index < 0) throw new InvalidOperationException("Room member was not found.");
+        var member = _members[index];
+        var connections = (member.ConnectionIds ?? Array.Empty<string>())
+            .Append(connectionId).Distinct(StringComparer.Ordinal).ToArray();
+        _members[index] = member with { ConnectionIds = connections, IsConnected = true };
+    }
+
+    public void RemoveConnection(string memberId, string connectionId)
+    {
+        var index = _members.FindIndex(x => x.MemberId == memberId);
+        if (index < 0) return;
+        var member = _members[index];
+        var connections = (member.ConnectionIds ?? Array.Empty<string>())
+            .Where(x => !string.Equals(x, connectionId, StringComparison.Ordinal)).ToArray();
+        _members[index] = member with { ConnectionIds = connections, IsConnected = connections.Length > 0 };
     }
 
     public void SetConnection(string memberId, bool connected)
@@ -164,10 +195,7 @@ public sealed class Room
     {
         EnsureWaiting();
         EnsureHost(requesterMemberId);
-        var players = string.Equals(setup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
-            ? _members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
-            : _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-                + (setup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+        var players = CountPlayers(setup.HostParticipatesAsPlayer);
         if (players > Math.Min(setup.MaximumPlayers, platformMaximumPlayers ?? setup.MaximumPlayers))
             throw new InvalidOperationException("The new settings would exceed the player limit.");
         var activityChanged = !string.Equals(GameSetup.GameId, setup.GameId, StringComparison.OrdinalIgnoreCase);
@@ -188,8 +216,8 @@ public sealed class Room
     {
         EnsureWaiting();
         if (requesterMemberId != HostMemberId) throw new InvalidOperationException("Only the host can start the game.");
-        if (PlayerCount < GameSetup.MinimumPlayers || PlayerCount > EffectiveMaximumPlayers(platformMaximumPlayers))
-            throw new InvalidOperationException($"This game requires {GameSetup.MinimumPlayers}–{GameSetup.MaximumPlayers} players.");
+        if (PlayerCount > EffectiveMaximumPlayers(platformMaximumPlayers))
+            throw new InvalidOperationException("The room has reached its player limit.");
         Status = RoomStatus.InGame;
     }
 
@@ -206,10 +234,11 @@ public sealed class Room
         Status = RoomStatus.Closed;
     }
 
-    private int PlayerCount => string.Equals(GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase)
-        ? _members.Count(x => string.Equals(x.GameRole, "player", StringComparison.OrdinalIgnoreCase) && !x.IsBigScreen)
-        : _members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-            + (GameSetup.HostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+    private int CountPlayers(bool hostParticipatesAsPlayer) =>
+        _members.Count(x => x.MemberId != HostMemberId && x.Role == RoomRole.Player)
+        + (hostParticipatesAsPlayer && !_members.Single(x => x.MemberId == HostMemberId).IsBigScreen ? 1 : 0);
+
+    public int PlayerCount => CountPlayers(GameSetup.HostParticipatesAsPlayer);
 
     private int EffectiveMaximumPlayers(int? platformMaximumPlayers) =>
         Math.Min(GameSetup.MaximumPlayers, platformMaximumPlayers ?? GameSetup.MaximumPlayers);
