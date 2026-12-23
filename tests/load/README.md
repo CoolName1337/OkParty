@@ -1,131 +1,90 @@
-# OkParty load tests
+# OkParty load & resilience lab
 
-The k6 scenario drives the real HTTP API and both persistence/coordination services. Each VU repeatedly creates an Alias room, joins a second player, starts the game, reads the room and game state, then submits two valid alternating-turn commands.
+Real k6 workloads against the OkParty HTTP API, PostgreSQL and Redis. Scenarios create rooms, switch between real guest identities, start Alias sessions, commit game commands, race optimistic versions and churn room lifecycles.
 
-This intentionally measures the end-to-end path rather than a synthetic SQL-only benchmark:
+Run only against a disposable local or dedicated staging database. Do not expose this unauthenticated development API or the monitoring ports to the public internet.
 
-- room create and join writes;
-- room and session reads;
-- Redis room lock acquisition;
-- game command validation and versioned PostgreSQL commit;
-- PostgreSQL outbox writes and Redis Streams relay;
-- concurrent independent rooms.
+## Local setup (Windows)
 
-## Prerequisites
+Requirements: Docker Desktop with Compose, Git and the repository's .NET SDK. k6 runs in the Compose load profile; no separate installation is needed.
 
-- Docker Compose dependencies running: `docker compose up -d postgres redis`
-- OkParty API running and healthy at `http://localhost:8080` (start it with `ASPNETCORE_URLS=http://localhost:8080 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj`)
-- k6 installed: https://grafana.com/docs/k6/latest/set-up/install-k6/
-
-The API must use the same PostgreSQL and Redis instances started by Compose.
-
-## Baseline run
-
-```bash
-k6 run tests/load/okparty-load.js
-```
-
-## Controlled concurrency
-
-```bash
-BASE_URL=http://localhost:8080 \
-WARM_VUS=25 TARGET_VUS=300 \
-WARMUP=30s RAMP=2m HOLD=3m \
-k6 run tests/load/okparty-load.js
-```
-
-## Stress run
-
-Only run this against a dedicated test environment, never production. Increase concurrency gradually:
-
-```bash
-WARM_VUS=25 TARGET_VUS=300 WARMUP=30s RAMP=2m HOLD=3m \
-k6 run tests/load/okparty-load.js
-```
-
-## Local observability stack (Prometheus + Grafana)
-
-The Compose observability profile adds:
-- API HTTP request count, in-flight requests and latency via the API `/metrics` endpoint;
-- PostgreSQL exporter metrics (connections, transactions, cache and database activity);
-- Redis exporter metrics (commands, clients, memory and server health);
-- .NET runtime/process metrics exposed by prometheus-net's built-in collectors where supported.
-
-Start dependencies and monitoring (API itself remains a local `dotnet run` process):
-
+1. Start dependencies and monitoring:
 ```powershell
 docker compose up -d postgres redis prometheus grafana
-docker compose ps
 ```
 
-Start the API in another PowerShell window:
-
+2. In another PowerShell window, start the API:
 ```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
 $env:ASPNETCORE_URLS = "http://0.0.0.0:8080"
 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
 ```
 
-Check that metrics are exposed at `http://localhost:8080/metrics`. Open:
-- Grafana: http://localhost:3000 (login: `admin`, password: `okparty-dev`)
-- Prometheus: http://localhost:9090/targets
+3. Check http://localhost:8080/health/ready and http://localhost:8080/metrics.
 
-Grafana provisions the **OkParty / OkParty Load Test** dashboard automatically. Confirm all four scrape targets are UP before starting k6. If the API target is DOWN, verify the API is listening on all interfaces on port 8080 (the sample command uses 0.0.0.0) and that Docker Desktop resolves `host.docker.internal`.
+4. Open Grafana at http://localhost:3000 (admin / okparty-dev), Prometheus at http://localhost:9090. Verify API, Postgres and Redis targets are UP.
 
-Run the controlled 300 VU profile and save a machine-readable k6 summary:
-
+5. Run smoke first:
 ```powershell
-$env:BASE_URL = "http://localhost:8080"
-$env:WARM_VUS = "25"
-$env:TARGET_VUS = "300"
-$env:WARMUP = "30s"
-$env:RAMP = "2m"
-$env:HOLD = "3m"
-k6 run --summary-export=tests/load/results-300vu.json tests/load/okparty-load.js
+docker compose run --rm k6 run --out experimental-prometheus-rw --tag testid=smoke /scripts/okparty-smoke.js
 ```
 
-The k6 output now includes per-operation latency thresholds for room create/join, game start, room/game reads and commands. The default controlled profile is 25 warm VUs, ramp to 300 VUs over 2 minutes, then hold for 3 minutes. Keep Grafana open during the run; inspect the same time window afterwards.
-
-The API also exposes low-cardinality command diagnostics:
-- `okparty_room_lock_wait_seconds`: time waiting for the distributed Redis room lock;
-- `okparty_postgres_connection_open_seconds`: time acquiring a PostgreSQL connection from Npgsql;
-- `okparty_game_command_transaction_seconds`: duration of the game-command PostgreSQL transaction, including commit;
-- `okparty_game_command_processing_seconds{outcome}`: end-to-end server-side command processing time, split into accepted/rejected/exception outcomes.
-
-The Grafana dashboard includes p95 panels for these four measurements. Histogram panels need enough observations in the selected time window; allow the load test to run before interpreting them.
-
-For a quick container resource snapshot, run:
-
+6. Run baseline:
 ```powershell
-docker stats --no-stream
+./tests/load/run-load-tests.ps1 -Test baseline -Vus 100 -Duration 3m
 ```
 
-Record the API process CPU and memory from Task Manager or Process Explorer as well: the API is launched directly on Windows, outside Docker, so `docker stats` does not include it. Also note the machine's CPU/RAM and whether k6 runs on the same machine as the API.
+Other profiles: hot-room, command-race, churn and realtime. Example:
+```powershell
+./tests/load/run-load-tests.ps1 -Test hot-room -Vus 150 -Duration 3m
+./tests/load/run-load-tests.ps1 -Test command-race -Vus 100 -Duration 2m
+./tests/load/run-load-tests.ps1 -Test churn -Vus 75 -Duration 2m
+./tests/load/run-load-tests.ps1 -Test realtime -Vus 100 -Duration 2m
+```
 
-**Security:** this is a local development-only monitoring stack. The API metrics endpoint and Grafana's development credentials are not intended to be exposed to the public internet. Do not reuse the sample Grafana password outside a disposable local environment.
+Summaries are saved under tests/load/results on the host.
 
-## Initial guardrails
+## Linux / macOS
 
-The script starts with these provisional thresholds:
+Start the same Compose services, then run the API with ASPNETCORE_URLS=http://0.0.0.0:8080 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj. Run:
+```bash
+docker compose run --rm k6 run --out experimental-prometheus-rw --tag testid=smoke /scripts/okparty-smoke.js
+bash tests/load/run-load-tests.sh baseline 100 3m
+```
 
-- HTTP error rate below 1%;
-- HTTP request p95 below 1,000 ms;
-- HTTP request p99 below 2,000 ms;
-- check success rate above 99%.
+## Scenarios
 
-These are starting targets, not measured OkParty SLOs. Record results alongside API/DB/Redis CPU, memory, PostgreSQL active connections, connection-pool waits, slow queries, Redis command latency, outbox backlog and timer lag. Repeat each profile at least three times after warming up the environment.
+| Script | Workload |
+|---|---|
+| okparty-smoke.js | health, catalog, room creation, separate guest identities, Alias start, command commit and close |
+| okparty-load.js | end-to-end room/game lifecycle with ramping VUs |
+| okparty-hot-room.js | fixed arrival-rate reads against one shared room |
+| okparty-command-race.js | same-version command bursts; one winner and 409 conflicts expected |
+| okparty-room-churn.js | create, join, identity lookup, leave and close |
+| okparty-realtime.js | SignalR negotiate, WebSocket upgrade, JSON handshake, JoinRoom, room event and disconnect cleanup |
 
-## How to interpret results
+## Tuning
 
-1. Compare request latency by the `operation` tag: room creation, join, room read, game state read, start and command. Stable `name` tags group dynamic room-code URLs under route templates and avoid high-cardinality URL time series.
-2. If reads degrade while command writes remain healthy, investigate query/index/cache strategy separately.
-3. If PostgreSQL connections or CPU saturate, inspect query plans, pool waits and transaction duration before increasing pool size.
-4. If command latency rises with Redis lock wait, inspect lock contention and lease duration.
-5. If HTTP stays healthy but outbox backlog grows, the relay/SignalR delivery path is the bottleneck.
-6. Repeat with multiple API instances against the same Postgres and Redis pair to test horizontal scale.
+Lifecycle profiles accept WARM_VUS (10), TARGET_VUS (100), WARMUP (30s), RAMP (2m), HOLD (3m), REQUEST_TIMEOUT (15s). Hot-room accepts START_RPS (10), TARGET_RPS (150), MAX_VUS (300). Command race accepts COMMANDS_PER_BURST (8).
+
+Start at 10 VUs, then 25, 50, 100, 200. The load generator and API compete for CPU if they run on one laptop. Use a separate machine for capacity testing.
+
+## Grafana
+
+Four dashboards are provisioned automatically: OkParty / Load & API, OkParty / Database & Cache, OkParty / Game Pipeline, and OkParty / Load Generator. They cover HTTP rate, p50/p95/p99, errors, in-flight requests, process CPU/RSS/GC, Postgres connections/transactions/cache/deadlocks, Redis memory/commands/clients/evictions, lock wait, DB connection acquisition, game-command transaction/processing and outbox depth.
+
+k6 streams live client-side metrics into Prometheus through its remote-write receiver. Grafana therefore shows request rate, p95/p99, failed requests, checks, active VUs, iteration throughput, dropped iterations and custom flow metrics alongside API, PostgreSQL and Redis telemetry. Each wrapper tags a run with a unique testid; the k6 output marks its series stale when the run finishes. The terminal summary and JSON result are still saved.
+
+## Interpreting results
+
+- High HTTP p95 and high room-lock p95: same-room serialization.
+- High HTTP p95 and high DB connection-open p95: connection pool pressure.
+- High command transaction p95: inspect transaction duration, indexes and outbox writes.
+- Rising outbox pending depth: event relay/consumer lag.
+- High Redis memory or evictions: key growth/persistence.
+- High CPU with low DB wait: application CPU, projection or serialization.
+- Rising p95 with stable p50: tail contention; compare p99 and dependency panels.
 
 ## Important limitations
 
-- The current API has no authentication, so run this only in a private development/staging environment.
-- This workload creates rooms and game sessions on every iteration. Use a disposable database and clear/reset it between runs.
-- The load generator itself can become the bottleneck. Run k6 from a separate machine/container for higher concurrency.
-- This test measures one representative Alias flow. It is not proof of capacity for every future game module or client network.
+Tests create real data. Baseline, command-race, churn and realtime close their rooms; hot-room leaves one fixture room for inspection. Use a disposable DB and reset it between long campaigns. Same-version 409s in command-race are expected, not server failures. This suite does not yet benchmark Dubbing media upload/render or high-volume room broadcast fan-out; realtime currently measures negotiate, WebSocket join and disconnect lifecycle. No capacity claim is made until you run the profiles on your hardware.

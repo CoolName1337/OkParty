@@ -86,8 +86,11 @@ services:
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=7d
+      - --web.enable-remote-write-receiver
+      - --enable-feature=native-histograms
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - okparty-prometheus-data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -114,6 +117,25 @@ services:
     depends_on:
       - prometheus
     restart: unless-stopped
+
+  k6:
+    image: grafana/k6:0.56.0
+    profiles: ["load"]
+    container_name: okparty-k6
+    entrypoint: ["k6"]
+    command: ["run", "--out", "experimental-prometheus-rw", "/scripts/okparty-load.js"]
+    environment:
+      BASE_URL: http://host.docker.internal:8080
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM: "true"
+      K6_PROMETHEUS_RW_PUSH_INTERVAL: 5s
+      K6_PROMETHEUS_RW_STALE_MARKERS: "true"
+      K6_PROMETHEUS_RW_LABELS: environment=local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./tests/load:/scripts:ro
+      - ./tests/load/results:/results
 
 volumes:
   okparty-postgres-data:

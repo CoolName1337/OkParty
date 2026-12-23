@@ -1,0 +1,54 @@
+groups:
+  - name: okparty-api
+    rules:
+      - alert: OkPartyApiScrapeMissing
+        expr: up{job="okparty-api"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: OkParty API metrics endpoint unavailable
+          description: Prometheus cannot scrape host.docker.internal:8080.
+
+      - alert: OkPartyHighHttp5xxRate
+        expr: sum(rate(http_requests_received_total{job="okparty-api",code=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_received_total{job="okparty-api"}[5m])), 1) > 0.02
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: OkParty HTTP 5xx rate above 2%
+
+      - alert: OkPartyHighHttpP95
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="okparty-api"}[5m]))) > 1
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: OkParty HTTP p95 exceeds one second
+
+      - alert: OkPartyOutboxBacklog
+        expr: okparty_game_outbox_pending_entries > 1000
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: Game event outbox backlog is growing
+
+  - name: okparty-dependencies
+    rules:
+      - alert: OkPartyPostgresExporterDown
+        expr: up{job="postgres"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: PostgreSQL exporter unavailable
+
+      - alert: OkPartyRedisExporterDown
+        expr: up{job="redis"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: Redis exporter unavailable
+
+      - alert: OkPartyPostgresConnectionsHigh
+        expr: sum(pg_stat_activity_count) / clamp_min(max(pg_settings_max_connections), 1) > 0.8
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: PostgreSQL uses more than 80% of configured connections
