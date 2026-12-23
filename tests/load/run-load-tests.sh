@@ -9,7 +9,8 @@ case "$TEST" in
   hot-room) SCRIPT="okparty-hot-room.js" ;;
   command-race) SCRIPT="okparty-command-race.js" ;;
   churn) SCRIPT="okparty-room-churn.js" ;;
-  *) echo "Usage: $0 [smoke|baseline|hot-room|command-race|churn] [vus-or-rps] [duration]"; exit 2 ;;
+  realtime) SCRIPT="okparty-realtime.js" ;;
+  *) echo "Usage: $0 [smoke|baseline|hot-room|command-race|churn|realtime] [vus-or-rps] [duration]"; exit 2 ;;
 esac
 STAMP="$(date +%Y%m%d-%H%M%S)"
 RESULT="/results/${TEST}-${STAMP}.json"
