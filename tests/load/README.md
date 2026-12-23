@@ -61,6 +61,7 @@ docker compose run --rm k6 run /scripts/okparty-smoke.js
 | okparty-hot-room.js | fixed arrival-rate reads against one shared room |
 | okparty-command-race.js | same-version command bursts; one winner and 409 conflicts expected |
 | okparty-room-churn.js | create, join, identity lookup, leave and close |
+| okparty-realtime.js | SignalR negotiate, WebSocket upgrade, JSON handshake, JoinRoom, room event and disconnect cleanup |
 
 ## Tuning
 
