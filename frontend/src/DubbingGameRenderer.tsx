@@ -177,7 +177,6 @@ export default function DubbingGameRenderer({
           const owners = active.members.filter(member => member.roleIds.includes(role.id));
           return <div key={role.id}><strong>{role.name}</strong><span>{roleLineCount(role.id)} реплик</span><small>{owners.map(owner => owner.displayName).join(", ") || "Ожидаем исполнителя"}</small></div>;
         })}</div>}
-        <div className="dubbing-bigscreen-people">{active.progress.map(item => <div className="dubbing-bigscreen-person" key={item.memberId}><strong>{item.displayName}</strong><span>{item.completedLines} <small>из {item.totalLines} реплик</small></span></div>)}</div>
         {active.phase === "role-selection" && isHost && <button className="button primary dubbing-begin-button" disabled={busy || (active.participationMode === "by-role" && missingRoles.length > 0)} onClick={() => send("dubbing.host.begin")}><Play size={16}/> Подтвердить роли и начать озвучку</button>}
         {active.phase === "recording" && isHost && active.canFinish && <button className="button primary dubbing-finish-button" disabled={busy} onClick={() => send("dubbing.host.finish")}><Check size={16}/> Перейти к результату</button>}
         {active.phase === "recording" && !active.canFinish && <p className="dubbing-bigscreen-hint">Когда все реплики будут озвучены, здесь появится переход к результату.</p>}
