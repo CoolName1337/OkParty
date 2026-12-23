@@ -796,7 +796,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     setDraftQuizSettings({ questionTimeSeconds: Number(room.settings?.questionTimeSeconds ?? 20), pointsPerQuestion: Number(room.settings?.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(room.settings?.shuffleQuestions ?? true), speedBonusEnabled: Boolean(room.settings?.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(room.settings?.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(room.settings?.streakBonusEnabled ?? true), streakBonusEvery: Number(room.settings?.streakBonusEvery ?? 3), streakBonusPoints: Number(room.settings?.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(room.settings?.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(room.settings?.nextQuestionDelaySeconds ?? 5) });
     setDraftWhoAmISettings({ limitAttempts: Boolean(room.settings?.limitAttempts ?? true), maxAttempts: Number(room.settings?.maxAttempts ?? 5) });
     setDraftJeopardySettings({ questionSelectionSeconds: Number(room.settings?.questionSelectionSeconds ?? 20), allowFalseStarts: Boolean(room.settings?.allowFalseStarts ?? false), buzzWindowSeconds: Number(room.settings?.buzzWindowSeconds ?? 8), answerWindowSeconds: Number(room.settings?.answerWindowSeconds ?? 45), answerRevealSeconds: Number(room.settings?.answerRevealSeconds ?? 5), wrongAnswerPenalty: Boolean(room.settings?.wrongAnswerPenalty ?? true) });
-    setDraftDubbingSettings({ performanceMode: String(room.settings?.performanceMode ?? "sequential"), participationMode: String(room.settings?.participationMode ?? "by-line") });
+    setDraftDubbingSettings({ performanceMode: String(room.settings?.participationMode ?? "by-line") === "by-line" ? "parallel" : String(room.settings?.performanceMode ?? "sequential"), participationMode: String(room.settings?.participationMode ?? "by-line") });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftGameId(room.gameId);
     setDraftPresetId(room.presetId ?? "");
@@ -839,7 +839,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       }));
     }
     if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({questionSelectionSeconds:Number(d.questionSelectionSeconds??20),allowFalseStarts:Boolean(d.allowFalseStarts??false),buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),answerRevealSeconds:Number(d.answerRevealSeconds??5),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
-    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line")}); }
+    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.participationMode??"by-line")==="by-line"?"parallel":String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line")}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
