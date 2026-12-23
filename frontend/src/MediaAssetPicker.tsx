@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AudioLines, Check, FileImage, Film, Filter, Image as ImageIcon, LoaderCircle, Plus, Search, X } from "lucide-react";
 import type { MediaAssetReference } from "./ui-models";
+import { useMediaLibrary } from "./MediaLibraryContext";
 
 type Props = { value: MediaAssetReference[]; onChange: (next: MediaAssetReference[]) => void; disabled?: boolean; maxFiles?: number; locale?: "ru" | "en" };
 type Asset = MediaAssetReference & { mediaUrl?:string };
@@ -11,10 +12,10 @@ const kindOf=(type:string):Kind=>type.startsWith("image/")?"image":type.startsWi
 export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles=10,locale="ru"}:Props){
  const en=locale==="en";
  const [busy,setBusy]=useState(false); const [error,setError]=useState("");
- const [library,setLibrary]=useState<Asset[]>([]); const [open,setOpen]=useState(false);
+ const {assets:library,ensureLoaded,upsert}=useMediaLibrary(); const [open,setOpen]=useState(false);
  const [filter,setFilter]=useState<Kind>("all"); const [query,setQuery]=useState("");
  const [loading,setLoading]=useState(false);
- useEffect(()=>{if(!open||library.length>0)return;let cancelled=false;setLoading(true);fetch("/api/v1/media",{credentials:"include"}).then(r=>r.ok?r.json():[]).then((assets:Array<{id:string;fileName:string;contentType:string;mediaUrl?:string}>)=>{if(!cancelled)setLibrary(assets.map(a=>({mediaAssetId:a.id,fileName:a.fileName,contentType:a.contentType,mediaUrl:a.mediaUrl})));}).catch(()=>{if(!cancelled)setError(en?"Could not load media library.":"Не удалось загрузить медиатеку.");}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[open,en,library.length]);
+ useEffect(()=>{if(!open)return;let cancelled=false;setLoading(true);ensureLoaded().catch(()=>{if(!cancelled)setError(en?"Could not load media library.":"Не удалось загрузить медиатеку.");}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[open,en,ensureLoaded]);
  useEffect(()=>{if(!open)return;const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape")setOpen(false);};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey);},[open]);
  const upload=async(file:File)=>{
   if(file.size>100*1024*1024){setError(en?"File exceeds 100 MB.":"Файл больше 100 МБ.");return;}
@@ -24,7 +25,7 @@ export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles
    if(!response.ok){let message=en?"Could not upload media":"Не удалось загрузить медиа";try{const body=await response.json();message=body.error??message;}catch{}throw new Error(message);}
    const asset=await response.json() as {id:string;fileName:string;contentType:string;mediaUrl?:string};
    const ref:Asset={mediaAssetId:asset.id,fileName:asset.fileName,contentType:asset.contentType,mediaUrl:asset.mediaUrl,altText:""};
-   setLibrary(current=>[ref,...current.filter(x=>x.mediaAssetId!==asset.id)]);onChange([...value,ref]);
+   upsert(ref);onChange([...value,ref]);
   }catch(e){setError(e instanceof Error?e.message:(en?"Media upload failed.":"Ошибка загрузки медиа"));}finally{setBusy(false);}
  };
  const available=useMemo(()=>library.filter(asset=>!value.some(x=>x.mediaAssetId===asset.mediaAssetId)&&
