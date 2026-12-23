@@ -6,7 +6,7 @@ Run only against a disposable local or dedicated staging database. Do not expose
 
 ## Local setup (Windows)
 
-Requirements: Docker Desktop with Compose, Git and the repository's .NET SDK. k6 runs in Docker; no separate installation is needed.
+Requirements: Docker Desktop with Compose, Git and the repository's .NET SDK. k6 runs in the Compose load profile; no separate installation is needed.
 
 1. Start dependencies and monitoring:
 ```powershell
