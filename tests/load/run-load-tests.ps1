@@ -1,5 +1,5 @@
 param(
-  [ValidateSet("smoke", "baseline", "hot-room", "command-race", "churn")]
+  [ValidateSet("smoke", "baseline", "hot-room", "command-race", "churn", "realtime")]
   [string]$Test = "baseline",
   [int]$Vus = 100,
   [string]$Duration = "3m"
@@ -11,6 +11,7 @@ $script = switch ($Test) {
   "hot-room" { "okparty-hot-room.js" }
   "command-race" { "okparty-command-race.js" }
   "churn" { "okparty-room-churn.js" }
+  "realtime" { "okparty-realtime.js" }
 }
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $result = "/results/$Test-$stamp.json"
