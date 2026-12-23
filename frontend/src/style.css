@@ -2651,3 +2651,12 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .dubbing-bigscreen-footer .button{min-height:42px;padding-inline:24px}
 @media(max-width:760px){.dubbing-session.dubbing-bigscreen-v2{padding:8px;gap:7px}.dubbing-bigscreen-v2 .dubbing-player-topbar{padding-block:5px}.dubbing-bigscreen-main{gap:8px}.dubbing-bigscreen-v2 .dubbing-bigscreen-heading{font-size:16px}.dubbing-bigscreen-people{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.dubbing-bigscreen-person{padding:8px;border-radius:10px}.dubbing-bigscreen-person strong{font-size:11px}.dubbing-bigscreen-person>span{font-size:14px}.dubbing-bigscreen-person small{font-size:9px}.dubbing-bigscreen-v2 .dubbing-bigscreen-assignments{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.dubbing-bigscreen-v2 .dubbing-bigscreen-assignments>div{padding:9px}.dubbing-bigscreen-footer .button{min-height:38px;width:100%}.dubbing-final-ready .dubbing-final-render h2{font-size:14px}}
 @media(max-height:520px) and (orientation:landscape){.dubbing-session.dubbing-bigscreen-v2{padding:5px;gap:4px}.dubbing-bigscreen-main{gap:5px}.dubbing-bigscreen-person{padding:5px}.dubbing-bigscreen-footer .button{min-height:32px}.dubbing-final-ready .dubbing-final-render{gap:5px}.dubbing-final-download{min-height:32px}}
+
+
+/* BigScreen occupies the available viewport exactly; wait for the MP4 to become playable. */
+.dubbing-session-shell.is-big-screen{box-sizing:border-box;width:100%;height:100dvh;min-height:0;max-height:100dvh;overflow:hidden;}
+.dubbing-session.dubbing-bigscreen-v2{height:100%;max-height:100%;}
+.dubbing-final-video-loader{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:14px;background:#050605;color:#f1f2e9;text-align:center;}
+.dubbing-final-video-loader .dubbing-final-loader{width:clamp(56px,7vw,88px);}
+.dubbing-final-video-wrap video{position:relative;z-index:1;}
+.dubbing-final-video-wrap video:not([src]){visibility:hidden;}
