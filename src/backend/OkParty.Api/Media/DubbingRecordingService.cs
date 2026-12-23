@@ -168,49 +168,66 @@ public sealed class DubbingRecordingService(
 
     public async Task ConfirmTakeAsync(string roomId, string memberId, Guid takeId, string lineId, int sceneIndex, CancellationToken ct)
     {
-        await using (var confirm = dataSource.CreateCommand("""
-            UPDATE dubbing_takes SET submitted = true
-            WHERE id = @id AND room_id = @room AND member_id = @member
-              AND line_id = @line AND scene_index = @scene AND submitted = false
-            """))
-        {
-            confirm.Parameters.AddWithValue("id", takeId);
-            confirm.Parameters.AddWithValue("room", roomId);
-            confirm.Parameters.AddWithValue("member", memberId);
-            confirm.Parameters.AddWithValue("line", lineId);
-            confirm.Parameters.AddWithValue("scene", sceneIndex);
-            if (await confirm.ExecuteNonQueryAsync(ct) != 1)
-                throw new MediaValidationException("dubbing.recording.take_not_owned");
-        }
         var obsolete = new List<string>();
-        await using (var find = dataSource.CreateCommand("""
-            SELECT storage_key FROM dubbing_takes
-            WHERE room_id = @room AND member_id = @member AND line_id = @line
-              AND scene_index = @scene AND id <> @keep
-            """))
+        await using (var connection = await dataSource.OpenConnectionAsync(ct))
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
         {
-            find.Parameters.AddWithValue("room", roomId);
-            find.Parameters.AddWithValue("member", memberId);
-            find.Parameters.AddWithValue("line", lineId);
-            find.Parameters.AddWithValue("scene", sceneIndex);
-            find.Parameters.AddWithValue("keep", takeId);
-            await using var reader = await find.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct)) obsolete.Add(reader.GetString(0));
+            await using (var lineLock = new NpgsqlCommand(
+                "SELECT pg_advisory_xact_lock(hashtext(@key))", connection, transaction))
+            {
+                lineLock.Parameters.AddWithValue("key", $"{roomId}:{memberId}:{sceneIndex}:{lineId}");
+                await lineLock.ExecuteNonQueryAsync(ct);
+            }
+
+            await using (var confirm = new NpgsqlCommand("""
+                UPDATE dubbing_takes SET submitted = true
+                WHERE id = @id AND room_id = @room AND member_id = @member
+                  AND line_id = @line AND scene_index = @scene AND submitted = false
+                """, connection, transaction))
+            {
+                confirm.Parameters.AddWithValue("id", takeId);
+                confirm.Parameters.AddWithValue("room", roomId);
+                confirm.Parameters.AddWithValue("member", memberId);
+                confirm.Parameters.AddWithValue("line", lineId);
+                confirm.Parameters.AddWithValue("scene", sceneIndex);
+                if (await confirm.ExecuteNonQueryAsync(ct) != 1)
+                    throw new MediaValidationException("dubbing.recording.take_not_owned");
+            }
+
+            await using (var find = new NpgsqlCommand("""
+                SELECT storage_key FROM dubbing_takes
+                WHERE room_id = @room AND member_id = @member AND line_id = @line
+                  AND scene_index = @scene AND id <> @keep
+                FOR UPDATE
+                """, connection, transaction))
+            {
+                find.Parameters.AddWithValue("room", roomId);
+                find.Parameters.AddWithValue("member", memberId);
+                find.Parameters.AddWithValue("line", lineId);
+                find.Parameters.AddWithValue("scene", sceneIndex);
+                find.Parameters.AddWithValue("keep", takeId);
+                await using var reader = await find.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct)) obsolete.Add(reader.GetString(0));
+            }
+
+            await using (var delete = new NpgsqlCommand("""
+                DELETE FROM dubbing_takes
+                WHERE room_id = @room AND member_id = @member AND line_id = @line
+                  AND scene_index = @scene AND id <> @keep
+                """, connection, transaction))
+            {
+                delete.Parameters.AddWithValue("room", roomId);
+                delete.Parameters.AddWithValue("member", memberId);
+                delete.Parameters.AddWithValue("line", lineId);
+                delete.Parameters.AddWithValue("scene", sceneIndex);
+                delete.Parameters.AddWithValue("keep", takeId);
+                await delete.ExecuteNonQueryAsync(ct);
+            }
+            await transaction.CommitAsync(ct);
         }
-        await using (var delete = dataSource.CreateCommand("""
-            DELETE FROM dubbing_takes
-            WHERE room_id = @room AND member_id = @member AND line_id = @line
-              AND scene_index = @scene AND id <> @keep
-            """))
-        {
-            delete.Parameters.AddWithValue("room", roomId);
-            delete.Parameters.AddWithValue("member", memberId);
-            delete.Parameters.AddWithValue("line", lineId);
-            delete.Parameters.AddWithValue("scene", sceneIndex);
-            delete.Parameters.AddWithValue("keep", takeId);
-            await delete.ExecuteNonQueryAsync(ct);
-        }
-        foreach (var key in obsolete) await storage.DeleteAsync(key, ct);
+
+        foreach (var key in obsolete)
+            await storage.DeleteAsync(key, ct);
     }
 
     public async Task DeletePendingTakeAsync(string roomId, string memberId, Guid takeId, CancellationToken ct)
