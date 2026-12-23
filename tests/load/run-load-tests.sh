@@ -14,7 +14,8 @@ case "$TEST" in
 esac
 STAMP="$(date +%Y%m%d-%H%M%S)"
 RESULT="/results/${TEST}-${STAMP}.json"
+TEST_ID="${TEST}-${STAMP}"
 echo "OkParty profile: $TEST | load: $LOAD | duration: $DURATION"
 echo "Grafana: http://localhost:3000 | Prometheus: http://localhost:9090"
-docker compose run --rm -e BASE_URL=http://host.docker.internal:8080 -e TARGET_VUS="$LOAD" -e TARGET_RPS="$LOAD" -e HOLD="$DURATION" k6 run --summary-export="$RESULT" "/scripts/$SCRIPT"
+docker compose run --rm -e BASE_URL=http://host.docker.internal:8080 -e TARGET_VUS="$LOAD" -e TARGET_RPS="$LOAD" -e HOLD="$DURATION" k6 run --out experimental-prometheus-rw --tag "testid=$TEST_ID" --summary-export="$RESULT" "/scripts/$SCRIPT"
 echo "Summary saved to tests/load/results/$(basename "$RESULT")"
