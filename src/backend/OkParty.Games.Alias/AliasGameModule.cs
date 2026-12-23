@@ -41,12 +41,12 @@ public sealed class AliasGameModule : IGameModule, IGameDefinition
 
     public string GameId => "alias";
     public int ContractVersion => 1;
-    public GameDefinitionDescriptor Definition { get;
-    public JsonElement DefaultSettings => Defaults; } = new(
+    public GameDefinitionDescriptor Definition { get; } = new(
 "alias", 1, "Alias", "Explain words to your teammates without saying the target word.",
         2, 24, GameCapability.Teams | GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.ContentPacks,
         Array.Empty<GameRoleDefinition>(),
         new[] { "alias.words" });
+    public JsonElement DefaultSettings => Defaults;
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
         if (request.HostParticipatesAsPlayer && !Definition.Capabilities.HasFlag(GameCapability.HostMayPlay))
