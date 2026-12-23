@@ -4,9 +4,18 @@ import { check } from "k6";
 export const BASE_URL = (__ENV.BASE_URL || "http://localhost:8080").replace(/\/$/, "");
 export const COOKIE_NAME = __ENV.COOKIE_NAME || "okparty_guest_dev";
 export const REQUEST_TIMEOUT = __ENV.REQUEST_TIMEOUT || "15s";
-const jar = http.cookieJar();
+let activeToken = null;
 
 export function setIdentityToken(token) {
+  activeToken = token || null;
+}
+export function identityToken(response) {
+  const cookies = response && response.cookies && response.cookies[COOKIE_NAME];
+  if (cookies && cookies.length && cookies[0].value) return cookies[0].value;
+  const header = response && response.headers
+    ? (response.headers["Set-Cookie"] || response.headers["set-cookie"] || "")
+    : "";
+  const match = String(header).match(new RegExp(COOKIE_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\export function setIdentityToken(token) {
   jar.clear(BASE_URL);
   if (token) jar.set(BASE_URL, COOKIE_NAME, token, {
     path: "/", secure: BASE_URL.startsWith("https://"), httpOnly: true,
@@ -15,11 +24,15 @@ export function setIdentityToken(token) {
 export function identityToken() {
   const values = jar.cookiesForURL(BASE_URL)[COOKIE_NAME] || [];
   return values.length ? values[0] : null;
+}") + "=([^;]+)"));
+  return match ? match[1] : null;
 }
 export function call(method, path, body, operation, extra = {}) {
+  const headers = { ...(extra.headers || {}), "Content-Type": "application/json" };
+  if (activeToken) headers.Cookie = COOKIE_NAME + "=" + activeToken;
   const params = {
-    headers: { "Content-Type": "application/json" }, timeout: REQUEST_TIMEOUT,
-    tags: { operation, name: extra.name || method + " " + path }, ...extra,
+    ...extra, headers, timeout: REQUEST_TIMEOUT,
+    tags: { operation, name: extra.name || method + " " + path },
   };
   const url = BASE_URL + path;
   if (method === "GET") return http.get(url, params);
@@ -39,7 +52,7 @@ export function createAliasRoom(withPlayer = true) {
   if (created.status !== 201) return { error: "create returned " + created.status };
   const createBody = json(created, "create room");
   const code = createBody && createBody.room && createBody.room.code;
-  const hostToken = identityToken();
+  const hostToken = identityToken(created);
   if (!code || !hostToken) return { error: "create response missing room code or guest cookie" };
   const me = call("GET", "/api/v1/rooms/" + code + "/me", undefined, "room_me");
   const meBody = json(me, "host me");
@@ -53,7 +66,7 @@ export function createAliasRoom(withPlayer = true) {
     }, "room_join", { name: "POST /api/v1/rooms/{code}/members" });
     const joinBody = json(joined, "join room");
     playerMemberId = joinBody && joinBody.member && joinBody.member.memberId;
-    playerToken = identityToken();
+    playerToken = identityToken(joined);
     if (joined.status !== 200 || !playerMemberId || !playerToken) return { error: "join returned " + joined.status };
   }
   return { code, hostMemberId, hostToken, playerMemberId, playerToken };
