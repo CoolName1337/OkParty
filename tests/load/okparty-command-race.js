@@ -49,6 +49,7 @@ export default function (data) {
       expectedVersion: version, commandType: "alias.host.skip", payload: {},
     }),
     { headers: { "Content-Type": "application/json" }, timeout: REQUEST_TIMEOUT,
+      responseCallback: http.expectedStatuses(200, 409),
       tags: { operation: "race_command", name: "POST /api/v1/rooms/{code}/commands" } },
   ]);
   const responses = http.batch(requests);
