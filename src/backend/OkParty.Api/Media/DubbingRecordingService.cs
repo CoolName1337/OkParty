@@ -22,7 +22,7 @@ public sealed class DubbingRecordingService(
     public const long MaxTakeBytes = 10L * 1024 * 1024;
     public const long MaxRoomRecordingBytes = 512L * 1024 * 1024;
     public const long MaxParticipantRecordingBytes = 100L * 1024 * 1024;
-    public const int MaxParticipantAttempts = 20;
+    public const int MaxParticipantAttempts = 100;
 
     private static readonly HashSet<string> AudioTypes = new(StringComparer.OrdinalIgnoreCase)
     {
