@@ -73,13 +73,21 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
             var fromPack = payload.TryGetProperty("fromPack", out var fromPackValue) && fromPackValue.ValueKind == JsonValueKind.True;
             if (fromPack)
             {
-                if (current.PackWords.Length == 0) return Reject(state, "whoami.pack_words_unavailable");
+                if (current.PackWords is not { Length: > 0 }) return Reject(state, "whoami.pack_words_unavailable");
                 word = current.PackWords[Random.Shared.Next(current.PackWords.Length)];
+                current = current with
+                {
+                    PackWords = current.PackWords.Where(candidate => !string.Equals(candidate, word, StringComparison.OrdinalIgnoreCase)).ToArray(),
+                    HasPackWords = current.PackWords.Length > 1
+                };
             }
             else if (payload.TryGetProperty("word", out var wordValue) && wordValue.ValueKind == JsonValueKind.String)
                 word = wordValue.GetString()?.Trim();
             if (string.IsNullOrWhiteSpace(word)) return Reject(state, "whoami.word_required");
             if (word.Length > 120) return Reject(state, "whoami.word_too_long");
+            if (current.Players.Any(existing => existing.MemberId != context.MemberId &&
+                string.Equals(existing.SubmittedWord, word, StringComparison.OrdinalIgnoreCase)))
+                return Reject(state, "whoami.word_already_used");
 
             var players = current.Players.ToArray();
             players[index] = players[index] with { SubmittedWord = word, HasSubmitted = true };
@@ -132,8 +140,10 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
         var nextPlayers = current.Players.ToArray();
         nextPlayers[playerIndex] = player with { Guessed = correct, Lost = lost, Attempts = attempts, LastGuess = guess, GuessOrder = orderNumber };
         var finished = nextPlayers.All(x => x.Guessed || x.Lost);
+        const int maxVisibleGuessHistory = 100;
         var history = (current.GuessHistory ?? Array.Empty<GuessEntry>())
-            .Append(new GuessEntry(context.MemberId, player.DisplayName, guess, correct, attempts, orderNumber, lost)).ToArray();
+            .Append(new GuessEntry(context.MemberId, player.DisplayName, guess, correct, attempts, orderNumber, lost))
+            .TakeLast(maxVisibleGuessHistory).ToArray();
         var next = current with { Players = nextPlayers, GuessHistory = history, Phase = finished ? "completed" : "playing",
             WinnerMemberId = correct ? context.MemberId : current.WinnerMemberId };
         return Accept(next, lost ? "whoami.player_lost" : correct ? "whoami.guess_correct" : "whoami.guess_wrong",
@@ -152,7 +162,10 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
                 SubmittedWord = null,
                 Identity = current.Phase == "preparing" ? null :
                     bigScreen ? (p.Guessed || current.Phase == "completed" ? p.Identity : null) :
-                    p.MemberId != viewer.MemberId || p.Guessed || current.Phase == "completed" || p.Lost ? p.Identity : null
+                    p.MemberId != viewer.MemberId || p.Guessed || current.Phase == "completed" || p.Lost ? p.Identity : null,
+                Hint = !bigScreen && p.MemberId == viewer.MemberId && current.ShowHints &&
+                    current.Phase == "playing" && !string.IsNullOrEmpty(p.Identity)
+                    ? p.Identity[..1].ToUpperInvariant() + "…" : null
             }).ToArray(),
             PackWords = Array.Empty<string>(),
             GuessHistory = bigScreen ? current.GuessHistory ?? Array.Empty<GuessEntry>() : null
@@ -166,7 +179,8 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
         new(true, null, JsonSerializer.SerializeToElement(state, Options), [new(type, JsonSerializer.SerializeToElement(payload))]);
 
     private sealed record Player(string MemberId, string DisplayName, string? Identity, bool Guessed, int Attempts,
-        string? LastGuess = null, int? GuessOrder = null, bool Lost = false, string? SubmittedWord = null, bool HasSubmitted = false);
+        string? LastGuess = null, int? GuessOrder = null, bool Lost = false, string? SubmittedWord = null,
+        bool HasSubmitted = false, string? Hint = null);
     private sealed record GuessEntry(string MemberId, string DisplayName, string Guess, bool Correct, int Attempt, int? Order, bool Eliminated = false);
     private sealed record State(string Phase, Player[] Players, int MaxAttempts, bool ShowHints, bool LimitAttempts,
         string? WinnerMemberId, GuessEntry[]? GuessHistory = null, string[]? PackWords = null, bool HasPackWords = false);
