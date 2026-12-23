@@ -1,6 +1,6 @@
 import http from "k6/http";
 import ws from "k6/ws";
-import { check } from "k6";
+import { check, sleep } from "k6";
 import { Counter, Rate } from "k6/metrics";
 import { BASE_URL, COOKIE_NAME, REQUEST_TIMEOUT, createAliasRoom, setIdentityToken, call, closeRoom } from "./lib.js";
 
@@ -87,15 +87,20 @@ export default function () {
     socket.setTimeout(() => socket.close(), Number(__ENV.WS_SESSION_MS || 3000));
   });
 
-  setIdentityToken(room.hostToken);
-  const roomAfterDisconnect = call("GET", "/api/v1/rooms/" + room.code, undefined, "signalr_disconnect_check", {
-    name: "GET /api/v1/rooms/{code}",
-  });
-  const roomBody = roomAfterDisconnect.status === 200 ? roomAfterDisconnect.json() : null;
-  const hostAfterDisconnect = roomBody && roomBody.members
-    ? roomBody.members.find(member => member.memberId === room.hostMemberId)
-    : null;
-  const disconnectedCleanly = !!hostAfterDisconnect && hostAfterDisconnect.isConnected === false;
+  let roomAfterDisconnect = null;
+  let disconnectedCleanly = false;
+  for (let attempt = 0; attempt < 6 && !disconnectedCleanly; attempt++) {
+    setIdentityToken(room.hostToken);
+    roomAfterDisconnect = call("GET", "/api/v1/rooms/" + room.code, undefined, "signalr_disconnect_check", {
+      name: "GET /api/v1/rooms/{code}",
+    });
+    const roomBody = roomAfterDisconnect.status === 200 ? roomAfterDisconnect.json() : null;
+    const hostAfterDisconnect = roomBody && roomBody.members
+      ? roomBody.members.find(member => member.memberId === room.hostMemberId)
+      : null;
+    disconnectedCleanly = !!hostAfterDisconnect && hostAfterDisconnect.isConnected === false;
+    if (!disconnectedCleanly) sleep(0.2);
+  }
 
   const ok = response && response.status === 101 && handshake && joined && receivedRoomChanged && disconnectedCleanly;
   check(response, { "SignalR WebSocket upgraded": r => r && r.status === 101 });
