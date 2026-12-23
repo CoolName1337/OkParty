@@ -559,6 +559,18 @@ media.MapGet("/{id:guid}", async (Guid id, HttpContext http, MediaService servic
     var asset = await service.GetOwnedAsync(userId.Value, id, ct);
     return asset is null ? Results.NotFound() : Results.Ok(asset);
 });
+media.MapDelete("/{id:guid}", async (Guid id, HttpContext http, MediaService service, CancellationToken ct) =>
+{
+    var userId = AccountService.GetUserId(http.User);
+    if (userId is null) return Results.Unauthorized();
+    try
+    {
+        return await service.DeleteOwnedAsync(userId.Value, id, ct)
+            ? Results.NoContent()
+            : Results.NotFound();
+    }
+    catch (MediaValidationException ex) { return Results.Conflict(new { error = ex.ErrorCode }); }
+});
 media.MapGet("/{id:guid}/file", async (Guid id, string? token, HttpContext http, MediaService service, CancellationToken ct) =>
 {
     var file = await service.OpenAsync(id, AccountService.GetUserId(http.User), token, ct);

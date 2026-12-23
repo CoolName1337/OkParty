@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { AudioLines, Check, FileImage, Film, Filter, Image as ImageIcon, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { AudioLines, Check, FileImage, Film, Filter, Image as ImageIcon, LoaderCircle, Plus, Search, Trash2, X } from "lucide-react";
 import type { MediaAssetReference } from "./ui-models";
+import { useMediaLibrary } from "./MediaLibraryContext";
 
 type Props = { value: MediaAssetReference[]; onChange: (next: MediaAssetReference[]) => void; disabled?: boolean; maxFiles?: number; locale?: "ru" | "en" };
 type Asset = MediaAssetReference & { mediaUrl?:string };
@@ -11,10 +12,10 @@ const kindOf=(type:string):Kind=>type.startsWith("image/")?"image":type.startsWi
 export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles=10,locale="ru"}:Props){
  const en=locale==="en";
  const [busy,setBusy]=useState(false); const [error,setError]=useState("");
- const [library,setLibrary]=useState<Asset[]>([]); const [open,setOpen]=useState(false);
+ const {assets:library,ensureLoaded,upsert,remove}=useMediaLibrary(); const [open,setOpen]=useState(false);
  const [filter,setFilter]=useState<Kind>("all"); const [query,setQuery]=useState("");
  const [loading,setLoading]=useState(false);
- useEffect(()=>{if(!open||library.length>0)return;let cancelled=false;setLoading(true);fetch("/api/v1/media",{credentials:"include"}).then(r=>r.ok?r.json():[]).then((assets:Array<{id:string;fileName:string;contentType:string;mediaUrl?:string}>)=>{if(!cancelled)setLibrary(assets.map(a=>({mediaAssetId:a.id,fileName:a.fileName,contentType:a.contentType,mediaUrl:a.mediaUrl})));}).catch(()=>{if(!cancelled)setError(en?"Could not load media library.":"Не удалось загрузить медиатеку.");}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[open,en,library.length]);
+ useEffect(()=>{if(!open)return;let cancelled=false;setLoading(true);ensureLoaded().catch(()=>{if(!cancelled)setError(en?"Could not load media library.":"Не удалось загрузить медиатеку.");}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[open,en,ensureLoaded]);
  useEffect(()=>{if(!open)return;const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape")setOpen(false);};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey);},[open]);
  const upload=async(file:File)=>{
   if(file.size>100*1024*1024){setError(en?"File exceeds 100 MB.":"Файл больше 100 МБ.");return;}
@@ -24,12 +25,21 @@ export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles
    if(!response.ok){let message=en?"Could not upload media":"Не удалось загрузить медиа";try{const body=await response.json();message=body.error??message;}catch{}throw new Error(message);}
    const asset=await response.json() as {id:string;fileName:string;contentType:string;mediaUrl?:string};
    const ref:Asset={mediaAssetId:asset.id,fileName:asset.fileName,contentType:asset.contentType,mediaUrl:asset.mediaUrl,altText:""};
-   setLibrary(current=>[ref,...current.filter(x=>x.mediaAssetId!==asset.id)]);onChange([...value,ref]);
+   upsert(ref);onChange([...value,ref]);
   }catch(e){setError(e instanceof Error?e.message:(en?"Media upload failed.":"Ошибка загрузки медиа"));}finally{setBusy(false);}
  };
  const available=useMemo(()=>library.filter(asset=>!value.some(x=>x.mediaAssetId===asset.mediaAssetId)&&
   (filter==="all"||kindOf(asset.contentType)===filter)&&asset.fileName.toLowerCase().includes(query.toLowerCase())),[library,value,filter,query]);
  const add=(asset:Asset)=>{if(value.length<maxFiles)onChange([...value,asset]);};
+ const deleteAsset=async(asset:Asset)=>{
+  setError("");
+  try{
+   const response=await fetch("/api/v1/media/"+asset.mediaAssetId,{method:"DELETE",credentials:"include"});
+   if(!response.ok){let message=en?"Could not delete this file":"Не удалось удалить файл";try{const body=await response.json();message=body.error??message;}catch{}throw new Error(message);}
+   remove(asset.mediaAssetId);
+   onChange(value.filter(item=>item.mediaAssetId!==asset.mediaAssetId));
+  }catch(error){setError(error instanceof Error?error.message:(en?"Could not delete this file":"Не удалось удалить файл"));}
+ };
  const label=(kind:Kind)=>kind==="all"?(en?"All":"Все"):kind==="image"?(en?"Images & GIFs":"Изображения и GIF"):kind==="video"?(en?"Video":"Видео"):(en?"Audio":"Аудио");
  return <div className="media-asset-picker">
   <div className="media-asset-picker-actions">
@@ -40,7 +50,7 @@ export default function MediaAssetPicker({value,onChange,disabled=false,maxFiles
   </div>
   <div className="media-asset-selected">{value.map(asset=>{const src=asset.mediaUrl??`/api/v1/media/${asset.mediaAssetId}/file`;return <article className="media-asset-card" key={asset.mediaAssetId}>
    {asset.contentType.startsWith("image/")?<img src={src} alt={asset.altText||asset.fileName}/>:asset.contentType.startsWith("video/")?<video src={src} controls playsInline preload="metadata"/>:asset.contentType.startsWith("audio/")?<audio src={src} controls preload="metadata"/>:<FileImage size={22}/>}
-   <div><strong>{asset.fileName}</strong><small>{label(kindOf(asset.contentType))}</small></div><button type="button" disabled={disabled||busy} onClick={()=>onChange(value.filter(x=>x.mediaAssetId!==asset.mediaAssetId))} aria-label={en?"Remove file":"Убрать файл"}><X size={15}/></button>
+   <div><strong>{asset.fileName}</strong><small>{label(kindOf(asset.contentType))}</small></div><div className="media-asset-card-actions"><button type="button" disabled={disabled||busy} onClick={()=>onChange(value.filter(x=>x.mediaAssetId!==asset.mediaAssetId))} aria-label={en?"Detach file":"Убрать вложение"} title={en?"Detach":"Убрать вложение"}><X size={15}/></button><button type="button" disabled={disabled||busy} onClick={()=>void deleteAsset(asset)} aria-label={en?"Delete file from library":"Удалить файл из медиатеки"} title={en?"Delete from library":"Удалить из медиатеки"}><Trash2 size={15}/></button></div>
   </article>;})}{value.length===0&&<small className="media-asset-empty">{en?"No media attached yet":"Медиа пока не добавлено"}</small>}</div>
   {error&&<small className="inline-error">{error}</small>}
   {open&&createPortal(<div className="media-library-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false);}}>

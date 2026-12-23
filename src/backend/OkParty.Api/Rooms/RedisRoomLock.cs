@@ -49,7 +49,7 @@ public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
         private readonly RedisKey _key;
         private readonly RedisValue _token;
         private readonly CancellationTokenSource _stop = new();
-        private readonly Task _renewal;
+        private readonly Task<bool> _renewal;
 
         public Lease(IDatabase db, RedisKey key, RedisValue token)
         {
@@ -57,7 +57,7 @@ public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
             _renewal = RenewLoopAsync();
         }
 
-        private async Task RenewLoopAsync()
+        private async Task<bool> RenewLoopAsync()
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
             try
@@ -66,18 +66,29 @@ public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
                 {
                     var result = (long)await _db.ScriptEvaluateAsync(
                         RenewScript, [_key], [_token, (long)LeaseDuration.TotalMilliseconds]);
-                    if (result != 1) break;
+                    if (result != 1) return false;
                 }
+                return true;
             }
-            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return true; }
+            catch { return false; }
         }
 
         public async ValueTask DisposeAsync()
         {
             _stop.Cancel();
-            try { await _renewal; } catch { /* release still runs */ }
-            await _db.ScriptEvaluateAsync(ReleaseScript, [_key], [_token]);
-            _stop.Dispose();
+            var leaseWasHeld = await _renewal;
+            try
+            {
+                var released = (long)await _db.ScriptEvaluateAsync(ReleaseScript, [_key], [_token]);
+                leaseWasHeld = leaseWasHeld && released == 1;
+            }
+            finally
+            {
+                _stop.Dispose();
+            }
+            if (!leaseWasHeld)
+                throw new InvalidOperationException("room.lease_lost");
         }
     }
 }

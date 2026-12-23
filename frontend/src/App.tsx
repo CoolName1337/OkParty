@@ -11,6 +11,7 @@ import JeopardyContentStudio from "./JeopardyContentStudio";
 import JeopardyGameRenderer, { type JeopardyState } from "./JeopardyGameRenderer";
 import DubbingGameRenderer from "./DubbingGameRenderer";
 import DubbingContentStudio from "./DubbingContentStudio";
+import { MediaLibraryProvider } from "./MediaLibraryContext";
 import BillingPage from "./BillingPage";
 import type { Account, ContentDocument, ContentItem, Game, Member, Room, Session, AliasSettings } from "./ui-models";
 import { QRCodeSVG } from "qrcode.react";
@@ -45,6 +46,8 @@ const prettyError = (error: unknown) => {
     "dubbing.not_your_turn": "Сейчас очередь другого участника.",
     "dubbing.line_not_active": "Ведущий ещё не открыл эту реплику.",
     "dubbing.recording.not_your_turn": "Сейчас очередь другого участника.",
+    "dubbing.recording.size_invalid": "Запись слишком большая. Максимум — 20 МБ.",
+    "dubbing.render_output_too_large": "Итоговое видео превышает лимит 500 МБ.",
     "dubbing.retakes_exceeded": "Для этой реплики закончились переозвучки.",
     "dubbing.background_audio_missing": "Не найдена загруженная фоновая дорожка.",
     "dubbing.scene_pack_required": "Для запуска выбери одну сцену дубляжа."
@@ -461,7 +464,13 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
 }
 
 
-function ContentStudio({ account, games, onOpen, onBack, locale }: { account: Account | null; games: Game[]; onOpen: (path: string) => void; onBack: () => void; locale:"ru"|"en" }) {
+type ContentStudioProps = { account: Account | null; games: Game[]; onOpen: (path: string) => void; onBack: () => void; locale: "ru" | "en" };
+
+function ContentStudio(props: ContentStudioProps) {
+  return <MediaLibraryProvider><ContentStudioInner {...props}/></MediaLibraryProvider>;
+}
+
+function ContentStudioInner({ account, games, onOpen, onBack, locale }: ContentStudioProps) {
   const [items, setItems] = useState<ContentItem[]>([]);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -737,16 +746,30 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
   const [availablePacks, setAvailablePacks] = useState<ContentItem[]>([]);
   const [ownedPackIds, setOwnedPackIds] = useState<string[]>([]);
+  const appliedSessionVersion = useRef(-1);
+  const appliedSessionKey = useRef("");
   const refresh = useCallback(async () => {
     const requestSequence = ++refreshSequence.current;
     const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me`);
     if (requestSequence !== refreshSequence.current) return;
+    const nextSessionKey = result.room.id + ":" + result.room.gameId;
+    if (appliedSessionKey.current !== nextSessionKey) {
+      appliedSessionKey.current = nextSessionKey;
+      appliedSessionVersion.current = -1;
+    }
     setRoom(result.room); setMe(result.member);
     if (result.room.status === "InGame") {
       const current = await api<Session>(`/api/v1/rooms/${code}/game`);
       if (requestSequence !== refreshSequence.current) return;
-      setSession(current);
-    } else setSession(null);
+      const version = Number(current.version ?? 0);
+      if (version >= appliedSessionVersion.current) {
+        appliedSessionVersion.current = version;
+        setSession(current);
+      }
+    } else {
+      appliedSessionVersion.current = -1;
+      setSession(null);
+    }
   }, [code]);
   useEffect(() => {
     let alive = true;
@@ -759,7 +782,16 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   useEffect(() => {
     let disposed = false;
     const connection = new HubConnectionBuilder().withUrl("/hubs/rooms").withAutomaticReconnect().configureLogging(LogLevel.Warning).build();
-    const sync = () => { if (!disposed) void refresh().catch(e => setError(prettyError(e))); };
+    const refreshTimer = { current: 0 as number | null };
+    const sync = (message?: { version?: number }) => {
+      if (disposed) return;
+      if (typeof message?.version === "number" && message.version <= appliedSessionVersion.current) return;
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
+      refreshTimer.current = window.setTimeout(() => {
+        refreshTimer.current = null;
+        if (!disposed) void refresh().catch(e => setError(prettyError(e)));
+      }, 120);
+    };
     const closed = () => { if (!disposed) onBackRef.current(); };
     connection.on("RoomClosed", closed);
     connection.on("RoomChanged", sync);
@@ -775,6 +807,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       .catch(e => { if (!disposed) console.warn("SignalR connection unavailable; REST fallback remains active.", e); });
     return () => {
       disposed = true;
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
       connection.off("RoomClosed", closed);
       connection.off("RoomChanged", sync);
       connection.off("RoomGameStarted", sync);

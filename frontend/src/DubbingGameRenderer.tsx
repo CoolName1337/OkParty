@@ -200,7 +200,8 @@ export default function DubbingGameRenderer({
     };
     // Keep previous waveform bars visible while the next line is decoded.
     if (line) {
-      void buildWaveform(dialogueAudioUrl ?? video, line.startMs, line.endMs, setOriginalWaveform);
+      if (dialogueAudioUrl) void buildWaveform(dialogueAudioUrl, line.startMs, line.endMs, setOriginalWaveform);
+      else setOriginalWaveform([]);
       void buildWaveform(lineTakeUrl, 0, lineTake?.durationMs ?? (line.endMs - line.startMs), setTakeWaveform);
     }
     return () => { cancelled = true; };
@@ -378,13 +379,17 @@ export default function DubbingGameRenderer({
         }
         const job = await response.json() as { id: string; status: string };
         let status = job.status;
+        let pollDelayMs = 2000;
+        const pollDeadline = Date.now() + 10 * 60 * 1000;
         while (status === "queued" || status === "processing") {
-          await new Promise(resolve => window.setTimeout(resolve, 1500));
+          if (Date.now() >= pollDeadline) throw new Error("Сборка видео занимает слишком много времени. Попробуй проверить результат позже.");
+          await new Promise(resolve => window.setTimeout(resolve, pollDelayMs));
           const statusResponse = await fetch("/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/renders/jobs/" + job.id, { credentials: "include", cache: "no-store" });
           if (!statusResponse.ok) throw new Error("Не удалось проверить статус сборки видео.");
           const current = await statusResponse.json() as { status: string; errorCode?: string };
           status = current.status;
           if (status === "failed") throw new Error(current.errorCode ?? "Не удалось собрать сцену " + (scene.index + 1));
+          pollDelayMs = Math.min(10000, Math.round(pollDelayMs * 1.6));
         }
         if (status !== "completed") throw new Error("Сборка видео завершилась с неизвестным статусом.");
         next[scene.index] = "/api/v1/rooms/" + encodeURIComponent(roomCode) + "/dubbing/renders/" + scene.index;
@@ -435,7 +440,7 @@ export default function DubbingGameRenderer({
     {active.phase!=="completed"&&<>
       <section className="dubbing-player-stage">
         <div className="dubbing-video dubbing-game-video"><video ref={videoRef} src={video} playsInline preload="metadata" muted={hasDialogueStem} onPlay={()=>{void ensureAudioGraph();syncStemPlayback();}} onPause={pauseStemPlayback} onSeeked={syncStemPlayback} onTimeUpdate={event=>{const ms=Math.round(event.currentTarget.currentTime*1000);setVideoTimeMs(ms);syncStemPlayback();if(active.phase==="recording"&&line&&ms>=line.endMs){event.currentTarget.pause();if(recording)stopRecording();}}}/>
-          {backgroundAudioUrl&&<audio ref={backgroundAudioRef} src={backgroundAudioUrl} preload="auto"/>}{dialogueAudioUrl&&<audio ref={dialogueAudioRef} src={dialogueAudioUrl} preload="auto"/>}
+          {backgroundAudioUrl&&<audio ref={backgroundAudioRef} src={backgroundAudioUrl} preload="none"/>}{dialogueAudioUrl&&<audio ref={dialogueAudioRef} src={dialogueAudioUrl} preload="auto"/>}
         </div>
         <div className="dubbing-player-subtitle" aria-live="polite">{line?<><span>{roleForLine?.name??"Персонаж"}</span><strong>{line.text}</strong></>:<span>Ожидаем следующую реплику</span>}</div>
         {active.phase==="role-selection"?<section className="dubbing-role-panel"><div className="eyebrow">{active.participationMode==="by-role"?"РАСПРЕДЕЛЕНИЕ ПЕРСОНАЖЕЙ":"ПОДГОТОВКА СЕССИИ"}</div><h2>{active.participationMode==="by-role"?"Выбери своих персонажей":"Готовимся к озвучке"}</h2>

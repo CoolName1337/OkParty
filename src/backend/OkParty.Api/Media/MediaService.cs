@@ -113,6 +113,57 @@ public sealed class MediaService(
         return await reader.ReadAsync(ct)?Read(reader):null;
     }
 
+    public async Task<bool> DeleteOwnedAsync(Guid ownerUserId, Guid id, CancellationToken ct)
+    {
+        string? storageKey = null;
+        await using (var connection = await dataSource.OpenConnectionAsync(ct))
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            await using (var find = new NpgsqlCommand("""
+                SELECT storage_key FROM media_assets
+                WHERE id = @id AND owner_user_id = @owner FOR UPDATE
+                """, connection, transaction))
+            {
+                find.Parameters.AddWithValue("id", id);
+                find.Parameters.AddWithValue("owner", ownerUserId);
+                storageKey = await find.ExecuteScalarAsync(ct) as string;
+            }
+            if (storageKey is null) return false;
+
+            await using (var references = new NpgsqlCommand("""
+                SELECT
+                    EXISTS (
+                        SELECT 1 FROM content_items i
+                        JOIN content_versions v ON v.content_id = i.id AND v.version = i.current_version
+                        WHERE i.owner_user_id = @owner AND v.payload::text LIKE @needle
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM rooms WHERE snapshot::text LIKE @needle
+                    )
+                """, connection, transaction))
+            {
+                references.Parameters.AddWithValue("owner", ownerUserId);
+                references.Parameters.AddWithValue("needle", "%" + id.ToString() + "%");
+                if ((bool)(await references.ExecuteScalarAsync(ct))!)
+                    throw new MediaValidationException("media.asset_in_use");
+            }
+
+            await using (var delete = new NpgsqlCommand(
+                "DELETE FROM media_assets WHERE id = @id AND owner_user_id = @owner", connection, transaction))
+            {
+                delete.Parameters.AddWithValue("id", id);
+                delete.Parameters.AddWithValue("owner", ownerUserId);
+                if (await delete.ExecuteNonQueryAsync(ct) != 1) return false;
+            }
+            await transaction.CommitAsync(ct);
+        }
+
+        // Metadata is removed only after all references are checked; the storage adapter
+        // is idempotent, so a failed deletion can safely be retried by an operator.
+        await storage.DeleteAsync(storageKey, ct);
+        return true;
+    }
+
     public string CreateSessionUrl(Guid assetId,string roomId,string memberId) =>
         $"/api/v1/media/{assetId}/file?token={Uri.EscapeDataString(tokens.Create(assetId,roomId,memberId))}";
 

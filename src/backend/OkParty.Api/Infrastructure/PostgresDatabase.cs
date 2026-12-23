@@ -579,6 +579,31 @@ public static class PostgresDatabase
             await using var recordRoomConcurrency = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (10)", connection, transaction);
             await recordRoomConcurrency.ExecuteNonQueryAsync(cancellationToken);
         }
+        const string productionHardeningSql = """
+            ALTER TABLE dubbing_render_jobs
+                ADD COLUMN IF NOT EXISTS processing_started_at timestamptz NULL,
+                ADD COLUMN IF NOT EXISTS lease_expires_at timestamptz NULL,
+                ADD COLUMN IF NOT EXISTS lease_token uuid NULL,
+                ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0,
+                ADD COLUMN IF NOT EXISTS max_attempts integer NOT NULL DEFAULT 3;
+            CREATE INDEX IF NOT EXISTS ix_dubbing_render_jobs_expired
+                ON dubbing_render_jobs (lease_expires_at)
+                WHERE status = 'processing';
+            -- Recover processing jobs created before lease metadata existed.
+            UPDATE dubbing_render_jobs
+            SET processing_started_at = COALESCE(processing_started_at, updated_at),
+                lease_expires_at = COALESCE(lease_expires_at, updated_at - interval '1 second')
+            WHERE status = 'processing';
+            """;
+        await using var checkProductionHardening = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 11)", connection, transaction);
+        var productionHardeningApplied = (bool)(await checkProductionHardening.ExecuteScalarAsync(cancellationToken))!;
+        if (!productionHardeningApplied)
+        {
+            await using var productionHardeningMigration = new NpgsqlCommand(productionHardeningSql, connection, transaction);
+            await productionHardeningMigration.ExecuteNonQueryAsync(cancellationToken);
+            await using var recordProductionHardening = new NpgsqlCommand("INSERT INTO schema_migrations (version) VALUES (11)", connection, transaction);
+            await recordProductionHardening.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }
