@@ -46,7 +46,7 @@ public sealed class Room
         var host = snapshot.Members.Single(x => x.MemberId == snapshot.HostMemberId);
         var room = new Room(snapshot.Id, snapshot.Code, snapshot.HostMemberId, host.DisplayName, snapshot.GameSetup, snapshot.CreatedAt, version: snapshot.Version);
         room._members.Clear();
-        room._members.AddRange(snapshot.Members.Where(member => member.MemberId == snapshot.HostMemberId || !member.IsBigScreen).Select(member => member with
+        room._members.AddRange(snapshot.Members.Where(member => member.MemberId == snapshot.HostMemberId || member.Role == RoomRole.Player && !member.IsBigScreen).Select(member => member with
         {
             // Older persisted snapshots may contain the retired numeric role value 3.
             // Every non-host room member is now a regular participant.
