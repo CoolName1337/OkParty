@@ -64,10 +64,11 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         if (scenes.Length == 0 || scenes.Any(x => x.Roles.Length == 0 || x.Lines.Length == 0))
             return Reject("dubbing.scene_pack_invalid");
         var members = context.Participants.Select(x => new Member(x.MemberId, x.DisplayName, [], 0, 0, [])).ToArray();
-        var state = new State("role-selection", scenes, members, 0, 0, 0, null,
+        var initialPhase = String(settings, "participationMode", "by-line") == "by-line" ? "recording" : "role-selection";
+        var state = new State(initialPhase, scenes, members, 0, 0, 0, null,
             String(settings, "performanceMode", "sequential"), String(settings, "participationMode", "by-line"),
             false,
-            int.MaxValue, false, null);
+            int.MaxValue, false, null, []);
         return new(true, null, JsonSerializer.SerializeToElement(state, Json),
             [new("dubbing.started", JsonSerializer.SerializeToElement(new { players = members.Length, scenes = scenes.Length }))]);
     }
@@ -128,6 +129,43 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             return Accept(current with { Phase = "recording", ActiveMemberIndex = firstMember, ActiveLineIndex = 0 }, "dubbing.recording_started");
         }
 
+        if (commandType == "dubbing.line.claim")
+        {
+            if (current.ParticipationMode != "by-line" || current.Phase != "recording") return Reject(state, "dubbing.line_claim_unavailable");
+            if (!payload.TryGetProperty("lineId", out var claimLine) || claimLine.ValueKind != JsonValueKind.String) return Reject(state, "dubbing.line_id_required");
+            var member = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
+            if (member is null) return Reject(state, "dubbing.not_a_player");
+            var lineId = claimLine.GetString()!;
+            if (!current.Scenes[current.SceneIndex].Lines.Any(x => x.Id == lineId)) return Reject(state, "dubbing.line_not_found");
+            if (current.Members.SelectMany(x => x.Recordings ?? []).Any(x => x.LineId == lineId)) return Reject(state, "dubbing.line_already_recorded");
+            var existingClaim = (current.LineClaims ?? []).SingleOrDefault(x => x.LineId == lineId);
+            if (existingClaim is not null && existingClaim.MemberId != context.MemberId) return Reject(state, "dubbing.line_already_claimed");
+            var claims = (current.LineClaims ?? []).Where(x => x.LineId != lineId)
+                .Append(new LineClaim(lineId, member.MemberId, member.DisplayName, context.ReceivedAt)).ToArray();
+            return Accept(current with { LineClaims = claims }, "dubbing.line_claimed");
+        }
+
+        if (commandType == "dubbing.line.release")
+        {
+            if (!payload.TryGetProperty("lineId", out var releaseLine) || releaseLine.ValueKind != JsonValueKind.String) return Reject(state, "dubbing.line_id_required");
+            var lineId = releaseLine.GetString()!;
+            var claim = (current.LineClaims ?? []).SingleOrDefault(x => x.LineId == lineId);
+            if (claim is null || claim.MemberId != context.MemberId) return Reject(state, "dubbing.line_not_yours");
+            return Accept(current with { LineClaims = (current.LineClaims ?? []).Where(x => x.LineId != lineId).ToArray() }, "dubbing.line_released");
+        }
+
+        if (commandType == "dubbing.recording.delete")
+        {
+            if (current.ParticipationMode != "by-line" || current.Phase != "recording") return Reject(state, "dubbing.recording_delete_unavailable");
+            if (!payload.TryGetProperty("lineId", out var deleteLine) || deleteLine.ValueKind != JsonValueKind.String) return Reject(state, "dubbing.line_id_required");
+            var member = current.Members.SingleOrDefault(x => x.MemberId == context.MemberId);
+            if (member is null) return Reject(state, "dubbing.not_a_player");
+            var lineId = deleteLine.GetString()!;
+            if (!member.Recordings.Any(x => x.LineId == lineId)) return Reject(state, "dubbing.recording_not_yours");
+            var updatedMember = member with { Recordings = member.Recordings.Where(x => x.LineId != lineId).ToArray(), CompletedLines = Math.Max(0, member.CompletedLines - 1) };
+            return Accept(current with { Members = current.Members.Select(x => x.MemberId == member.MemberId ? updatedMember : x).ToArray() }, "dubbing.recording_deleted");
+        }
+
         if (commandType == "dubbing.recording.submit")
         {
             if (current.Phase != "recording") return Reject(state, "dubbing.not_recording");
@@ -143,9 +181,14 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             if (targetLine is null) return Reject(state, "dubbing.line_not_found");
             if (current.ParticipationMode == "by-role" && !member.RoleIds.Contains(targetLine.RoleId, StringComparer.Ordinal))
                 return Reject(state, "dubbing.role_not_assigned");
-            if (current.PerformanceMode == "sequential" && current.Members[current.ActiveMemberIndex].MemberId != context.MemberId)
+            if (current.ParticipationMode == "by-line")
+            {
+                var claim = (current.LineClaims ?? []).SingleOrDefault(x => x.LineId == targetLine.Id);
+                if (claim?.MemberId != context.MemberId) return Reject(state, "dubbing.line_not_claimed_by_you");
+            }
+            if (current.ParticipationMode == "by-role" && current.PerformanceMode == "sequential" && current.Members[current.ActiveMemberIndex].MemberId != context.MemberId)
                 return Reject(state, "dubbing.not_your_turn");
-            if (current.PerformanceMode == "sequential" && current.Scenes[current.SceneIndex].Lines[current.ActiveLineIndex].Id != targetLine.Id)
+            if (current.ParticipationMode == "by-role" && current.PerformanceMode == "sequential" && current.Scenes[current.SceneIndex].Lines[current.ActiveLineIndex].Id != targetLine.Id)
                 return Reject(state, "dubbing.line_not_active");
             var prior = member.Recordings.Any(x => x.LineId == targetLine.Id);
             var recording = new Recording(Guid.NewGuid().ToString("N"), assetId, targetLine.Id, durationMs, context.ReceivedAt);
@@ -154,7 +197,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
                 Recordings = member.Recordings.Where(x => x.LineId != targetLine.Id).Append(recording).ToArray(),
                 CompletedLines = prior ? member.CompletedLines : member.CompletedLines + 1
             };
-            var updated = current with { Members = current.Members.Select(x => x.MemberId == member.MemberId ? updatedMember : x).ToArray() };
+            var updated = current with { Members = current.Members.Select(x => x.MemberId == member.MemberId ? updatedMember : x).ToArray(), LineClaims = (current.LineClaims ?? []).Where(x => x.LineId != targetLine.Id).ToArray() };
             return new(true, null, JsonSerializer.SerializeToElement(updated, Json),
                 [new("dubbing.recording_submitted", JsonSerializer.SerializeToElement(new { memberId = member.MemberId, lineId = targetLine.Id }))]);
         }
@@ -229,6 +272,13 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             .Select(x => x.LineId).Where(requiredLineIds.Contains).ToHashSet(StringComparer.Ordinal);
         var recordedLineCount = completedLineIds.Count;
         var canFinish = recordedLineCount == totalLineCount;
+        var lineStatuses = scene.Lines.Select(line =>
+        {
+            var recording = current.Members.SelectMany(member => (member.Recordings ?? []).Select(take => new { Member = member, Take = take }))
+                .FirstOrDefault(x => x.Take.LineId == line.Id);
+            var claim = (current.LineClaims ?? []).SingleOrDefault(x => x.LineId == line.Id);
+            return new { lineId = line.Id, recordingOwnerMemberId = recording?.Member.MemberId, recordingOwnerName = recording?.Member.DisplayName, claimOwnerMemberId = claim?.MemberId, claimOwnerName = claim?.DisplayName };
+        }).ToArray();
         var progress = current.Members.Select(member => new
         {
             member.MemberId, member.DisplayName, member.CompletedLines,
@@ -247,6 +297,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
             activeLine = canSeeActiveLine ? activeLine : null,
             members = current.Members.Select(x => new { x.MemberId, x.DisplayName, roleIds = x.RoleIds }),
             progress,
+            lineStatuses,
             myRecordings = me?.Recordings ?? [],
             results = current.Phase == "completed" ? progress.OrderByDescending(x => x.percentage).ToArray() : null
         }, Json);
@@ -322,7 +373,8 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
     private sealed record Scene(string Id, string Title, JsonElement Video, JsonElement? Audio, Role[] Roles, Line[] Lines);
     private sealed record Recording(string Id, Guid MediaAssetId, string LineId, int DurationMs, DateTimeOffset SubmittedAt);
     private sealed record Member(string MemberId, string DisplayName, string[] RoleIds, int CompletedLines, int Score, Recording[] Recordings = null!);
+    private sealed record LineClaim(string LineId, string MemberId, string DisplayName, DateTimeOffset ClaimedAt);
     private sealed record State(string Phase, Scene[] Scenes, Member[] Members, int SceneIndex, int ActiveLineIndex,
         int ActiveMemberIndex, DateTimeOffset? CompletedAt, string PerformanceMode, string ParticipationMode,
-        bool AllowDuplicateRoles, int MaxRetakes, bool Paused, string? Reserved = null);
+        bool AllowDuplicateRoles, int MaxRetakes, bool Paused, string? Reserved = null, LineClaim[]? LineClaims = null);
 }
