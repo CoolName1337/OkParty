@@ -15,13 +15,25 @@ public sealed class JeopardyGameModuleTests
     [Fact]
     public void CatalogRejectsPresenterParticipationWhenTheGameRequiresASeparateHost()
     {
-        var catalog = new GameCatalog([_module], [_module], [_module]);
+        var catalog = new GameCatalog([_module], [_module]);
         using var settings = JsonDocument.Parse("""{"questionSelectionSeconds":20,"allowFalseStarts":false,"buzzWindowSeconds":8,"answerWindowSeconds":15,"answerRevealSeconds":5,"wrongAnswerPenalty":true}""");
 
-        var result = catalog.ValidateSetup("jeopardy", "classic", 2, true, settings.RootElement);
+        var result = catalog.ValidateSetup("jeopardy", 2, true, settings.RootElement);
 
         Assert.False(result.IsValid);
         Assert.Equal("game.host_participation_not_supported", result.ErrorCode);
+    }
+
+    [Fact]
+    public void DefinitionDeclaresContestantRoleAndRoleCardinality()
+    {
+        Assert.Equal("contestant", _module.Definition.ParticipantGameRoleId);
+        var host = Assert.Single(_module.Definition.Roles.Where(x => x.Id == "host"));
+        var contestant = Assert.Single(_module.Definition.Roles.Where(x => x.Id == "contestant"));
+        Assert.Equal(1, host.MinimumCount);
+        Assert.Equal(1, host.MaximumCount);
+        Assert.Equal(2, contestant.MinimumCount);
+        Assert.Equal(12, contestant.MaximumCount);
     }
 
     [Fact]
