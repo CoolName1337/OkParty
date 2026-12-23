@@ -57,14 +57,6 @@ public sealed class GameEventOutboxWorker(
                     }
                 }
 
-                // Also retry entries still owned by this stable consumer after a local restart.
-                var pending = await db.StreamReadGroupAsync(StreamKey, GroupName, _consumerName, "0-0", 32);
-                if (pending.Length > 0)
-                {
-                    await DeliverBatchAsync(db, pending, stoppingToken);
-                    continue;
-                }
-
                 var entries = await db.StreamReadGroupAsync(StreamKey, GroupName, _consumerName, ">", 32);
                 if (entries.Length == 0)
                 {
