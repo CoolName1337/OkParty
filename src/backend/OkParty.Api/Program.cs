@@ -58,11 +58,6 @@ builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<QuizG
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<WhoAmIGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<JeopardyGameModule>());
 builder.Services.AddSingleton<IGameDefinition>(sp => sp.GetRequiredService<DubbingGameModule>());
-builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<AliasGameModule>());
-builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<QuizGameModule>());
-builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<WhoAmIGameModule>());
-builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<JeopardyGameModule>());
-builder.Services.AddSingleton<IGamePresetProvider>(sp => sp.GetRequiredService<DubbingGameModule>());
 builder.Services.AddSingleton<GameCatalog>();
 builder.Services.AddSingleton<IRoomRepository, PostgresRoomRepository>();
 builder.Services.AddSingleton<IEmptyRoomCleanupQueue, RedisEmptyRoomCleanupQueue>();
@@ -814,7 +809,7 @@ rooms.MapPost("/{code}/members/{memberId}/game-role", async (string code, string
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapDelete("/{code}/members/{memberId}", async (string code, string memberId, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapDelete("/{code}/members/{memberId}", async (string code, string memberId, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, Microsoft.AspNetCore.SignalR.IHubContext<RoomHub> hub, HttpContext http, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -827,13 +822,24 @@ rooms.MapDelete("/{code}/members/{memberId}", async (string code, string memberI
     if (room is null) return Results.NotFound();
     try
     {
+        var removed = room.Members.SingleOrDefault(x => x.MemberId == memberId);
         room.RemoveMember(host.MemberId, memberId);
         await repository.SaveAsync(room, ct);
+        if (removed is not null)
+        {
+            foreach (var connectionId in removed.ConnectionIds ?? Array.Empty<string>())
+            {
+                await hub.Groups.RemoveFromGroupAsync(connectionId, $"room:{room.Id}", ct);
+                await hub.Groups.RemoveFromGroupAsync(connectionId, $"member:{memberId}", ct);
+            }
+        }
         return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, EntitlementService entitlements, HttpContext http, GameCatalog games, CancellationToken ct) =>
+rooms.MapPut("/{code}/settings", async (
+    string code, UpdateRoomSettingsRequest request, IRoomRepository repository, IRoomLock roomLock,
+    GuestIdentityService identities, HttpContext http, RoomService service, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -844,23 +850,13 @@ rooms.MapPut("/{code}/settings", async (string code, UpdateRoomSettingsRequest r
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
-    var hostParticipates = request.HostParticipatesAsPlayer ?? room.GameSetup.HostParticipatesAsPlayer;
-    var playerCount = room.Members.Count(x => x.Role == RoomRole.Player && !x.IsBigScreen)
-        + (hostParticipates && !room.Members.Single(x => x.MemberId == room.HostMemberId).IsBigScreen ? 1 : 0);
-    var playerLimit = await GetRoomPlayerLimitAsync(entitlements, identity.Id, ct);
-    var validation = games.ValidateSetup(room.GameSetup.GameId, room.GameSetup.PresetId ?? string.Empty,
-        playerCount, hostParticipates, request.Settings);
-    if (!validation.IsValid) return Results.BadRequest(new { error = validation.ErrorCode });
     try
     {
-        room.UpdateGameSetup(host.MemberId, room.GameSetup with
-        {
-            HostParticipatesAsPlayer = hostParticipates,
-            Settings = validation.NormalizedSettings
-        }, playerLimit);
+        await service.UpdateRulesAsync(room, host.MemberId, request, identity.Id, ct);
         await repository.SaveAsync(room, ct);
         return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
 rooms.MapPut("/{code}/activity", async (
