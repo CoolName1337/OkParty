@@ -75,6 +75,7 @@ export default function DubbingGameRenderer({
   const [composeError, setComposeError] = useState("");
   const finalVideoRef = useRef<HTMLVideoElement | null>(null);
   const [finalPlaying, setFinalPlaying] = useState(false);
+  const [finalVideoLoaded, setFinalVideoLoaded] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -435,8 +436,9 @@ export default function DubbingGameRenderer({
             {completedScenes.map(scene => renderUrls[scene.index] && <div className="dubbing-final-render" key={scene.index}>
               <h2>{scene.title}</h2>
               <div className="dubbing-final-video-wrap">
-                <video ref={scene.index === completedScenes[0]?.index ? finalVideoRef : undefined} controls playsInline preload="metadata" src={renderUrls[scene.index]} onPlay={() => setFinalPlaying(true)} onPause={() => setFinalPlaying(false)} />
-                {scene.index === completedScenes[0]?.index && !finalPlaying && <button type="button" className="dubbing-final-play" aria-label="Воспроизвести видео" onClick={() => { void finalVideoRef.current?.play().catch(() => undefined); }}><Play size={34} fill="currentColor"/></button>}
+                {!finalVideoLoaded && <div className="dubbing-final-video-loader"><div className="dubbing-final-loader" role="status" aria-label="Загрузка видео"><span/></div><span>Загружаем видео…</span></div>}
+                <video ref={scene.index === completedScenes[0]?.index ? finalVideoRef : undefined} controls playsInline preload="auto" src={renderUrls[scene.index]} onLoadedData={() => setFinalVideoLoaded(true)} onPlay={() => setFinalPlaying(true)} onPause={() => setFinalPlaying(false)} />
+                {scene.index === completedScenes[0]?.index && finalVideoLoaded && !finalPlaying && <button type="button" className="dubbing-final-play" aria-label="Воспроизвести видео" onClick={() => { void finalVideoRef.current?.play().catch(() => undefined); }}><Play size={34} fill="currentColor"/></button>}
               </div>
               <a className="button secondary dubbing-final-download" href={renderUrls[scene.index]} download={"okparty-dubbing-scene-" + (scene.index + 1) + ".mp4"}><Download size={17}/> Скачать видео</a>
             </div>)}
