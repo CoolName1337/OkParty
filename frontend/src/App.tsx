@@ -731,7 +731,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftQuizSettings, setDraftQuizSettings] = useState({ questionTimeSeconds: 20, pointsPerQuestion: 1000, shuffleQuestions: true, speedBonusEnabled: true, speedBonusMaxPoints: 500, streakBonusEnabled: true, streakBonusEvery: 3, streakBonusPoints: 250, hostConfirmsNextQuestion: true, nextQuestionDelaySeconds: 5 });
   const [draftWhoAmISettings, setDraftWhoAmISettings] = useState({ limitAttempts: true, maxAttempts: 5 });
   const [draftJeopardySettings, setDraftJeopardySettings] = useState({ questionSelectionSeconds: 20, allowFalseStarts: false, buzzWindowSeconds: 8, answerWindowSeconds: 45, answerRevealSeconds: 5, wrongAnswerPenalty: true });
-  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "sequential", participationMode: "by-line" });
+  const [draftDubbingSettings, setDraftDubbingSettings] = useState({ performanceMode: "parallel", participationMode: "by-line" });
     const [draftGameId, setDraftGameId] = useState("");
   const [draftPresetId, setDraftPresetId] = useState("");
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
@@ -796,7 +796,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     setDraftQuizSettings({ questionTimeSeconds: Number(room.settings?.questionTimeSeconds ?? 20), pointsPerQuestion: Number(room.settings?.pointsPerQuestion ?? 1000), shuffleQuestions: Boolean(room.settings?.shuffleQuestions ?? true), speedBonusEnabled: Boolean(room.settings?.speedBonusEnabled ?? true), speedBonusMaxPoints: Number(room.settings?.speedBonusMaxPoints ?? 500), streakBonusEnabled: Boolean(room.settings?.streakBonusEnabled ?? true), streakBonusEvery: Number(room.settings?.streakBonusEvery ?? 3), streakBonusPoints: Number(room.settings?.streakBonusPoints ?? 250), hostConfirmsNextQuestion: Boolean(room.settings?.hostConfirmsNextQuestion ?? true), nextQuestionDelaySeconds: Number(room.settings?.nextQuestionDelaySeconds ?? 5) });
     setDraftWhoAmISettings({ limitAttempts: Boolean(room.settings?.limitAttempts ?? true), maxAttempts: Number(room.settings?.maxAttempts ?? 5) });
     setDraftJeopardySettings({ questionSelectionSeconds: Number(room.settings?.questionSelectionSeconds ?? 20), allowFalseStarts: Boolean(room.settings?.allowFalseStarts ?? false), buzzWindowSeconds: Number(room.settings?.buzzWindowSeconds ?? 8), answerWindowSeconds: Number(room.settings?.answerWindowSeconds ?? 45), answerRevealSeconds: Number(room.settings?.answerRevealSeconds ?? 5), wrongAnswerPenalty: Boolean(room.settings?.wrongAnswerPenalty ?? true) });
-    setDraftDubbingSettings({ performanceMode: String(room.settings?.performanceMode ?? "sequential"), participationMode: String(room.settings?.participationMode ?? "by-line") });
+    setDraftDubbingSettings({ performanceMode: String(room.settings?.participationMode ?? "by-line") === "by-line" ? "parallel" : String(room.settings?.performanceMode ?? "sequential"), participationMode: String(room.settings?.participationMode ?? "by-line") });
     setDraftHostParticipates(room.hostParticipatesAsPlayer);
     setDraftGameId(room.gameId);
     setDraftPresetId(room.presetId ?? "");
@@ -839,7 +839,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       }));
     }
     if (changingGame && game.definition.gameId === "jeopardy") { const d=preset.defaultSettings??{}; setDraftJeopardySettings({questionSelectionSeconds:Number(d.questionSelectionSeconds??20),allowFalseStarts:Boolean(d.allowFalseStarts??false),buzzWindowSeconds:Number(d.buzzWindowSeconds??8),answerWindowSeconds:Number(d.answerWindowSeconds??45),answerRevealSeconds:Number(d.answerRevealSeconds??5),wrongAnswerPenalty:Boolean(d.wrongAnswerPenalty??true)}); }
-    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line")}); }
+    if (changingGame && game.definition.gameId === "dubbing") { const d=preset.defaultSettings??{}; setDraftDubbingSettings({performanceMode:String(d.participationMode??"by-line")==="by-line"?"parallel":String(d.performanceMode??"sequential"),participationMode:String(d.participationMode??"by-line")}); }
     if (changingGame && game.definition.gameId === "whoami") {
       const defaults = preset.defaultSettings ?? {};
       setDraftWhoAmISettings({ limitAttempts: Boolean(defaults.limitAttempts ?? true), maxAttempts: Number(defaults.maxAttempts ?? 5) });
@@ -1000,7 +1000,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     try { await api(`/api/v1/rooms/${code}/start`, { method: "POST", body: "{}" }); await refresh(); }
     catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
-  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "jeopardy.bid" | "jeopardy.host.closeBidding" | "jeopardy.secret.pass" | "jeopardy.answer.submit" | "jeopardy.host.grade" | "jeopardy.select" | "jeopardy.host.pause" | "jeopardy.host.resume" | "jeopardy.host.skip" | "jeopardy.host.score" | "jeopardy.host.openBuzzer" | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit" | "dubbing.host.next" | "dubbing.host.previous" | "dubbing.host.finish" | "dubbing.host.pause" | "dubbing.host.resume", payload: Record<string, unknown> = {}) => {
+  const send = async (commandType: "alias.correct" | "alias.skip" | "alias.host.correct" | "alias.host.skip" | "alias.host.pause" | "alias.host.resume" | "alias.start_turn" | "alias.host.review-word" | "alias.host.finish-review" | "quiz.answer" | "quiz.host.next" | "whoami.guess" | "whoami.submit-word" | "whoami.host.reveal" | "jeopardy.host.select" | "jeopardy.buzz" | "jeopardy.host.correct" | "jeopardy.host.wrong" | "jeopardy.host.reveal" | "jeopardy.host.next" | "jeopardy.bid" | "jeopardy.host.closeBidding" | "jeopardy.secret.pass" | "jeopardy.answer.submit" | "jeopardy.host.grade" | "jeopardy.select" | "jeopardy.host.pause" | "jeopardy.host.resume" | "jeopardy.host.skip" | "jeopardy.host.score" | "jeopardy.host.openBuzzer" | "dubbing.roles.select" | "dubbing.host.begin" | "dubbing.recording.submit" | "dubbing.line.claim" | "dubbing.line.release" | "dubbing.recording.delete" | "dubbing.host.next" | "dubbing.host.previous" | "dubbing.host.finish" | "dubbing.host.pause" | "dubbing.host.resume", payload: Record<string, unknown> = {}) => {
     if (!session) return;
     setBusy(true);
     const commandId = createCommandId();
@@ -1059,7 +1059,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   }
   if (active && room.gameId === "whoami") { return <div className={me.isBigScreen ? "whoami-session-shell is-big-screen" : "whoami-session-shell is-player-view"}><WhoAmIGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "jeopardy") { return <div className={me.isBigScreen ? "jeopardy-session-shell is-big-screen" : "jeopardy-session-shell is-player-view"}><JeopardyGameRenderer active={active as unknown as JeopardyState} me={me} isHost={me.gameRole === "host"} canReturnToLobby={isHost} busy={busy} locale={locale} send={send} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
-  if (active && room.gameId === "dubbing") { return <div className={me.isBigScreen ? "dubbing-session-shell is-big-screen" : "dubbing-session-shell is-player-view"}><DubbingGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} roomCode={room.code} hasBigScreen={room.members.some(member => member.isBigScreen && member.isConnected)}/>{error && <div className="inline-error">{error}</div>}</div>; }
+  if (active && room.gameId === "dubbing") { return <div className={me.isBigScreen ? "dubbing-session-shell is-big-screen" : "dubbing-session-shell is-player-view"}><DubbingGameRenderer active={active as any} me={me} isHost={isHost} busy={busy} send={send} roomCode={room.code} onReturnToLobby={returnToLobby}/>{error && <div className="inline-error">{error}</div>}</div>; }
   if (active && room.gameId === "quiz") {
     return <div className={me.isBigScreen ? "quiz-session-shell is-big-screen" : "quiz-session-shell is-player-view"}>
       <QuizGameRenderer active={{
@@ -1213,8 +1213,8 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
             </div>}
             {draftGameId==="dubbing" && <div className="qs">
               <div className="qs-col dubbing-format-settings"><section className="qs-card"><div className="qs-title">Формат озвучки</div>
-                <label className="qs-field dubbing-format-select"><span>Как записываем</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="sequential">По очереди</option><option value="parallel">Параллельно</option></select></label>
-                <label className="qs-field dubbing-format-select"><span>Как распределяем реплики</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value}));draftsDirty.current=true;}}><option value="by-line">По репликам · ведущий выдаёт следующую</option><option value="by-role">По персонажам · участники выбирают роли</option></select></label>
+                <label className="qs-field dubbing-format-select"><span>Распределение реплик</span><select value={draftDubbingSettings.participationMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,participationMode:e.target.value,performanceMode:e.target.value==="by-line"?"parallel":v.performanceMode}));draftsDirty.current=true;}}><option value="by-line">По репликам · каждый выбирает любую свободную</option><option value="by-role">По ролям · участники выбирают персонажей</option></select></label>
+                {draftDubbingSettings.participationMode==="by-role"&&<label className="qs-field dubbing-format-select"><span>Порядок озвучки</span><select value={draftDubbingSettings.performanceMode} onChange={e=>{setDraftDubbingSettings(v=>({...v,performanceMode:e.target.value}));draftsDirty.current=true;}}><option value="parallel">Параллельно</option><option value="sequential">По очереди</option></select></label>}
               </section></div>
 
             </div>}

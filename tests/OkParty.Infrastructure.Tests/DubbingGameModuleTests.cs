@@ -129,28 +129,59 @@ public sealed class DubbingGameModuleTests
     }
 
     [Fact]
-    public void HostCanNavigateToPreviousLineInSequentialSession()
+    public void ByLineStartsImmediatelyAndOnlyOnePlayerCanClaimALine()
     {
         var module = new DubbingGameModule();
-        using var settings = JsonDocument.Parse("""{"performanceMode":"sequential","participationMode":"by-line"}""");
+        using var settings = JsonDocument.Parse("""{"performanceMode":"parallel","participationMode":"by-line"}""");
         var now = DateTimeOffset.UtcNow;
         var started = module.Start(new GameStartContext("room", [
             new GameParticipant("p1", "Первый"),
             new GameParticipant("p2", "Второй")
         ], now, [ScenePack]), settings.RootElement);
-        using var empty = JsonDocument.Parse("{}");
-        var begun = module.HandleCommand(started.InitialState,
-            new GameCommandContext("room", "session", "host", "begin", 1, now, "Host"),
-            "dubbing.host.begin", empty.RootElement);
-        var next = module.HandleCommand(begun.State,
-            new GameCommandContext("room", "session", "host", "next", 2, now, "Host"),
-            "dubbing.host.next", empty.RootElement);
-        var previous = module.HandleCommand(next.State,
-            new GameCommandContext("room", "session", "host", "previous", 3, now, "Host"),
-            "dubbing.host.previous", empty.RootElement);
+        Assert.Equal("recording", started.InitialState.GetProperty("phase").GetString());
 
-        Assert.True(previous.Accepted);
-        Assert.Equal(0, previous.State.GetProperty("activeLineIndex").GetInt32());
+        using var claim = JsonDocument.Parse("""{"lineId":"line-a"}""");
+        var first = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "p1", "claim-a", 1, now),
+            "dubbing.line.claim", claim.RootElement);
+        var second = module.HandleCommand(first.State,
+            new GameCommandContext("room", "session", "p2", "claim-a", 2, now),
+            "dubbing.line.claim", claim.RootElement);
+
+        Assert.True(first.Accepted);
+        Assert.False(second.Accepted);
+        Assert.Equal("dubbing.line_already_claimed", second.ErrorCode);
+    }
+
+    [Fact]
+    public void ByLineRecordingCanBeDeletedOnlyByItsOwner()
+    {
+        var module = new DubbingGameModule();
+        using var settings = JsonDocument.Parse("""{"performanceMode":"parallel","participationMode":"by-line"}""");
+        var now = DateTimeOffset.UtcNow;
+        var started = module.Start(new GameStartContext("room", [
+            new GameParticipant("p1", "Первый"),
+            new GameParticipant("p2", "Второй")
+        ], now, [ScenePack]), settings.RootElement);
+        using var claim = JsonDocument.Parse("""{"lineId":"line-a"}""");
+        var claimed = module.HandleCommand(started.InitialState,
+            new GameCommandContext("room", "session", "p1", "claim-a", 1, now),
+            "dubbing.line.claim", claim.RootElement);
+        using var take = JsonDocument.Parse("{\"mediaAssetId\":\"" + Guid.NewGuid() + "\",\"lineId\":\"line-a\",\"durationMs\":1000}");
+        var recorded = module.HandleCommand(claimed.State,
+            new GameCommandContext("room", "session", "p1", "take-a", 2, now),
+            "dubbing.recording.submit", take.RootElement);
+        var strangerDelete = module.HandleCommand(recorded.State,
+            new GameCommandContext("room", "session", "p2", "delete-a", 3, now),
+            "dubbing.recording.delete", claim.RootElement);
+        var ownerDelete = module.HandleCommand(recorded.State,
+            new GameCommandContext("room", "session", "p1", "delete-a", 4, now),
+            "dubbing.recording.delete", claim.RootElement);
+
+        Assert.True(recorded.Accepted);
+        Assert.False(strangerDelete.Accepted);
+        Assert.True(ownerDelete.Accepted);
+        Assert.Empty(ownerDelete.State.GetProperty("members")[0].GetProperty("recordings").EnumerateArray());
     }
 
     [Fact]
