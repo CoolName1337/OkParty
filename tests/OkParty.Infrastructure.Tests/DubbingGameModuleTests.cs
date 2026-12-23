@@ -83,7 +83,7 @@ public sealed class DubbingGameModuleTests
         Assert.False(prematureNext.Accepted);
         Assert.Equal("dubbing.current_line_not_recorded", prematureNext.ErrorCode);
 
-        using var firstTake = JsonDocument.Parse($"""{"mediaAssetId":"{{Guid.NewGuid()}}","lineId":"line-a","durationMs":1000}""");
+        using var firstTake = JsonDocument.Parse("{\"mediaAssetId\":\"" + Guid.NewGuid() + "\",\"lineId\":\"line-a\",\"durationMs\":1000}");
         var recordedFirst = module.HandleCommand(begun.State,
             new GameCommandContext("room", "session", "p1", "take-first", 5, now),
             "dubbing.recording.submit", firstTake.RootElement);
