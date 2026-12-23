@@ -42,7 +42,7 @@ public sealed class GameEventOutboxWorker(
                 var pendingInfo = await db.StreamPendingAsync(StreamKey, GroupName);
                 GameCommandMetrics.GameOutboxPendingEntries.Set(pendingInfo.PendingMessageCount);
 
-                var idlePending = await db.StreamPendingMessagesAsync(StreamKey, GroupName, 32);
+                var idlePending = await db.StreamPendingMessagesAsync(StreamKey, GroupName, 32, RedisValue.Null);
                 var idleForRetry = idlePending.Where(item => item.IdleTimeInMilliseconds >= 30_000).ToArray();
                 foreach (var exhausted in idleForRetry.Where(item => item.DeliveredCount >= 5))
                 {
