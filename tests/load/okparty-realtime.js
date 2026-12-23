@@ -2,7 +2,7 @@ import http from "k6/http";
 import ws from "k6/ws";
 import { check } from "k6";
 import { Counter, Rate } from "k6/metrics";
-import { BASE_URL, COOKIE_NAME, REQUEST_TIMEOUT, createAliasRoom, setIdentityToken } from "./lib.js";
+import { BASE_URL, COOKIE_NAME, REQUEST_TIMEOUT, createAliasRoom, setIdentityToken, call } from "./lib.js";
 
 const sessions = new Counter("okparty_signalr_sessions");
 const failures = new Rate("okparty_signalr_session_failures");
@@ -32,7 +32,7 @@ export const options = {
 export function setup() {
   const room = createAliasRoom(true);
   if (room.error) throw new Error(room.error);
-  return { code: room.code, hostToken: room.hostToken };
+  return { code: room.code, hostToken: room.hostToken, hostMemberId: room.hostMemberId };
 }
 
 export default function (data) {
@@ -86,11 +86,22 @@ export default function (data) {
     socket.setTimeout(() => socket.close(), Number(__ENV.WS_SESSION_MS || 3000));
   });
 
-  const ok = response && response.status === 101 && handshake && joined && receivedRoomChanged;
+  setIdentityToken(data.hostToken);
+  const roomAfterDisconnect = call("GET", "/api/v1/rooms/" + data.code, undefined, "signalr_disconnect_check", {
+    name: "GET /api/v1/rooms/{code}",
+  });
+  const roomBody = roomAfterDisconnect.status === 200 ? roomAfterDisconnect.json() : null;
+  const hostAfterDisconnect = roomBody && roomBody.members
+    ? roomBody.members.find(member => member.memberId === data.hostMemberId)
+    : null;
+  const disconnectedCleanly = !!hostAfterDisconnect && hostAfterDisconnect.isConnected === false;
+
+  const ok = response && response.status === 101 && handshake && joined && receivedRoomChanged && disconnectedCleanly;
   check(response, { "SignalR WebSocket upgraded": r => r && r.status === 101 });
   check(null, { "SignalR JSON handshake completed": () => handshake });
   check(null, { "JoinRoom invocation completed": () => joined });
   check(null, { "room change notification is delivered": () => receivedRoomChanged });
+  check(roomAfterDisconnect, { "SignalR disconnect clears persisted member connection": r => r.status === 200 && disconnectedCleanly });
   // RoomChanged is emitted to the room group; count it as an additional fan-out signal when received.
   if (ok) sessions.add(1);
   failures.add(ok ? 0 : 1);
