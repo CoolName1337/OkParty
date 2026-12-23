@@ -88,6 +88,12 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
             if (current.Players.Any(existing => existing.MemberId != context.MemberId &&
                 string.Equals(existing.SubmittedWord, word, StringComparison.OrdinalIgnoreCase)))
                 return Reject(state, "whoami.word_already_used");
+            if (!fromPack)
+            {
+                var remainingPackWords = current.PackWords
+                    .Where(candidate => !string.Equals(candidate, word, StringComparison.OrdinalIgnoreCase)).ToArray();
+                current = current with { PackWords = remainingPackWords, HasPackWords = remainingPackWords.Length > 0 };
+            }
 
             var players = current.Players.ToArray();
             players[index] = players[index] with { SubmittedWord = word, HasSubmitted = true };
@@ -164,7 +170,7 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
                     bigScreen ? (p.Guessed || current.Phase == "completed" ? p.Identity : null) :
                     p.MemberId != viewer.MemberId || p.Guessed || current.Phase == "completed" || p.Lost ? p.Identity : null,
                 Hint = !bigScreen && p.MemberId == viewer.MemberId && current.ShowHints &&
-                    current.Phase == "playing" && !string.IsNullOrEmpty(p.Identity)
+                    current.Phase == "playing" && !p.Guessed && !p.Lost && !string.IsNullOrEmpty(p.Identity)
                     ? p.Identity[..1].ToUpperInvariant() + "…" : null
             }).ToArray(),
             PackWords = Array.Empty<string>(),
