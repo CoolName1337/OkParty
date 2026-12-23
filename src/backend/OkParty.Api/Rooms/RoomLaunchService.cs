@@ -59,11 +59,7 @@ public sealed class RoomLaunchService(
         var entitlementSnapshot = hostIdentityId is null
             ? null
             : await entitlements.ResolveForIdentityAsync(hostIdentityId, ct);
-        var platformMaximumPlayers = entitlementSnapshot is not null
-            && entitlementSnapshot.Entitlements.TryGetValue("room.max_players", out var playerLimit)
-            && playerLimit.TryGetInt32(out var parsedLimit)
-                ? Math.Clamp(parsedLimit, 1, 99)
-                : 6;
+        var platformMaximumPlayers = RoomCapacityPolicy.GetPlayerLimit(entitlementSnapshot);
         try { room.Start(requesterMemberId, platformMaximumPlayers); }
         catch (InvalidOperationException ex) { return LaunchRoomResult.Conflict(ex.Message); }
 
