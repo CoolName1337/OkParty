@@ -19,7 +19,10 @@ public sealed class DubbingRecordingService(
     IRoomRepository rooms,
     IGameSessionRepository sessions)
 {
-    public const long MaxTakeBytes = 20L * 1024 * 1024;
+    public const long MaxTakeBytes = 10L * 1024 * 1024;
+    public const long MaxRoomRecordingBytes = 512L * 1024 * 1024;
+    public const long MaxParticipantRecordingBytes = 100L * 1024 * 1024;
+    public const int MaxParticipantAttempts = 20;
 
     private static readonly HashSet<string> AudioTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -102,31 +105,15 @@ public sealed class DubbingRecordingService(
         var hash = Convert.ToHexString(await SHA256.HashDataAsync(input, ct)).ToLowerInvariant();
         input.Position = 0;
 
-        await storage.SaveAsync(storageKey, input, ct);
+        await ReserveUploadAsync(room.Id, memberId, id, sceneIndex, lineId, storageKey,
+            fileName, contentType, file.Length, hash, durationMs, ct);
         try
         {
-            await using var command = dataSource.CreateCommand("""
-                INSERT INTO dubbing_takes
-                    (id, room_id, member_id, scene_index, line_id, storage_key, original_file_name, content_type,
-                     size_bytes, sha256, duration_ms, submitted, created_at)
-                VALUES (@id, @room, @member, @scene, @line, @key, @name, @type, @size, @hash, @duration, false, now())
-                """);
-            command.Parameters.AddWithValue("id", id);
-            command.Parameters.AddWithValue("room", room.Id);
-            command.Parameters.AddWithValue("member", memberId);
-            command.Parameters.AddWithValue("scene", sceneIndex);
-            command.Parameters.AddWithValue("line", lineId);
-            command.Parameters.AddWithValue("key", storageKey);
-            command.Parameters.AddWithValue("name", fileName);
-            command.Parameters.AddWithValue("type", contentType);
-            command.Parameters.AddWithValue("size", file.Length);
-            command.Parameters.AddWithValue("hash", hash);
-            command.Parameters.AddWithValue("duration", durationMs);
-            await command.ExecuteNonQueryAsync(ct);
+            await storage.SaveAsync(storageKey, input, ct);
         }
         catch
         {
-            await storage.DeleteAsync(storageKey, CancellationToken.None);
+            await ReleaseUploadReservationAsync(id, storageKey);
             throw;
         }
 
@@ -254,6 +241,108 @@ public sealed class DubbingRecordingService(
             await delete.ExecuteNonQueryAsync(ct);
         }
         await storage.DeleteAsync(key, ct);
+    }
+
+    private async Task ReserveUploadAsync(
+        string roomId, string memberId, Guid id, int sceneIndex, string lineId, string storageKey,
+        string fileName, string contentType, long size, string hash, int durationMs, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var roomLock = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext(@room))", connection, transaction))
+        {
+            roomLock.Parameters.AddWithValue("room", roomId);
+            await roomLock.ExecuteNonQueryAsync(ct);
+        }
+
+        long roomBytes;
+        await using (var usage = new NpgsqlCommand(
+            "SELECT COALESCE(SUM(size_bytes), 0) FROM dubbing_takes WHERE room_id = @room", connection, transaction))
+        {
+            usage.Parameters.AddWithValue("room", roomId);
+            roomBytes = (long)(await usage.ExecuteScalarAsync(ct))!;
+        }
+
+        long participantBytes;
+        long participantAttempts;
+        await using (var usage = new NpgsqlCommand("""
+            SELECT COUNT(*), COALESCE(SUM(size_bytes), 0)
+            FROM dubbing_recording_attempts WHERE room_id = @room AND member_id = @member
+            """, connection, transaction))
+        {
+            usage.Parameters.AddWithValue("room", roomId);
+            usage.Parameters.AddWithValue("member", memberId);
+            await using var reader = await usage.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            participantAttempts = reader.GetInt64(0);
+            participantBytes = reader.GetInt64(1);
+        }
+
+        if (roomBytes + size > MaxRoomRecordingBytes)
+            throw new MediaValidationException("dubbing.recording.room_quota_exceeded");
+        if (participantAttempts >= MaxParticipantAttempts)
+            throw new MediaValidationException("dubbing.recording.attempts_exceeded");
+        if (participantBytes + size > MaxParticipantRecordingBytes)
+            throw new MediaValidationException("dubbing.recording.participant_quota_exceeded");
+
+        await using (var attempt = new NpgsqlCommand("""
+            INSERT INTO dubbing_recording_attempts (id, room_id, member_id, size_bytes, created_at)
+            VALUES (@id, @room, @member, @size, now())
+            """, connection, transaction))
+        {
+            attempt.Parameters.AddWithValue("id", id);
+            attempt.Parameters.AddWithValue("room", roomId);
+            attempt.Parameters.AddWithValue("member", memberId);
+            attempt.Parameters.AddWithValue("size", size);
+            await attempt.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var take = new NpgsqlCommand("""
+            INSERT INTO dubbing_takes
+                (id, room_id, member_id, scene_index, line_id, storage_key, original_file_name, content_type,
+                 size_bytes, sha256, duration_ms, submitted, created_at)
+            VALUES (@id, @room, @member, @scene, @line, @key, @name, @type, @size, @hash, @duration, false, now())
+            """, connection, transaction))
+        {
+            take.Parameters.AddWithValue("id", id);
+            take.Parameters.AddWithValue("room", roomId);
+            take.Parameters.AddWithValue("member", memberId);
+            take.Parameters.AddWithValue("scene", sceneIndex);
+            take.Parameters.AddWithValue("line", lineId);
+            take.Parameters.AddWithValue("key", storageKey);
+            take.Parameters.AddWithValue("name", fileName);
+            take.Parameters.AddWithValue("type", contentType);
+            take.Parameters.AddWithValue("size", size);
+            take.Parameters.AddWithValue("hash", hash);
+            take.Parameters.AddWithValue("duration", durationMs);
+            await take.ExecuteNonQueryAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task ReleaseUploadReservationAsync(Guid id, string storageKey)
+    {
+        try
+        {
+            await using var connection = await dataSource.OpenConnectionAsync(CancellationToken.None);
+            await using var transaction = await connection.BeginTransactionAsync(CancellationToken.None);
+            await using (var take = new NpgsqlCommand("DELETE FROM dubbing_takes WHERE id = @id", connection, transaction))
+            {
+                take.Parameters.AddWithValue("id", id);
+                await take.ExecuteNonQueryAsync(CancellationToken.None);
+            }
+            await using (var attempt = new NpgsqlCommand("DELETE FROM dubbing_recording_attempts WHERE id = @id", connection, transaction))
+            {
+                attempt.Parameters.AddWithValue("id", id);
+                await attempt.ExecuteNonQueryAsync(CancellationToken.None);
+            }
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+        finally
+        {
+            await storage.DeleteAsync(storageKey, CancellationToken.None);
+        }
     }
 
     private static string NormalizeAudioType(string? value) =>
