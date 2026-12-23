@@ -34,11 +34,11 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition
 
     public string GameId => "quiz";
     public int ContractVersion => 2;
-    public GameDefinitionDescriptor Definition { get;
-    public JsonElement DefaultSettings => Defaults; } = new(
+    public GameDefinitionDescriptor Definition { get; } = new(
 "quiz", 2, "Квиз", "Отвечайте на вопросы, собирайте серии и зарабатывайте бонусы за скорость.",
         2, 24, GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.ContentPacks,
         Array.Empty<GameRoleDefinition>(), new[] { "quiz.questions" });
+    public JsonElement DefaultSettings => Defaults;
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
         var overrides = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
