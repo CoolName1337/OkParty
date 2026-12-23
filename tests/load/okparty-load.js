@@ -45,7 +45,7 @@ export default function () {
       else if (json(command, "game command")?.accepted !== true) failed = true;
     }
   }
-  if (!failed && !requireStatus(closeRoom(room), 200, "close room")) failed = true;
+  if (!requireStatus(closeRoom(room), 200, "close room")) failed = true;
   flowFailures.add(failed ? 1 : 0);
   flowDuration.add(Date.now() - startedAt);
   if (!failed) completedFlows.add(1);
