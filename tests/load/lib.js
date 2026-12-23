@@ -7,6 +7,7 @@ export const REQUEST_TIMEOUT = __ENV.REQUEST_TIMEOUT || "15s";
 let activeToken = null;
 
 export function setIdentityToken(token) {
+  http.cookieJar().clear(BASE_URL);
   activeToken = token || null;
 }
 
