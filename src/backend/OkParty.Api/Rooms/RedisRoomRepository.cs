@@ -29,7 +29,24 @@ public sealed class RedisRoomRepository(IConnectionMultiplexer redis) : IRoomRep
     public async Task SaveAsync(Room room, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await _db.StringSetAsync(RoomKey(room.Id), JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions));
+        const string script = """
+            local current = redis.call('GET', KEYS[1])
+            if not current then return -1 end
+            local snapshot = cjson.decode(current)
+            if tonumber(snapshot.version or 0) ~= tonumber(ARGV[1]) then return 0 end
+            redis.call('SET', KEYS[1], ARGV[2])
+            return 1
+            """;
+        var expectedVersion = room.Version;
+        var nextVersion = checked(expectedVersion + 1);
+        room.SetVersion(nextVersion);
+        var payload = JsonSerializer.Serialize(room.ToSnapshot(), JsonOptions);
+        var result = (long)await _db.ScriptEvaluateAsync(script, [RoomKey(room.Id)], [expectedVersion, payload]);
+        if (result != 1)
+        {
+            room.SetVersion(expectedVersion);
+            throw new InvalidOperationException(result == -1 ? "Room does not exist." : "room.version_conflict");
+        }
     }
 
     public async Task DeleteAsync(Room room, CancellationToken cancellationToken)
