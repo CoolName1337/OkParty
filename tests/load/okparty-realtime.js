@@ -86,10 +86,11 @@ export default function (data) {
     socket.setTimeout(() => socket.close(), Number(__ENV.WS_SESSION_MS || 3000));
   });
 
-  const ok = response && response.status === 101 && handshake && joined;
+  const ok = response && response.status === 101 && handshake && joined && receivedRoomChanged;
   check(response, { "SignalR WebSocket upgraded": r => r && r.status === 101 });
   check(null, { "SignalR JSON handshake completed": () => handshake });
   check(null, { "JoinRoom invocation completed": () => joined });
+  check(null, { "room change notification is delivered": () => receivedRoomChanged });
   // RoomChanged is emitted to the room group; count it as an additional fan-out signal when received.
   if (ok) sessions.add(1);
   failures.add(ok ? 0 : 1);
