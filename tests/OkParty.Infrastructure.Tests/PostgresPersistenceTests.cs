@@ -30,7 +30,7 @@ public sealed class PostgresPersistenceTests
             Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
             Guid.NewGuid().ToString("N"),
             "Host",
-            new RoomGameSetup("alias", "quick", 1, 8, true, settings.RootElement.Clone()),
+            new RoomGameSetup("alias", 1, 8, true, settings.RootElement.Clone()),
             DateTimeOffset.UtcNow);
         return room;
     }
@@ -62,6 +62,29 @@ public sealed class PostgresPersistenceTests
     }
 
     [Fact]
+    public async Task Room_repository_rejects_stale_snapshot_updates()
+    {
+        await using var dataSource = await CreateDatabaseAsync();
+        var repository = new PostgresRoomRepository(dataSource);
+        var room = CreateRoom();
+        await repository.AddAsync(room, CancellationToken.None);
+
+        var first = await repository.GetByIdAsync(room.Id, CancellationToken.None);
+        var stale = await repository.GetByIdAsync(room.Id, CancellationToken.None);
+        first!.SetConnection(first.HostMemberId, false);
+        await repository.SaveAsync(first, CancellationToken.None);
+
+        stale!.SetConnection(stale.HostMemberId, false);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => repository.SaveAsync(stale, CancellationToken.None));
+
+        Assert.Equal("room.version_conflict", exception.Message);
+        var persisted = await repository.GetByIdAsync(room.Id, CancellationToken.None);
+        Assert.Equal(1, persisted!.Version);
+        Assert.False(persisted.Members.Single(x => x.MemberId == room.HostMemberId).IsConnected);
+    }
+
+    [Fact]
     public async Task Launch_commit_persists_room_session_and_outbox_as_one_transaction()
     {
         await using var dataSource = await CreateDatabaseAsync();
@@ -85,6 +108,7 @@ public sealed class PostgresPersistenceTests
         var pendingEvents = (long)(await countCommand.ExecuteScalarAsync())!;
 
         Assert.Equal(RoomStatus.InGame, persistedRoom!.Status);
+        Assert.Equal(1, persistedRoom.Version);
         Assert.Equal(session.Version, persistedSession!.Version);
         Assert.Equal(4L, pendingEvents);
     }
