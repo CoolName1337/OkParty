@@ -47,6 +47,7 @@ export default function () {
   const token = negotiateBody && negotiateBody.connectionToken;
   if (!check(negotiated, { "SignalR negotiate returns a connection token": r => r.status === 200 && !!token })) {
     failures.add(1);
+    closeRoom(room);
     return;
   }
 
@@ -57,7 +58,7 @@ export default function () {
   let receivedRoomChanged = false;
 
   const response = ws.connect(url, {
-    headers: { Cookie: COOKIE_NAME + "=" + data.hostToken },
+    headers: { Cookie: COOKIE_NAME + "=" + room.hostToken },
     tags: { operation: "signalr_connect", name: "WS /hubs/rooms" },
   }, socket => {
     socket.on("open", () => {
@@ -86,8 +87,8 @@ export default function () {
     socket.setTimeout(() => socket.close(), Number(__ENV.WS_SESSION_MS || 3000));
   });
 
-  setIdentityToken(data.hostToken);
-  const roomAfterDisconnect = call("GET", "/api/v1/rooms/" + data.code, undefined, "signalr_disconnect_check", {
+  setIdentityToken(room.hostToken);
+  const roomAfterDisconnect = call("GET", "/api/v1/rooms/" + room.code, undefined, "signalr_disconnect_check", {
     name: "GET /api/v1/rooms/{code}",
   });
   const roomBody = roomAfterDisconnect.status === 200 ? roomAfterDisconnect.json() : null;
