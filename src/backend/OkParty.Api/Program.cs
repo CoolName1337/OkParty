@@ -764,7 +764,9 @@ rooms.MapPost("/{code}/members/{memberId}/team", async (string code, string memb
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/me/game-role", async (string code, SetGameRoleRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/me/game-role", async (
+    string code, SetGameRoleRequest request, IRoomRepository repository, IRoomLock roomLock,
+    GuestIdentityService identities, HttpContext http, RoomService service, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -775,20 +777,18 @@ rooms.MapPost("/{code}/me/game-role", async (string code, SetGameRoleRequest req
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
-    if (!string.Equals(room.GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase))
-        return Results.BadRequest(new { error = "room.game_roles_not_supported" });
-    if (request.GameRole is not null && request.GameRole.ToLowerInvariant() is not ("host" or "player"))
-        return Results.BadRequest(new { error = "room.game_role_invalid" });
     try
     {
-        room.SetOwnGameRole(member.MemberId, request.GameRole);
+        service.SetGameRole(room, member.MemberId, member.MemberId, request.GameRole, selfAssignment: true);
         await repository.SaveAsync(room, ct);
         var updated = room.Members.Single(x => x.MemberId == member.MemberId);
         return Results.Ok(new { member = new RoomMemberResponse(updated.MemberId, updated.DisplayName, updated.Role.ToString(), updated.IsConnected, updated.IsBigScreen, updated.TeamId, updated.GameRole), room = RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}") });
     }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 });
-rooms.MapPost("/{code}/members/{memberId}/game-role", async (string code, string memberId, SetGameRoleRequest request, IRoomRepository repository, IRoomLock roomLock, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
+rooms.MapPost("/{code}/members/{memberId}/game-role", async (
+    string code, string memberId, SetGameRoleRequest request, IRoomRepository repository, IRoomLock roomLock,
+    GuestIdentityService identities, HttpContext http, RoomService service, CancellationToken ct) =>
 {
     var identity = await identities.ResolveAsync(http, ct);
     if (identity is null) return Results.Unauthorized();
@@ -799,11 +799,9 @@ rooms.MapPost("/{code}/members/{memberId}/game-role", async (string code, string
     await using var lease = await roomLock.AcquireAsync(initial.Id, ct);
     var room = await repository.GetByIdAsync(initial.Id, ct);
     if (room is null) return Results.NotFound();
-    if (!string.Equals(room.GameSetup.GameId, "jeopardy", StringComparison.OrdinalIgnoreCase))
-        return Results.BadRequest(new { error = "room.game_roles_not_supported" });
     try
     {
-        room.SetGameRole(host.MemberId, memberId, request.GameRole);
+        service.SetGameRole(room, host.MemberId, memberId, request.GameRole, selfAssignment: false);
         await repository.SaveAsync(room, ct);
         return Results.Ok(RoomService.ToResponse(room, $"{http.Request.Scheme}://{http.Request.Host}"));
     }
