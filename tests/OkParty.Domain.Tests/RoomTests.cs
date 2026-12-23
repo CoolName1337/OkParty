@@ -100,7 +100,7 @@ public sealed class RoomTests
         var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: true);
         room.SetBigScreen("host-id", true);
         room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 1);
-        Assert.Throws<InvalidOperationException>(() => room.SetBigScreen("host-id", false));
+        Assert.Throws<InvalidOperationException>(() => room.SetBigScreen("host-id", false, platformMaximumPlayers: 1));
         Assert.Throws<InvalidOperationException>(() => room.SetBigScreen("player-1", true));
     }
 
