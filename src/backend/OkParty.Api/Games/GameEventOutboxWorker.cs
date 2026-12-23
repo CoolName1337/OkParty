@@ -44,7 +44,7 @@ public sealed class GameEventOutboxWorker(
 
                 var idlePending = await db.StreamPendingMessagesAsync(StreamKey, GroupName, 32, RedisValue.Null);
                 var idleForRetry = idlePending.Where(item => item.IdleTimeInMilliseconds >= 30_000).ToArray();
-                foreach (var exhausted in idleForRetry.Where(item => item.DeliveredCount >= 5))
+                foreach (var exhausted in idleForRetry.Where(item => item.DeliveryCount >= 5))
                 {
                     var original = await db.StreamRangeAsync(StreamKey, exhausted.MessageId, exhausted.MessageId, 1);
                     if (original.Length > 0)
@@ -61,7 +61,7 @@ public sealed class GameEventOutboxWorker(
                 }
 
                 var reclaimIds = idleForRetry
-                    .Where(item => item.DeliveredCount < 5)
+                    .Where(item => item.DeliveryCount < 5)
                     .Select(item => item.MessageId)
                     .ToArray();
                 if (reclaimIds.Length > 0)
