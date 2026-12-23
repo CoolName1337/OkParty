@@ -58,6 +58,26 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void LegacySpectatorAndNonHostBigScreenMembersAreDroppedFromSnapshots()
+    {
+        var room = CreateRoom();
+        var legacySpectator = new RoomMember("legacy-spectator", "Legacy spectator", (RoomRole)3,
+            DateTimeOffset.UtcNow, true);
+        var legacyScreen = new RoomMember("legacy-screen", "Old TV", RoomRole.Player,
+            DateTimeOffset.UtcNow, true, IsBigScreen: true);
+        var snapshot = room.ToSnapshot() with
+        {
+            Members = room.Members.Append(legacySpectator).Append(legacyScreen).ToArray()
+        };
+
+        var restored = Room.FromSnapshot(snapshot);
+
+        Assert.DoesNotContain(restored.Members, x => x.MemberId == "legacy-spectator");
+        Assert.DoesNotContain(restored.Members, x => x.MemberId == "legacy-screen");
+        Assert.Equal(0, restored.PlayerCount);
+    }
+
+    [Fact]
     public void BigScreenIsAHostDisplayModeAndNeverAnAdditionalRoomMember()
     {
         var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: true);
