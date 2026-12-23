@@ -39,11 +39,11 @@ public sealed class RoomTests
     public void NonParticipatingHostDoesNotConsumePlayerCapacity()
     {
         var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 2);
-        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
-        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 2);
+        room.AddMember("player-2", "Player 2", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 2);
         Assert.Equal(2, room.PlayerCount);
         Assert.Throws<InvalidOperationException>(() =>
-            room.AddMember("player-3", "Player 3", RoomRole.Player, DateTimeOffset.UtcNow));
+            room.AddMember("player-3", "Player 3", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 2));
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class RoomTests
     {
         var room = CreateRoom(minimumPlayers: 1, maximumPlayers: 1, hostParticipates: true);
         room.SetBigScreen("host-id", true);
-        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow);
+        room.AddMember("player-1", "Player 1", RoomRole.Player, DateTimeOffset.UtcNow, platformMaximumPlayers: 1);
         Assert.Throws<InvalidOperationException>(() => room.SetBigScreen("host-id", false));
         Assert.Throws<InvalidOperationException>(() => room.SetBigScreen("player-1", true));
     }
