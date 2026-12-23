@@ -24,7 +24,7 @@ export default function () {
   const joined = call("POST", "/api/v1/rooms/" + room.code + "/members", {
     displayName: "Churn player " + __VU + "-" + __ITER,
   }, "churn_join", { name: "POST /api/v1/rooms/{code}/members" });
-  const playerToken = identityToken();
+  const playerToken = identityToken(joined);
   const playerId = joined.json("member.memberId");
   if (joined.status !== 200 || !playerToken || !playerId) failed = true;
   if (!failed) {
