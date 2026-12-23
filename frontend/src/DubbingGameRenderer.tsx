@@ -98,7 +98,7 @@ export default function DubbingGameRenderer({
   }, [active.scene.id, active.phase, active.activeLine?.id, active.participationMode]);
   const line = active.participationMode === "by-line" || active.performanceMode === "parallel"
     ? active.scene.lines.find(item => item.id === selectedLineId)
-    : active.activeLine ?? active.scene.lines[active.activeLineIndex];
+    : active.activeLine;
   const activeActor = active.members[active.activeMemberIndex];
   const roleForLine = line ? active.scene.roles.find(role => role.id === line.roleId) : undefined;
   const currentLineIndex = active.scene.lines.findIndex(item => item.id === line?.id);
