@@ -589,6 +589,11 @@ public static class PostgresDatabase
             CREATE INDEX IF NOT EXISTS ix_dubbing_render_jobs_expired
                 ON dubbing_render_jobs (lease_expires_at)
                 WHERE status = 'processing';
+            -- Recover processing jobs created before lease metadata existed.
+            UPDATE dubbing_render_jobs
+            SET processing_started_at = COALESCE(processing_started_at, updated_at),
+                lease_expires_at = COALESCE(lease_expires_at, updated_at - interval '1 second')
+            WHERE status = 'processing';
             CREATE TABLE IF NOT EXISTS dubbing_recording_attempts (
                 id uuid PRIMARY KEY,
                 room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
