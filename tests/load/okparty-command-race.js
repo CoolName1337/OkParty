@@ -1,7 +1,7 @@
 import http from "k6/http";
 import { check } from "k6";
 import { Counter, Rate } from "k6/metrics";
-import { BASE_URL, REQUEST_TIMEOUT, createAliasRoom, startAliasRoom, setIdentityToken, readGame } from "./lib.js";
+import { BASE_URL, REQUEST_TIMEOUT, createAliasRoom, startAliasRoom, setIdentityToken, readGame, closeRoom } from "./lib.js";
 
 const acceptedCommands = new Counter("okparty_race_accepted_commands");
 const versionConflicts = new Counter("okparty_race_version_conflicts");
@@ -23,16 +23,21 @@ export const options = {
     okparty_race_unexpected_responses: ["rate<0.01"], checks: ["rate>0.98"],
   },
 };
-export function setup() {
+export default function () {
   const room = createAliasRoom(true);
-  if (room.error) throw new Error(room.error);
+  if (room.error) {
+    unexpectedResponses.add(1);
+    return;
+  }
   const started = startAliasRoom(room);
-  if (started.status !== 200) throw new Error("Fixture game start failed: " + started.status);
-  return { code: room.code, hostToken: room.hostToken };
-}
-export default function (data) {
-  setIdentityToken(data.hostToken);
-  const stateResponse = readGame({ code: data.code, hostToken: data.hostToken });
+  if (started.status !== 200) {
+    unexpectedResponses.add(1);
+    closeRoom(room);
+    return;
+  }
+
+  setIdentityToken(room.hostToken);
+  const stateResponse = readGame(room);
   if (stateResponse.status !== 200) {
     unexpectedResponses.add(1);
     check(stateResponse, { "fixture game remains readable": r => r.status === 200 });
@@ -43,12 +48,12 @@ export default function (data) {
   const burst = Number(__ENV.COMMANDS_PER_BURST || 8);
   const requests = [];
   for (let i = 0; i < burst; i++) requests.push([
-    "POST", BASE_URL + "/api/v1/rooms/" + data.code + "/commands",
+    "POST", BASE_URL + "/api/v1/rooms/" + room.code + "/commands",
     JSON.stringify({
       commandId: "race-" + __VU + "-" + __ITER + "-" + i + "-" + Date.now(),
       expectedVersion: version, commandType: "alias.host.skip", payload: {},
     }),
-    { headers: { "Content-Type": "application/json" }, timeout: REQUEST_TIMEOUT,
+    { headers: { "Content-Type": "application/json", "Cookie": "okparty_guest_dev=" + room.hostToken }, timeout: REQUEST_TIMEOUT,
       responseCallback: http.expectedStatuses(200, 409),
       tags: { operation: "race_command", name: "POST /api/v1/rooms/{code}/commands" } },
   ]);
@@ -63,4 +68,5 @@ export default function (data) {
   unexpectedResponses.add(unexpected / burst);
   check(null, { "at most one command wins this version": () => accepted <= 1 });
   check(null, { "all commands are either accepted or version-conflicted": () => accepted + conflicts === burst });
+  closeRoom(room);
 }
