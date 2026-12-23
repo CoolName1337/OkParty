@@ -88,7 +88,7 @@ services:
       - --storage.tsdb.retention.time=7d
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro\n      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - okparty-prometheus-data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"
