@@ -12,13 +12,10 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition
 
     public string GameId => "whoami";
     public int ContractVersion => 1;
-    public GameDefinitionDescriptor Definition { get; } = new("whoami", 1, "Кто я?", "Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.", 2, 24,
+    public GameDefinitionDescriptor Definition { get;
+    public JsonElement DefaultSettings => Defaults; } = new("whoami", 1, "Кто я?", "Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.", 2, 24,
         GameCapability.HostMayPlay | GameCapability.ContentPacks, Array.Empty<GameRoleDefinition>(), new[] { "whoami.identities" });
-
-
-    public JsonElement DefaultSettings => Defaults;
-
-    public GameSetupValidation ValidateSetup(GameSetupRequest request)
+public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
         var settings = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Defaults : request.Settings;
         if (settings.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
