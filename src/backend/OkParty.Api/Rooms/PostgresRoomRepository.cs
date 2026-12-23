@@ -50,9 +50,11 @@ public sealed class PostgresRoomRepository(NpgsqlDataSource dataSource) : IRoomR
 
     public async Task DeleteAsync(Room room, CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand("DELETE FROM rooms WHERE id = @id");
+        await using var command = dataSource.CreateCommand("DELETE FROM rooms WHERE id = @id AND version = @version");
         command.Parameters.AddWithValue("id", room.Id);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        command.Parameters.AddWithValue("version", room.Version);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("room.version_conflict");
     }
 
     public Task<Room?> GetByIdAsync(string roomId, CancellationToken cancellationToken) =>
