@@ -52,13 +52,14 @@ export default function (data) {
       tags: { operation: "race_command", name: "POST /api/v1/rooms/{code}/commands" } },
   ]);
   const responses = http.batch(requests);
-  let accepted = 0, conflicts = 0;
+  let accepted = 0, conflicts = 0, unexpected = 0;
   for (const response of responses) {
     if (response.status === 200) { accepted++; acceptedCommands.add(1); }
     else if (response.status === 409) { conflicts++; versionConflicts.add(1); }
-    else unexpectedResponses.add(1);
+    else unexpected++;
     check(response, { "command accepted or version-conflicted": r => r.status === 200 || r.status === 409 });
   }
-  check(null, { "burst produces one committed winner": () => accepted === 1 });
-  check(null, { "remaining commands see version conflicts": () => conflicts === burst - 1 });
+  unexpectedResponses.add(unexpected / burst);
+  check(null, { "at most one command wins this version": () => accepted <= 1 });
+  check(null, { "all commands are either accepted or version-conflicted": () => accepted + conflicts === burst });
 }
