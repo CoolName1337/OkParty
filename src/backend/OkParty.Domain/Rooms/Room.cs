@@ -153,12 +153,6 @@ public sealed class Room
         if (_members[index].IsBigScreen && gameRole is not null)
             throw new InvalidOperationException("A BigScreen display cannot take a game role.");
         var normalizedRole = gameRole?.ToLowerInvariant();
-        if (normalizedRole == "host")
-        {
-            for (var i = 0; i < _members.Count; i++)
-                if (i != index && string.Equals(_members[i].GameRole, "host", StringComparison.OrdinalIgnoreCase))
-                    _members[i] = _members[i] with { GameRole = null };
-        }
         _members[index] = _members[index] with { GameRole = normalizedRole };
     }
 
