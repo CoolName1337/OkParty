@@ -965,17 +965,31 @@ rooms.MapPost("/{code}/leave", async (string code, IRoomRepository repository, I
     {
         if (member.MemberId == room.HostMemberId)
         {
+            var allConnections = room.Members
+                .SelectMany(x => (x.ConnectionIds ?? Array.Empty<string>()).Select(connectionId => (x.MemberId, connectionId)))
+                .ToArray();
             room.Close(member.MemberId);
             await sessions.DeleteAsync(room.Id, ct);
             await timers.RemoveAsync(room.Id, ct);
             await cleanup.RemoveAsync(room.Id, ct);
             await repository.DeleteAsync(room, ct);
             await hub.Clients.Group($"room:{room.Id}").SendAsync("RoomClosed", cancellationToken: ct);
+            foreach (var connection in allConnections)
+            {
+                await hub.Groups.RemoveFromGroupAsync(connection.connectionId, $"room:{room.Id}", ct);
+                await hub.Groups.RemoveFromGroupAsync(connection.connectionId, $"member:{connection.MemberId}", ct);
+            }
             return Results.Ok(new { closed = true });
         }
 
+        var leavingConnections = member.ConnectionIds ?? Array.Empty<string>();
         room.Leave(member.MemberId);
         await repository.SaveAsync(room, ct);
+        foreach (var connectionId in leavingConnections)
+        {
+            await hub.Groups.RemoveFromGroupAsync(connectionId, $"room:{room.Id}", ct);
+            await hub.Groups.RemoveFromGroupAsync(connectionId, $"member:{member.MemberId}", ct);
+        }
         if (!room.Members.Any(x => x.IsConnected))
             await cleanup.ScheduleAsync(room.Id, DateTimeOffset.UtcNow.AddMinutes(1), ct);
         return Results.Ok(new { left = true });
