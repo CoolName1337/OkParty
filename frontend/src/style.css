@@ -2645,3 +2645,5 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .dubbing-results{box-sizing:border-box;min-height:0;overflow:auto;max-height:100%;padding:clamp(10px,2vh,22px);}
 @media(max-width:760px){.dubbing-session-shell.is-player-view{min-height:100dvh}.dubbing-line-ownership{align-items:flex-start}.dubbing-final-render video{max-height:52vh}}
 @media(max-height:600px){.dubbing-bigscreen-progress{gap:8px;padding:8px}.dubbing-round-progress{width:clamp(88px,18vh,130px)}.dubbing-bigscreen-progress .dubbing-progress-row{padding:6px 9px}.dubbing-final-render video{max-height:48vh}}
+
+.dubbing-progress-total{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;color:#d7f66d;padding:4px 0 8px;}
