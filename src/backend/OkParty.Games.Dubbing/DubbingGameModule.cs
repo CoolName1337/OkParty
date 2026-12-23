@@ -221,6 +221,14 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition, IGamePrese
         if (commandType == "dubbing.host.next")
         {
             if (current.Phase != "recording") return Reject(state, "dubbing.not_recording");
+            if (current.ParticipationMode == "by-role" && current.PerformanceMode == "sequential")
+            {
+                var activeLineId = current.Scenes[current.SceneIndex].Lines[current.ActiveLineIndex].Id;
+                var activeLineRecorded = current.Members.Any(member =>
+                    member.MemberId == current.Members[current.ActiveMemberIndex].MemberId &&
+                    member.Recordings.Any(recording => recording.LineId == activeLineId));
+                if (!activeLineRecorded) return Reject(state, "dubbing.current_line_not_recorded");
+            }
             var lineCount = current.Scenes[current.SceneIndex].Lines.Length;
             if (current.ActiveLineIndex + 1 < lineCount)
             {

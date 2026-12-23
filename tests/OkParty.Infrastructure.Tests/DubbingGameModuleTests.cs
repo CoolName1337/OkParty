@@ -77,8 +77,20 @@ public sealed class DubbingGameModuleTests
         Assert.True(begun.Accepted);
         Assert.Equal(0, begun.State.GetProperty("activeMemberIndex").GetInt32());
 
-        var next = module.HandleCommand(begun.State,
-            new GameCommandContext("room", "session", "host", "next", 4, now, "Host"),
+        var prematureNext = module.HandleCommand(begun.State,
+            new GameCommandContext("room", "session", "host", "next-early", 4, now, "Host"),
+            "dubbing.host.next", empty.RootElement);
+        Assert.False(prematureNext.Accepted);
+        Assert.Equal("dubbing.current_line_not_recorded", prematureNext.ErrorCode);
+
+        using var firstTake = JsonDocument.Parse("{\"mediaAssetId\":\"" + Guid.NewGuid() + "\",\"lineId\":\"line-a\",\"durationMs\":1000}");
+        var recordedFirst = module.HandleCommand(begun.State,
+            new GameCommandContext("room", "session", "p1", "take-first", 5, now),
+            "dubbing.recording.submit", firstTake.RootElement);
+        Assert.True(recordedFirst.Accepted);
+
+        var next = module.HandleCommand(recordedFirst.State,
+            new GameCommandContext("room", "session", "host", "next", 6, now, "Host"),
             "dubbing.host.next", empty.RootElement);
         Assert.True(next.Accepted);
         Assert.Equal(1, next.State.GetProperty("activeMemberIndex").GetInt32());
