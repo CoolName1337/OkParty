@@ -82,7 +82,7 @@ jobs:
           done
       - name: Validate Prometheus configuration and alert rules
         run: |
-          docker run --rm -v "$PWD/observability:/etc/prometheus:ro" prom/prometheus:v3.2.1 promtool check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/observability:/etc/prometheus:ro" prom/prometheus:v3.2.1 check config /etc/prometheus/prometheus.yml
       - name: Validate k6 scenario modules
         run: |
           for file in /scripts/okparty-smoke.js /scripts/okparty-load.js /scripts/okparty-hot-room.js /scripts/okparty-command-race.js /scripts/okparty-room-churn.js /scripts/okparty-realtime.js; do
