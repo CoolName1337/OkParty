@@ -737,16 +737,30 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const [draftContentPackIds, setDraftContentPackIds] = useState<string[]>([]);
   const [availablePacks, setAvailablePacks] = useState<ContentItem[]>([]);
   const [ownedPackIds, setOwnedPackIds] = useState<string[]>([]);
+  const appliedSessionVersion = useRef(-1);
+  const appliedSessionKey = useRef("");
   const refresh = useCallback(async () => {
     const requestSequence = ++refreshSequence.current;
     const result = await api<{ room: Room; member: Member }>(`/api/v1/rooms/${code}/me`);
     if (requestSequence !== refreshSequence.current) return;
+    const nextSessionKey = result.room.id + ":" + result.room.gameId;
+    if (appliedSessionKey.current !== nextSessionKey) {
+      appliedSessionKey.current = nextSessionKey;
+      appliedSessionVersion.current = -1;
+    }
     setRoom(result.room); setMe(result.member);
     if (result.room.status === "InGame") {
       const current = await api<Session>(`/api/v1/rooms/${code}/game`);
       if (requestSequence !== refreshSequence.current) return;
-      setSession(current);
-    } else setSession(null);
+      const version = Number(current.version ?? 0);
+      if (version >= appliedSessionVersion.current) {
+        appliedSessionVersion.current = version;
+        setSession(current);
+      }
+    } else {
+      appliedSessionVersion.current = -1;
+      setSession(null);
+    }
   }, [code]);
   useEffect(() => {
     let alive = true;
@@ -759,7 +773,16 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   useEffect(() => {
     let disposed = false;
     const connection = new HubConnectionBuilder().withUrl("/hubs/rooms").withAutomaticReconnect().configureLogging(LogLevel.Warning).build();
-    const sync = () => { if (!disposed) void refresh().catch(e => setError(prettyError(e))); };
+    const refreshTimer = { current: 0 as number | null };
+    const sync = (message?: { version?: number }) => {
+      if (disposed) return;
+      if (typeof message?.version === "number" && message.version <= appliedSessionVersion.current) return;
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
+      refreshTimer.current = window.setTimeout(() => {
+        refreshTimer.current = null;
+        if (!disposed) void refresh().catch(e => setError(prettyError(e)));
+      }, 120);
+    };
     const closed = () => { if (!disposed) onBackRef.current(); };
     connection.on("RoomClosed", closed);
     connection.on("RoomChanged", sync);
@@ -775,6 +798,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
       .catch(e => { if (!disposed) console.warn("SignalR connection unavailable; REST fallback remains active.", e); });
     return () => {
       disposed = true;
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
       connection.off("RoomClosed", closed);
       connection.off("RoomChanged", sync);
       connection.off("RoomGameStarted", sync);
