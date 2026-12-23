@@ -1,7 +1,7 @@
 import http from "k6/http";
 import { check } from "k6";
 import { Counter, Rate } from "k6/metrics";
-import { BASE_URL, REQUEST_TIMEOUT, createAliasRoom, startAliasRoom, setIdentityToken, readGame, closeRoom } from "./lib.js";
+import { BASE_URL, COOKIE_NAME, REQUEST_TIMEOUT, createAliasRoom, startAliasRoom, setIdentityToken, readGame, closeRoom } from "./lib.js";
 
 const acceptedCommands = new Counter("okparty_race_accepted_commands");
 const versionConflicts = new Counter("okparty_race_version_conflicts");
@@ -41,10 +41,11 @@ export default function () {
   if (stateResponse.status !== 200) {
     unexpectedResponses.add(1);
     check(stateResponse, { "fixture game remains readable": r => r.status === 200 });
+    closeRoom(room);
     return;
   }
   const version = stateResponse.json("version");
-  if (typeof version !== "number") { unexpectedResponses.add(1); return; }
+  if (typeof version !== "number") { unexpectedResponses.add(1); closeRoom(room); return; }
   const burst = Number(__ENV.COMMANDS_PER_BURST || 8);
   const requests = [];
   for (let i = 0; i < burst; i++) requests.push([
@@ -53,7 +54,7 @@ export default function () {
       commandId: "race-" + __VU + "-" + __ITER + "-" + i + "-" + Date.now(),
       expectedVersion: version, commandType: "alias.host.skip", payload: {},
     }),
-    { headers: { "Content-Type": "application/json", "Cookie": "okparty_guest_dev=" + room.hostToken }, timeout: REQUEST_TIMEOUT,
+    { headers: { "Content-Type": "application/json", "Cookie": COOKIE_NAME + "=" + room.hostToken }, timeout: REQUEST_TIMEOUT,
       responseCallback: http.expectedStatuses(200, 409),
       tags: { operation: "race_command", name: "POST /api/v1/rooms/{code}/commands" } },
   ]);
