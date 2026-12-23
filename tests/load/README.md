@@ -26,7 +26,7 @@ dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj
 
 5. Run smoke first:
 ```powershell
-docker compose run --rm k6 run /scripts/okparty-smoke.js
+docker compose run --rm k6 run --out experimental-prometheus-rw --tag testid=smoke /scripts/okparty-smoke.js
 ```
 
 6. Run baseline:
@@ -71,9 +71,9 @@ Start at 10 VUs, then 25, 50, 100, 200. The load generator and API compete for C
 
 ## Grafana
 
-Three dashboards are provisioned automatically: OkParty / Load & API, OkParty / Database & Cache, and OkParty / Game Pipeline. They cover HTTP rate, p50/p95/p99, errors, in-flight requests, process CPU/RSS/GC, Postgres connections/transactions/cache/deadlocks, Redis memory/commands/clients/evictions, lock wait, DB connection acquisition, game-command transaction/processing and outbox depth.
+Four dashboards are provisioned automatically: OkParty / Load & API, OkParty / Database & Cache, OkParty / Game Pipeline, and OkParty / Load Generator. They cover HTTP rate, p50/p95/p99, errors, in-flight requests, process CPU/RSS/GC, Postgres connections/transactions/cache/deadlocks, Redis memory/commands/clients/evictions, lock wait, DB connection acquisition, game-command transaction/processing and outbox depth.
 
-k6 client-side metrics are written to the terminal and JSON summary. Grafana shows server and dependency telemetry; this stack does not enable k6 remote-write ingestion.
+k6 streams live client-side metrics into Prometheus through its remote-write receiver. Grafana therefore shows request rate, p95/p99, failed requests, checks, active VUs, iteration throughput, dropped iterations and custom flow metrics alongside API, PostgreSQL and Redis telemetry. Each wrapper tags a run with a unique testid; the k6 output marks its series stale when the run finishes. The terminal summary and JSON result are still saved.
 
 ## Interpreting results
 
