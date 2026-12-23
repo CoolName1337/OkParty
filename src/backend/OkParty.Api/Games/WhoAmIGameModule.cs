@@ -4,24 +4,22 @@ using OkParty.Contracts.Content;
 
 namespace OkParty.Api.Games;
 
-public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePresetProvider
+public sealed class WhoAmIGameModule : IGameModule, IGameDefinition
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement Defaults = JsonDocument.Parse("""{"limitAttempts":true,"maxAttempts":5,"showHints":true}""").RootElement.Clone();
     private static readonly JsonElement Schema = JsonDocument.Parse("""{"type":"object","additionalProperties":false,"properties":{"limitAttempts":{"type":"boolean"},"maxAttempts":{"type":"integer","minimum":1,"maximum":20},"showHints":{"type":"boolean"}}}""").RootElement.Clone();
 
     public string GameId => "whoami";
-    string IGamePresetProvider.GameId => GameId;
     public int ContractVersion => 1;
     public GameDefinitionDescriptor Definition { get; } = new("whoami", 1, "Кто я?", "Угадывай персонажа или предмет на своей карточке, задавая вопросы другим игрокам.", 2, 24,
         GameCapability.HostMayPlay | GameCapability.ContentPacks, Array.Empty<GameRoleDefinition>(), new[] { "whoami.identities" });
 
-    public IReadOnlyList<GamePresetDefinition> GetPresets() =>
-        [new("classic", "Классика", "Каждый игрок угадывает свою карточку.", 2, 24, true, Defaults, Schema)];
 
-    public GameSetupValidation ValidateSetup(GameSetupRequest request, GamePresetDefinition preset)
+    public JsonElement DefaultSettings => Defaults;
+
+    public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
-        if (request.PlayerCount is < 2 or > 24) return GameSetupValidation.Reject("whoami.player_count_out_of_range");
         var settings = request.Settings.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? Defaults : request.Settings;
         if (settings.ValueKind != JsonValueKind.Object) return GameSetupValidation.Reject("game.settings_must_be_object");
         var max = 5;
@@ -40,7 +38,7 @@ public sealed class WhoAmIGameModule : IGameModule, IGameDefinition, IGamePreset
             hints = h.GetBoolean();
         }
         if (max is < 1 or > 20) return GameSetupValidation.Reject("whoami.settings_invalid");
-        return GameSetupValidation.Accept(preset, JsonSerializer.SerializeToElement(new { limitAttempts, maxAttempts = max, showHints = hints }));
+        return GameSetupValidation.Accept(JsonSerializer.SerializeToElement(new { limitAttempts, maxAttempts = max, showHints = hints }));
     }
 
     public GameStartResult Start(GameStartContext context, JsonElement settings)
