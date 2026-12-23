@@ -21,9 +21,9 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition
 
     public string GameId => "dubbing";
     public int ContractVersion => 1;
-    public GameDefinitionDescriptor Definition { get; } = new(
-    public JsonElement DefaultSettings => Defaults;
-        "dubbing", 1, "Дубляж",
+    public GameDefinitionDescriptor Definition { get;
+    public JsonElement DefaultSettings => Defaults; } = new(
+"dubbing", 1, "Дубляж",
         "Озвучивайте роли в выбранных сценах, записывайте свои реплики и смотрите общий результат.",
         1, 16, GameCapability.CustomSettings | GameCapability.ContentPacks | GameCapability.GameRoles | GameCapability.HostMayPlay,
         [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"]);
