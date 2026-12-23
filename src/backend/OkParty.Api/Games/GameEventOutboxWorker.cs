@@ -18,6 +18,7 @@ public sealed class GameEventOutboxWorker(
     ILogger<GameEventOutboxWorker> logger) : BackgroundService
 {
     private static readonly RedisKey StreamKey = "okparty:outbox:game-events";
+    private static readonly RedisKey DeadLetterStreamKey = "okparty:outbox:game-events:dead-letter";
     private static readonly RedisValue GroupName = "signalr-delivery";
     private readonly RedisValue _consumerName = Environment.GetEnvironmentVariable("OKPARTY_INSTANCE_ID") ?? Environment.MachineName;
 
@@ -42,8 +43,25 @@ public sealed class GameEventOutboxWorker(
                 GameCommandMetrics.GameOutboxPendingEntries.Set(pendingInfo.PendingMessageCount);
 
                 var idlePending = await db.StreamPendingMessagesAsync(StreamKey, GroupName, 32);
-                var reclaimIds = idlePending
-                    .Where(item => item.IdleTimeInMilliseconds >= 30_000)
+                var idleForRetry = idlePending.Where(item => item.IdleTimeInMilliseconds >= 30_000).ToArray();
+                foreach (var exhausted in idleForRetry.Where(item => item.DeliveredCount >= 5))
+                {
+                    var original = await db.StreamRangeAsync(StreamKey, exhausted.MessageId, exhausted.MessageId, 1);
+                    if (original.Length > 0)
+                    {
+                        var deadLetterFields = original[0].Values
+                            .Append(new NameValueEntry("originalEntryId", exhausted.MessageId))
+                            .Append(new NameValueEntry("deadLetterReason", "delivery_attempts_exhausted"))
+                            .ToArray();
+                        await db.StreamAddAsync(DeadLetterStreamKey, deadLetterFields);
+                        await db.StreamTrimAsync(DeadLetterStreamKey, 10_000, useApproximateMaxLength: true);
+                    }
+                    logger.LogError("Game event {EntryId} exceeded the delivery retry limit and was moved to the dead-letter stream.", exhausted.MessageId);
+                    await AcknowledgeAndDeleteAsync(db, exhausted.MessageId);
+                }
+
+                var reclaimIds = idleForRetry
+                    .Where(item => item.DeliveredCount < 5)
                     .Select(item => item.MessageId)
                     .ToArray();
                 if (reclaimIds.Length > 0)
