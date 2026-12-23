@@ -13,7 +13,7 @@ public enum GameCapability
     ContentPacks = 1 << 5
 }
 
-public sealed record GameRoleDefinition(string Id, string DisplayName, bool IsAssignableByHost = false);
+public sealed record GameRoleDefinition(string Id, string DisplayName, bool IsAssignableByHost = false, int MinimumCount = 0, int? MaximumCount = null);
 
 public sealed record GameDefinitionDescriptor(
     string GameId,
@@ -24,7 +24,8 @@ public sealed record GameDefinitionDescriptor(
     int MaximumPlayers,
     GameCapability Capabilities,
     IReadOnlyList<GameRoleDefinition> Roles,
-    IReadOnlyList<string>? SupportedContentTypeIds = null);
+    IReadOnlyList<string>? SupportedContentTypeIds = null,
+    string? ParticipantGameRoleId = null);
 
 public sealed record GameSetupRequest(bool HostParticipatesAsPlayer, JsonElement Settings);
 
