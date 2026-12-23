@@ -46,6 +46,11 @@ const prettyError = (error: unknown) => {
     "dubbing.not_your_turn": "Сейчас очередь другого участника.",
     "dubbing.line_not_active": "Ведущий ещё не открыл эту реплику.",
     "dubbing.recording.not_your_turn": "Сейчас очередь другого участника.",
+    "dubbing.recording.size_invalid": "Запись слишком большая. Максимум — 10 МБ.",
+    "dubbing.recording.room_quota_exceeded": "В комнате закончилась квота на записи.",
+    "dubbing.recording.attempts_exceeded": "Ты исчерпал лимит загрузок записей для этой комнаты.",
+    "dubbing.recording.participant_quota_exceeded": "Ты исчерпал лимит объёма записей для этой комнаты.",
+    "dubbing.render_output_too_large": "Итоговое видео превышает лимит 500 МБ.",
     "dubbing.retakes_exceeded": "Для этой реплики закончились переозвучки.",
     "dubbing.background_audio_missing": "Не найдена загруженная фоновая дорожка.",
     "dubbing.scene_pack_required": "Для запуска выбери одну сцену дубляжа."
