@@ -91,7 +91,7 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
                 return Reject(state, "whoami.word_already_used");
             if (!fromPack)
             {
-                var remainingPackWords = current.PackWords
+                var remainingPackWords = (current.PackWords ?? Array.Empty<string>())
                     .Where(candidate => !string.Equals(candidate, word, StringComparison.OrdinalIgnoreCase)).ToArray();
                 current = current with { PackWords = remainingPackWords, HasPackWords = remainingPackWords.Length > 0 };
             }
