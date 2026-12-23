@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { BookOpen, Check, Flag, RotateCcw, Shuffle, Sparkles } from "lucide-react";
 import type { Member } from "./ui-models";
 
-type Player = { memberId: string; displayName: string; identity: string | null; guessed: boolean; lost?: boolean; attempts: number; lastGuess?: string | null; guessOrder?: number | null; hasSubmitted?: boolean };
+type Player = { memberId: string; displayName: string; identity: string | null; hint?: string | null; guessed: boolean; lost?: boolean; attempts: number; lastGuess?: string | null; guessOrder?: number | null; hasSubmitted?: boolean };
 type GuessEntry = { memberId: string; displayName: string; guess: string; correct: boolean; attempt: number; order?: number | null; eliminated?: boolean };
 export type WhoAmIState = {
   phase: "preparing" | "playing" | "completed";
@@ -90,6 +90,7 @@ export default function WhoAmIGameRenderer({
               <article className={"whoami-card " + (player.guessed ? "guessed" : player.lost ? "lost" : "")} key={player.memberId}>
                 <strong>{player.displayName}{player.memberId === me.memberId && !big ? " · это ты" : ""}</strong>
                 {!big && <span>{player.identity ?? "Твоя карточка скрыта"}</span>}
+                {!big && player.memberId === me.memberId && player.hint && <small className="whoami-hint">Подсказка: первая буква — {player.hint}</small>}
                 {big && player.guessed && <span className="whoami-revealed-word">{player.identity ?? "Слово раскрыто"}</span>}
                 {player.guessed && <small><Check size={13}/> {big && player.guessOrder ? <><span>Место</span> {player.guessOrder}</> : "Угадал(а)"}</small>}{player.lost && <small className="whoami-lost-label">Лимит исчерпан · проигрыш</small>}
               </article>
