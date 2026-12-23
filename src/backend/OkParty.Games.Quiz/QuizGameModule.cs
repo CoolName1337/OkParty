@@ -34,9 +34,9 @@ public sealed class QuizGameModule : IGameModule, IGameDefinition
 
     public string GameId => "quiz";
     public int ContractVersion => 2;
-    public GameDefinitionDescriptor Definition { get; } = new(
-    public JsonElement DefaultSettings => Defaults;
-        "quiz", 2, "Квиз", "Отвечайте на вопросы, собирайте серии и зарабатывайте бонусы за скорость.",
+    public GameDefinitionDescriptor Definition { get;
+    public JsonElement DefaultSettings => Defaults; } = new(
+"quiz", 2, "Квиз", "Отвечайте на вопросы, собирайте серии и зарабатывайте бонусы за скорость.",
         2, 24, GameCapability.HostMayPlay | GameCapability.CustomSettings | GameCapability.ContentPacks,
         Array.Empty<GameRoleDefinition>(), new[] { "quiz.questions" });
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
