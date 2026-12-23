@@ -87,7 +87,8 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=7d
     volumes:
-      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro\n      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro\n      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - okparty-prometheus-data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -114,6 +115,20 @@ services:
     depends_on:
       - prometheus
     restart: unless-stopped
+
+  k6:
+    image: grafana/k6:0.56.0
+    profiles: ["load"]
+    container_name: okparty-k6
+    entrypoint: ["k6"]
+    command: ["run", "/scripts/okparty-load.js"]
+    environment:
+      BASE_URL: http://host.docker.internal:8080
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./tests/load:/scripts:ro
+      - ./tests/load/results:/results
 
 volumes:
   okparty-postgres-data:
