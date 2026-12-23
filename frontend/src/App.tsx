@@ -1126,7 +1126,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
           <div className="player-name"><strong>{member.displayName} {member.memberId === me.memberId && <small>ТЫ</small>}</strong><span>{member.isBigScreen ? "Big Screen" : member.role === "Host" ? "Организатор" : "Игрок"}{member.teamId != null ? ` · ${teamNames[Number(member.teamId)] ?? "Команда"}` : ""}</span></div>
           {room.gameId === "jeopardy" && !member.isBigScreen && <div className="member-game-roles" role="group" aria-label={`Игровая роль ${member.displayName}`}>
             <label><input type="checkbox" checked={member.gameRole === "host"} disabled={busy || (member.memberId !== me.memberId && !isHost)} onChange={e=>void setGameRole(member.memberId,e.target.checked?"host":null)}/>Ведущий</label>
-            <label><input type="checkbox" checked={member.gameRole === "player"} disabled={busy || (member.memberId !== me.memberId && !isHost)} onChange={e=>void setGameRole(member.memberId,e.target.checked?"player":null)}/>Игрок</label>
+            <label><input type="checkbox" checked={member.gameRole === "contestant"} disabled={busy || (member.memberId !== me.memberId && !isHost)} onChange={e=>void setGameRole(member.memberId,e.target.checked?"contestant":null)}/>Игрок</label>
           </div>}
           {member.role === "Host" && <Crown size={16} className="crown"/>}
           {room.gameId === "alias" && !member.isBigScreen && (isHost || member.memberId === me.memberId) && <div className="member-actions">
