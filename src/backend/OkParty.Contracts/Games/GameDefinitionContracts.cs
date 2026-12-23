@@ -25,7 +25,8 @@ public sealed record GameDefinitionDescriptor(
     GameCapability Capabilities,
     IReadOnlyList<GameRoleDefinition> Roles,
     IReadOnlyList<string>? SupportedContentTypeIds = null,
-    string? ParticipantGameRoleId = null);
+    string? ParticipantGameRoleId = null,
+    string? HostBigScreenViewerRole = null);
 
 public sealed record GameSetupRequest(bool HostParticipatesAsPlayer, JsonElement Settings);
 
