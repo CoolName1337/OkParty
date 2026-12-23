@@ -21,12 +21,12 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition
 
     public string GameId => "dubbing";
     public int ContractVersion => 1;
-    public GameDefinitionDescriptor Definition { get;
-    public JsonElement DefaultSettings => Defaults; } = new(
+    public GameDefinitionDescriptor Definition { get; } = new(
 "dubbing", 1, "Дубляж",
         "Озвучивайте роли в выбранных сценах, записывайте свои реплики и смотрите общий результат.",
         1, 16, GameCapability.CustomSettings | GameCapability.ContentPacks | GameCapability.GameRoles | GameCapability.HostMayPlay,
         [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"]);
+    public JsonElement DefaultSettings => Defaults;
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
         if (request.Settings.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined or JsonValueKind.Null))
