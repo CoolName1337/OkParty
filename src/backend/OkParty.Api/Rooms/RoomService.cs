@@ -65,7 +65,7 @@ public sealed class RoomService(
         var entitlement = await entitlements.ResolveForIdentityAsync(ownerIdentityId, ct);
         var game = games.Find(request.GameId.Trim());
         if (game is null) throw new ArgumentException("Unknown game.");
-        if (game.Definition.MinimumPlayers > ReadPlayerLimit(entitlement))
+        if (game.Definition.MinimumPlayers > RoomCapacityPolicy.GetPlayerLimit(entitlement))
             throw new ArgumentException("billing.room_player_limit_game_minimum");
 
         var hostParticipates = request.HostParticipatesAsPlayer
@@ -92,7 +92,7 @@ public sealed class RoomService(
 
         room.UpdateGameSetup(requesterMemberId, new RoomGameSetup(game.Definition.GameId,
             game.Definition.MinimumPlayers, game.Definition.MaximumPlayers, hostParticipates,
-            validation.NormalizedSettings, contentPacks), ReadPlayerLimit(entitlement));
+            validation.NormalizedSettings, contentPacks), RoomCapacityPolicy.GetPlayerLimit(entitlement));
     }
 
     public async Task UpdateRulesAsync(Room room, string requesterMemberId, UpdateRoomSettingsRequest request,
@@ -108,7 +108,7 @@ public sealed class RoomService(
         {
             HostParticipatesAsPlayer = hostParticipates,
             Settings = validation.NormalizedSettings
-        }, ReadPlayerLimit(entitlement));
+        }, RoomCapacityPolicy.GetPlayerLimit(entitlement));
     }
 
     public void SetGameRole(Room room, string requesterMemberId, string targetMemberId, string? gameRole, bool selfAssignment)
