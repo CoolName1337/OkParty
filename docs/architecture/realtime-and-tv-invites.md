@@ -2,7 +2,7 @@
 
 ## Device model
 
-A room member is a device-bound identity, not a browser tab or a user account. A television can create a room as the Host with `IsBigScreen=true`; a phone signed into the same OkParty account still joins with its own device guest identity and becomes a separate Player member. This is intentional: account identity does not collapse two physical controllers into one room participant.
+A room member is a device-bound identity, not a browser tab or a user account. A television can create a room as the Host with `IsBigScreen=true`; only the host device may choose or change that display mode. A phone signed into the same OkParty account still joins with its own device guest identity and becomes a separate Player member, but cannot promote itself to BigScreen. This is intentional: account identity does not collapse two physical controllers into one room participant.
 
 The TV creation entry point is `/tv`. It preselects Big Screen when creating a room. The regular home route remains available. In a waiting room, the shared invite QR encodes `/join/{roomCode}`; scanning it opens the normal join flow and does not create a separate pairing relationship.
 
