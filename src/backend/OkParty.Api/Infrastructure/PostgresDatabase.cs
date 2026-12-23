@@ -594,15 +594,6 @@ public static class PostgresDatabase
             SET processing_started_at = COALESCE(processing_started_at, updated_at),
                 lease_expires_at = COALESCE(lease_expires_at, updated_at - interval '1 second')
             WHERE status = 'processing';
-            CREATE TABLE IF NOT EXISTS dubbing_recording_attempts (
-                id uuid PRIMARY KEY,
-                room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-                member_id text NOT NULL,
-                size_bytes bigint NOT NULL CHECK (size_bytes > 0),
-                created_at timestamptz NOT NULL DEFAULT now()
-            );
-            CREATE INDEX IF NOT EXISTS ix_dubbing_recording_attempts_room_member
-                ON dubbing_recording_attempts (room_id, member_id, created_at DESC);
             """;
         await using var checkProductionHardening = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 11)", connection, transaction);
         var productionHardeningApplied = (bool)(await checkProductionHardening.ExecuteScalarAsync(cancellationToken))!;
