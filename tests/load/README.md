@@ -48,7 +48,7 @@ Summaries are saved under tests/load/results on the host.
 
 Start the same Compose services, then run the API with ASPNETCORE_URLS=http://0.0.0.0:8080 dotnet run --project src/backend/OkParty.Api/OkParty.Api.csproj. Run:
 ```bash
-docker compose run --rm k6 run /scripts/okparty-smoke.js
+docker compose run --rm k6 run --out experimental-prometheus-rw --tag testid=smoke /scripts/okparty-smoke.js
 bash tests/load/run-load-tests.sh baseline 100 3m
 ```
 
