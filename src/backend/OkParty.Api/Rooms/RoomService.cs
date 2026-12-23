@@ -17,7 +17,7 @@ public sealed class RoomService(
             throw new ArgumentException("GameId and host display name are required.");
 
         var entitlement = await entitlements.ResolveForIdentityAsync(identity.Id, ct);
-        var platformMaximumPlayers = ReadPlayerLimit(entitlement);
+        var platformMaximumPlayers = RoomCapacityPolicy.GetPlayerLimit(entitlement);
         var game = games.Find(request.GameId.Trim());
         if (game is null) throw new ArgumentException("Unknown game.");
         if (game.Definition.MinimumPlayers > platformMaximumPlayers)
@@ -154,10 +154,6 @@ public sealed class RoomService(
         return scene.ValueKind == JsonValueKind.Object && scene.TryGetProperty("previewImage", out var image)
             && image.ValueKind == JsonValueKind.String ? image.GetString() : null;
     }
-
-    private static int ReadPlayerLimit(EntitlementSnapshot snapshot) =>
-        snapshot.Entitlements.TryGetValue("room.max_players", out var value) && value.TryGetInt32(out var limit)
-            ? Math.Clamp(limit, 1, 99) : 6;
 
     private static string CreateCode()
     {
