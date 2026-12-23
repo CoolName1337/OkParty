@@ -21,6 +21,7 @@ public sealed class RoomTests
         var host = Assert.Single(room.Members);
         Assert.Equal("host-id", room.HostMemberId);
         Assert.Equal(RoomRole.Host, host.Role);
+        Assert.False(host.IsConnected);
         Assert.Equal(0, room.PlayerCount);
         Assert.Equal(RoomStatus.Waiting, room.Status);
     }
