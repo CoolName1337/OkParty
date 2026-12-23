@@ -37,7 +37,27 @@ public sealed class GameEventOutboxWorker(
                     // The consumer group already exists.
                 }
 
-                // First drain entries pending for this stable consumer (e.g. after process restart).
+                // Observe the entire consumer-group backlog and reclaim entries abandoned by dead instances.
+                var pendingInfo = await db.StreamPendingAsync(StreamKey, GroupName);
+                GameCommandMetrics.GameOutboxPendingEntries.Set(pendingInfo.PendingMessageCount);
+
+                var idlePending = await db.StreamPendingMessagesAsync(StreamKey, GroupName, 32);
+                var reclaimIds = idlePending
+                    .Where(item => item.IdleTimeInMilliseconds >= 30_000)
+                    .Select(item => item.MessageId)
+                    .ToArray();
+                if (reclaimIds.Length > 0)
+                {
+                    var reclaimed = await db.StreamClaimAsync(
+                        StreamKey, GroupName, _consumerName, 30_000, reclaimIds);
+                    if (reclaimed.Length > 0)
+                    {
+                        await DeliverBatchAsync(db, reclaimed, stoppingToken);
+                        continue;
+                    }
+                }
+
+                // Also retry entries still owned by this stable consumer after a local restart.
                 var pending = await db.StreamReadGroupAsync(StreamKey, GroupName, _consumerName, "0-0", 32);
                 if (pending.Length > 0)
                 {
