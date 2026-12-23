@@ -30,7 +30,7 @@ public sealed class Room
         if (gameSetup.MinimumPlayers < 1 || gameSetup.MaximumPlayers < gameSetup.MinimumPlayers)
             throw new ArgumentOutOfRangeException(nameof(gameSetup));
         Id = id; Code = code; HostMemberId = hostMemberId; GameSetup = gameSetup; CreatedAt = createdAt; Version = version;
-        _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, true, hostIdentityId, hostIsBigScreen));
+        _members.Add(new RoomMember(hostMemberId, hostDisplayName, RoomRole.Host, createdAt, false, hostIdentityId, hostIsBigScreen));
     }
 
     public RoomSnapshot ToSnapshot() => new(Id, Code, HostMemberId, GameSetup, Status, CreatedAt, _members.ToArray(), Version);
@@ -51,7 +51,8 @@ public sealed class Room
             // Older persisted snapshots may contain the retired numeric role value 3.
             // Every non-host room member is now a regular participant.
             Role = member.MemberId == snapshot.HostMemberId ? RoomRole.Host : RoomRole.Player,
-            IsBigScreen = member.MemberId == snapshot.HostMemberId && member.IsBigScreen
+            IsBigScreen = member.MemberId == snapshot.HostMemberId && member.IsBigScreen,
+            IsConnected = member.ConnectionIds is { Count: > 0 }
         }));
         room.Status = snapshot.Status;
         return room;
@@ -66,7 +67,7 @@ public sealed class Room
         if (isBigScreen) throw new InvalidOperationException("Only the host can use BigScreen display mode.");
         if (PlayerCount >= EffectivePlatformMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
-        var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId, false);
+        var member = new RoomMember(memberId, displayName, requestedRole, now, false, identityId, false);
         _members.Add(member);
         return member;
     }
