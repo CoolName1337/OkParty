@@ -2615,3 +2615,33 @@ body.tv-remote-active .whoami-session-shell.is-big-screen{height:auto;max-height
 .pack-info-art{overflow:hidden;}
 .pack-info-art img,.room-catalog-art img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;}
 .activity-selected-pack-preview{flex:0 0 52px;width:52px;height:34px;object-fit:cover;border-radius:6px;}
+
+
+/* Dubbing session: compact viewport layouts and shared progress language. */
+.dubbing-session-shell.is-big-screen,.dubbing-session-shell.is-player-view{box-sizing:border-box;min-height:0;}
+.dubbing-session-shell.is-big-screen{height:100dvh;max-height:100dvh;overflow:hidden;}
+.dubbing-session.dubbing-player-layout{box-sizing:border-box;min-height:0;}
+.dubbing-session.is-big-screen{height:100%;max-height:100%;overflow:hidden;}
+.dubbing-bigscreen-progress{min-height:0;flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:clamp(10px,2vh,22px);overflow:auto;padding:clamp(12px,2vw,28px);}
+.dubbing-bigscreen-recording{display:grid;justify-items:center;gap:10px;text-align:center;}
+.dubbing-bigscreen-recording h2{margin:0;font-size:clamp(18px,2vw,28px);}
+.dubbing-round-progress{--progress:0;width:clamp(118px,22vh,220px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#d7f66d calc(var(--progress)*1%),#414938 0);position:relative;}
+.dubbing-round-progress:before{content:"";position:absolute;inset:10%;border-radius:50%;background:#1b2019;}
+.dubbing-round-progress>div{position:relative;display:grid;justify-items:center;gap:3px;}
+.dubbing-round-progress strong{font-size:clamp(28px,5vh,48px);line-height:1;}
+.dubbing-round-progress small{font-size:13px;color:#aab09d;}
+.dubbing-round-play{width:clamp(66px,10vh,96px);height:clamp(66px,10vh,96px);border:0;border-radius:50%;display:grid;place-items:center;align-self:center;background:#d7f66d;color:#18200f;cursor:pointer;box-shadow:0 8px 32px #0007;transition:transform .18s ease,background .18s ease;}
+.dubbing-round-play:hover{transform:scale(1.06);background:#e5ff91;}
+.dubbing-bigscreen-progress .dubbing-progress{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;}
+.dubbing-bigscreen-progress .dubbing-progress-row{padding:10px 12px;border-radius:12px;background:#292f24;}
+.dubbing-bigscreen-progress .dubbing-progress-row>div{display:flex;justify-content:space-between;gap:10px;align-items:center;}
+.dubbing-bigscreen-progress .dubbing-progress-row span{white-space:nowrap;font-variant-numeric:tabular-nums;}
+.dubbing-line-ownership{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;border-radius:10px;background:#292f24;color:#dce5d0;}
+.dubbing-line-ownership button{border:1px solid #75845f;border-radius:999px;background:transparent;color:inherit;padding:7px 12px;cursor:pointer;}
+.dubbing-line-ownership button:disabled{opacity:.45;cursor:not-allowed;}
+.dubbing-player-footer{font-variant-numeric:tabular-nums;}
+.dubbing-final-render{min-height:0;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;}
+.dubbing-final-render video{width:100%;max-height:min(62vh,620px);object-fit:contain;border-radius:12px;background:#050605;}
+.dubbing-results{box-sizing:border-box;min-height:0;overflow:auto;max-height:100%;padding:clamp(10px,2vh,22px);}
+@media(max-width:760px){.dubbing-session-shell.is-player-view{min-height:100dvh}.dubbing-line-ownership{align-items:flex-start}.dubbing-final-render video{max-height:52vh}}
+@media(max-height:600px){.dubbing-bigscreen-progress{gap:8px;padding:8px}.dubbing-round-progress{width:clamp(88px,18vh,130px)}.dubbing-bigscreen-progress .dubbing-progress-row{padding:6px 9px}.dubbing-final-render video{max-height:48vh}}
