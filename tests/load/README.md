@@ -34,11 +34,12 @@ docker compose run --rm k6 run /scripts/okparty-smoke.js
 ./tests/load/run-load-tests.ps1 -Test baseline -Vus 100 -Duration 3m
 ```
 
-Other profiles: hot-room, command-race and churn. Example:
+Other profiles: hot-room, command-race, churn and realtime. Example:
 ```powershell
 ./tests/load/run-load-tests.ps1 -Test hot-room -Vus 150 -Duration 3m
 ./tests/load/run-load-tests.ps1 -Test command-race -Vus 100 -Duration 2m
 ./tests/load/run-load-tests.ps1 -Test churn -Vus 75 -Duration 2m
+./tests/load/run-load-tests.ps1 -Test realtime -Vus 100 -Duration 2m
 ```
 
 Summaries are saved under tests/load/results on the host.
@@ -85,4 +86,4 @@ k6 client-side metrics are written to the terminal and JSON summary. Grafana sho
 
 ## Important limitations
 
-Tests create real data. Churn closes rooms; hot-room and command-race fixtures are left for inspection. Use a disposable DB and reset it between long campaigns. Same-version 409s in command-race are expected, not server failures. This suite does not yet benchmark Dubbing media upload/render or SignalR fan-out. No capacity claim is made until you run the profiles on your hardware.
+Tests create real data. Churn closes rooms; hot-room and command-race fixtures are left for inspection. Use a disposable DB and reset it between long campaigns. Same-version 409s in command-race are expected, not server failures. This suite does not yet benchmark Dubbing media upload/render or high-volume room broadcast fan-out; realtime currently measures negotiate, WebSocket join and disconnect lifecycle. No capacity claim is made until you run the profiles on your hardware.
