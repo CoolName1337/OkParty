@@ -80,7 +80,8 @@ public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
             var leaseWasHeld = await _renewal;
             try
             {
-                await _db.ScriptEvaluateAsync(ReleaseScript, [_key], [_token]);
+                var released = (long)await _db.ScriptEvaluateAsync(ReleaseScript, [_key], [_token]);
+                leaseWasHeld = leaseWasHeld && released == 1;
             }
             finally
             {
