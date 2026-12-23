@@ -167,7 +167,7 @@ public sealed class DubbingGameModuleTests
         var claimed = module.HandleCommand(started.InitialState,
             new GameCommandContext("room", "session", "p1", "claim-a", 1, now),
             "dubbing.line.claim", claim.RootElement);
-        using var take = JsonDocument.Parse($"""{"mediaAssetId":"{{Guid.NewGuid()}}","lineId":"line-a","durationMs":1000}""");
+        using var take = JsonDocument.Parse("{\"mediaAssetId\":\"" + Guid.NewGuid() + "\",\"lineId\":\"line-a\",\"durationMs\":1000}");
         var recorded = module.HandleCommand(claimed.State,
             new GameCommandContext("room", "session", "p1", "take-a", 2, now),
             "dubbing.recording.submit", take.RootElement);
