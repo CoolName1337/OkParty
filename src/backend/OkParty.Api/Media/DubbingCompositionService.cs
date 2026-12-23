@@ -78,20 +78,38 @@ public sealed class DubbingCompositionService(
 
     public async Task<bool> ProcessNextJobAsync(CancellationToken ct)
     {
-        Guid jobId; string roomCode; int sceneIndex;
+        Guid jobId; string roomCode; int sceneIndex; var leaseToken = Guid.NewGuid();
         await using (var connection = await dataSource.OpenConnectionAsync(ct))
         await using (var transaction = await connection.BeginTransactionAsync(ct))
         {
+            await using (var expire = new NpgsqlCommand("""
+                UPDATE dubbing_render_jobs
+                SET status = 'failed', error_code = 'dubbing.render_lease_expired',
+                    updated_at = now(), completed_at = now(), lease_token = NULL, lease_expires_at = NULL
+                WHERE status = 'processing' AND lease_expires_at < now() AND attempts >= max_attempts
+                """, connection, transaction))
+                await expire.ExecuteNonQueryAsync(ct);
+
             await using var claim = new NpgsqlCommand("""
                 SELECT id, room_code, scene_index FROM dubbing_render_jobs
-                WHERE status = 'queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+                WHERE status = 'queued'
+                   OR (status = 'processing' AND lease_expires_at < now() AND attempts < max_attempts)
+                ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
                 """, connection, transaction);
             await using var reader = await claim.ExecuteReaderAsync(ct);
             if (!await reader.ReadAsync(ct)) return false;
             jobId = reader.GetGuid(0); roomCode = reader.GetString(1); sceneIndex = reader.GetInt32(2);
             await reader.CloseAsync();
-            await using var update = new NpgsqlCommand("UPDATE dubbing_render_jobs SET status = 'processing', updated_at = now() WHERE id = @id", connection, transaction);
+            await using var update = new NpgsqlCommand("""
+                UPDATE dubbing_render_jobs
+                SET status = 'processing', processing_started_at = now(),
+                    lease_expires_at = now() + interval '10 minutes',
+                    lease_token = @token, attempts = attempts + 1,
+                    updated_at = now(), error_code = NULL
+                WHERE id = @id
+                """, connection, transaction);
             update.Parameters.AddWithValue("id", jobId);
+            update.Parameters.AddWithValue("token", leaseToken);
             await update.ExecuteNonQueryAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -99,27 +117,43 @@ public sealed class DubbingCompositionService(
         {
             await ComposeSceneInternalAsync(roomCode, sceneIndex, ct);
             await using var done = dataSource.CreateCommand("""
-                UPDATE dubbing_render_jobs SET status = 'completed', error_code = NULL, updated_at = now(), completed_at = now() WHERE id = @id
+                UPDATE dubbing_render_jobs
+                SET status = 'completed', error_code = NULL, updated_at = now(), completed_at = now(),
+                    lease_token = NULL, lease_expires_at = NULL
+                WHERE id = @id AND status = 'processing' AND lease_token = @token
                 """);
             done.Parameters.AddWithValue("id", jobId);
+            done.Parameters.AddWithValue("token", leaseToken);
             await done.ExecuteNonQueryAsync(ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             await using var retry = dataSource.CreateCommand("""
-                UPDATE dubbing_render_jobs SET status = 'queued', updated_at = now() WHERE id = @id
+                UPDATE dubbing_render_jobs
+                SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+                    error_code = 'dubbing.render_cancelled', updated_at = now(),
+                    completed_at = CASE WHEN attempts < max_attempts THEN NULL ELSE now() END,
+                    lease_token = NULL, lease_expires_at = NULL
+                WHERE id = @id AND lease_token = @token
                 """);
             retry.Parameters.AddWithValue("id", jobId);
+            retry.Parameters.AddWithValue("token", leaseToken);
             await retry.ExecuteNonQueryAsync(CancellationToken.None);
             throw;
         }
         catch (Exception)
         {
-            await using var failed = dataSource.CreateCommand("""
-                UPDATE dubbing_render_jobs SET status = 'failed', error_code = 'dubbing.render_failed', updated_at = now(), completed_at = now() WHERE id = @id
+            await using var retry = dataSource.CreateCommand("""
+                UPDATE dubbing_render_jobs
+                SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+                    error_code = 'dubbing.render_failed', updated_at = now(),
+                    completed_at = CASE WHEN attempts < max_attempts THEN NULL ELSE now() END,
+                    lease_token = NULL, lease_expires_at = NULL
+                WHERE id = @id AND lease_token = @token
                 """);
-            failed.Parameters.AddWithValue("id", jobId);
-            await failed.ExecuteNonQueryAsync(ct);
+            retry.Parameters.AddWithValue("id", jobId);
+            retry.Parameters.AddWithValue("token", leaseToken);
+            await retry.ExecuteNonQueryAsync(CancellationToken.None);
         }
         return true;
     }
@@ -261,6 +295,8 @@ public sealed class DubbingCompositionService(
             start.ArgumentList.Add("-b:a"); start.ArgumentList.Add("192k");
             start.ArgumentList.Add("-movflags"); start.ArgumentList.Add("+faststart");
             start.ArgumentList.Add("-shortest");
+            const long maxOutputBytes = 500L * 1024 * 1024;
+            start.ArgumentList.Add("-fs"); start.ArgumentList.Add(maxOutputBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
             start.ArgumentList.Add("-y"); start.ArgumentList.Add(outputPath);
 
             using var process = Process.Start(start) ?? throw new MediaValidationException("dubbing.ffmpeg_unavailable");
@@ -277,11 +313,15 @@ public sealed class DubbingCompositionService(
             if (process.ExitCode != 0 || !File.Exists(outputPath))
                 throw new MediaValidationException("dubbing.composition_failed: " + stderr[..Math.Min(stderr.Length, 600)]);
 
+            var info = new FileInfo(outputPath);
+            const long maxFinalVideoBytes = 500L * 1024 * 1024;
+            if (info.Length >= maxFinalVideoBytes)
+                throw new MediaValidationException("dubbing.render_output_too_large");
+
             var renderId = Guid.NewGuid();
             var storageKey = $"dubbing/{room.Id}/renders/{renderId:N}.mp4";
             await using (var stream = File.OpenRead(outputPath))
                 await storage.SaveAsync(storageKey, stream, ct);
-            var info = new FileInfo(outputPath);
             var fileName = $"okparty-dubbing-scene-{sceneIndex + 1}.mp4";
             try
             {
