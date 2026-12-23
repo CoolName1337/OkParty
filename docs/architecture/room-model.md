@@ -2,26 +2,26 @@
 
 ## Design rule
 
-A room is a platform aggregate with a stable common core. It is not a universal container for every game's rules. The selected game declares its capabilities, launch presets, game-specific settings, roles, and validation rules through contracts in `OkParty.Contracts`.
+A room is a platform aggregate with a stable common core. It is not a universal container for every game's rules. The selected game declares its capabilities, game rules/settings, game-specific roles, and validation rules through contracts in `OkParty.Contracts`.
 
 ## Platform room core
 
 Every game uses the same room foundation:
 - stable room ID and short join code;
 - host identity and shared member collection;
-- platform membership roles (`Host`, `Player`) plus a per-device `IsBigScreen` presentation mode;
+- platform membership roles (`Host`, `Player`); only the host member owns the `IsBigScreen` presentation flag;
 - member display name and connection status;
 - room lifecycle and creation timestamp;
-- selected game, selected preset, and normalized game setup;
+- selected game and normalized game rules/settings;
 - join URL / QR payload derived from the room code.
 
 Game-specific rules do not become hard-coded platform behavior. The room may persist opaque pre-launch assignment metadata (currently an optional team ID on a member) so a host's lobby configuration survives reconnects and can be passed to the selected game at launch. The game module remains responsible for interpreting and validating those assignments.
 
-## Game definitions and presets
+## Game definitions and rules
 
-Each game can implement `IGameDefinition`, `IGamePresetProvider`, and `IGameModule`. The catalog exposes definitions and presets to clients. Presets declare player bounds, host participation, default settings, and a settings schema. Game definitions may also describe capabilities and game-specific roles.
+Each game implements `IGameDefinition` and `IGameModule`. There is no preset/profile abstraction: every launch variant is represented by the game's own normalized rules/settings document. A game definition exposes its participant bounds, capabilities, supported content types, default rules, and settings validation. If a game needs distinct launch styles, those are ordinary rule fields validated by the game module.
 
-The platform validates the selected preset and normalized settings when creating a room. A room's selected game/preset is mutable setup, not the room's identity; the room code and membership remain stable when the host changes the selected activity while waiting. It validates the actual participant count again at launch, because the room's membership can change after creation. The host is counted as a participant only when the preset/setup says the host participates as a player and the host device is in Player mode. Any member device in Big Screen mode is excluded from player limits and game participant lists. Big Screen receives the shared projection and never the active secret word; host authority remains independent from presentation mode.
+The platform validates the game's rules when creating or updating a room and validates the actual game participant count at launch. A room's selected game and rules are mutable setup, not the room's identity; the room code and membership remain stable when the host changes the selected activity while waiting. The aggregate exposes one `PlayerCount` calculation for platform capacity: all Player members plus the host only when the host participates and is not in BigScreen mode. Game-specific eligibility (for example, a Jeopardy contestant versus its game host) belongs to the game module and does not change platform membership or capacity. Only the host can switch the room's display mode; a BigScreen is not a separate room member.
 
 Platform roles and game roles are different namespaces. A room host can be a non-playing host at the platform level while a game independently assigns in-game roles to eligible participants.
 
@@ -60,6 +60,6 @@ PostgreSQL is the current durable source of truth for room snapshots and game se
 
 The platform now has trusted guest identity, same-device reconnect, account linking, and identity-authorized SignalR room membership. Continue to harden Origin/CSRF protections, rate limits, and production deployment settings before public launch.
 
-The game-role descriptors are metadata only; a complete universal game-role workflow is still required. Alias card words and forbidden-word lists are stored in the session snapshot, but viewer-specific projection removes the deck and exposes only the active card to its explaining player. Teammates and Big Screen receive no secret card data.
+Game-role descriptors and assignments remain game-owned metadata; platform roles are limited to Host and Player. Alias card words and forbidden-word lists are stored in the session snapshot, but viewer-specific projection removes the deck and exposes only the active card to its explaining player. Teammates and Big Screen receive no secret card data.
 
-The API currently registers PostgreSQL repositories and a PostgreSQL launch committer. Redis is an operational coordination layer, not the default room/session database. Big Screen device mode is stored in the room snapshot and can be changed while the room is waiting; it is excluded from player counts and receives a secret-free projection.
+The API currently registers PostgreSQL repositories and a PostgreSQL launch committer. Redis is an operational coordination layer, not the default room/session database. Room snapshots carry an optimistic version; every update and launch commit compares the expected version in PostgreSQL. Redis room leases are renewed while held, while the database version prevents a stale writer from committing after a lease is lost. SignalR connections are tracked per member, so one disconnected tab does not mark a member offline while another connection remains active.
