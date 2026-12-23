@@ -64,7 +64,7 @@ public sealed class Room
         if (_members.Any(x => x.MemberId == memberId)) return _members.Single(x => x.MemberId == memberId);
         if (requestedRole != RoomRole.Player) throw new InvalidOperationException("New room members must join as players.");
         if (isBigScreen) throw new InvalidOperationException("Only the host can use BigScreen display mode.");
-        if (PlayerCount >= EffectiveMaximumPlayers(platformMaximumPlayers))
+        if (PlayerCount >= EffectivePlatformMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The room has reached its player limit.");
         var member = new RoomMember(memberId, displayName, requestedRole, now, true, identityId, false);
         _members.Add(member);
@@ -196,7 +196,7 @@ public sealed class Room
         EnsureWaiting();
         EnsureHost(requesterMemberId);
         var players = CountPlayers(setup.HostParticipatesAsPlayer);
-        if (players > Math.Min(setup.MaximumPlayers, platformMaximumPlayers ?? setup.MaximumPlayers))
+        if (players > EffectivePlatformMaximumPlayers(platformMaximumPlayers))
             throw new InvalidOperationException("The new settings would exceed the player limit.");
         var activityChanged = !string.Equals(GameSetup.GameId, setup.GameId, StringComparison.OrdinalIgnoreCase);
         GameSetup = setup;
@@ -240,8 +240,8 @@ public sealed class Room
 
     public int PlayerCount => CountPlayers(GameSetup.HostParticipatesAsPlayer);
 
-    private int EffectiveMaximumPlayers(int? platformMaximumPlayers) =>
-        Math.Min(GameSetup.MaximumPlayers, platformMaximumPlayers ?? GameSetup.MaximumPlayers);
+    private static int EffectivePlatformMaximumPlayers(int? platformMaximumPlayers) =>
+        Math.Clamp(platformMaximumPlayers ?? 99, 1, 99);
 
     private void EnsureHost(string requesterMemberId)
     {
