@@ -7,6 +7,7 @@ type MediaLibraryContextValue = {
   assets: MediaLibraryAsset[];
   ensureLoaded: () => Promise<void>;
   upsert: (asset: MediaLibraryAsset) => void;
+  remove: (assetId: string) => void;
 };
 
 const MediaLibraryContext = createContext<MediaLibraryContextValue | null>(null);
@@ -39,8 +40,11 @@ export function MediaLibraryProvider({ children }: { children: ReactNode }) {
   const upsert = useCallback((asset: MediaLibraryAsset) => {
     setAssets(current => [asset, ...current.filter(item => item.mediaAssetId !== asset.mediaAssetId)]);
   }, []);
+  const remove = useCallback((assetId: string) => {
+    setAssets(current => current.filter(item => item.mediaAssetId !== assetId));
+  }, []);
 
-  return <MediaLibraryContext.Provider value={{ assets, ensureLoaded, upsert }}>
+  return <MediaLibraryContext.Provider value={{ assets, ensureLoaded, upsert, remove }}>
     {children}
   </MediaLibraryContext.Provider>;
 }
