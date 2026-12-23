@@ -111,6 +111,29 @@ public sealed class RoomService(
         }, ReadPlayerLimit(entitlement));
     }
 
+    public void SetGameRole(Room room, string requesterMemberId, string targetMemberId, string? gameRole, bool selfAssignment)
+    {
+        var game = games.Find(room.GameSetup.GameId);
+        if (game is null) throw new InvalidOperationException("game.definition_not_registered");
+        if (gameRole is not null)
+        {
+            var role = game.Definition.Roles.SingleOrDefault(x =>
+                string.Equals(x.Id, gameRole, StringComparison.OrdinalIgnoreCase));
+            if (role is null) throw new InvalidOperationException("game.role_not_supported");
+            if (!selfAssignment && !role.IsAssignableByHost)
+                throw new InvalidOperationException("game.role_host_assignment_not_allowed");
+            if (role.MaximumCount is int maximum)
+            {
+                var currentCount = room.Members.Count(x => x.MemberId != targetMemberId
+                    && string.Equals(x.GameRole, role.Id, StringComparison.OrdinalIgnoreCase));
+                if (currentCount >= maximum) throw new InvalidOperationException("game.role_limit_reached");
+            }
+        }
+
+        if (selfAssignment) room.SetOwnGameRole(targetMemberId, gameRole);
+        else room.SetGameRole(requesterMemberId, targetMemberId, gameRole);
+    }
+
     public static RoomResponse ToResponse(Room room, string? publicBaseUrl)
     {
         var joinUrl = $"{(publicBaseUrl ?? "").TrimEnd('/')}/join/{room.Code}";
