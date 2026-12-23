@@ -2,7 +2,7 @@ import http from "k6/http";
 import ws from "k6/ws";
 import { check } from "k6";
 import { Counter, Rate } from "k6/metrics";
-import { BASE_URL, COOKIE_NAME, REQUEST_TIMEOUT, createAliasRoom, setIdentityToken, call } from "./lib.js";
+import { BASE_URL, COOKIE_NAME, REQUEST_TIMEOUT, createAliasRoom, setIdentityToken, call, closeRoom } from "./lib.js";
 
 const sessions = new Counter("okparty_signalr_sessions");
 const failures = new Rate("okparty_signalr_session_failures");
@@ -29,17 +29,17 @@ export const options = {
   },
 };
 
-export function setup() {
+export default function () {
   const room = createAliasRoom(true);
-  if (room.error) throw new Error(room.error);
-  return { code: room.code, hostToken: room.hostToken, hostMemberId: room.hostMemberId };
-}
+  if (room.error) {
+    failures.add(1);
+    return;
+  }
 
-export default function (data) {
-  setIdentityToken(data.hostToken);
+  setIdentityToken(room.hostToken);
   const negotiateUrl = BASE_URL + "/hubs/rooms/negotiate?negotiateVersion=1";
   const negotiated = http.post(negotiateUrl, null, {
-    headers: { Cookie: COOKIE_NAME + "=" + data.hostToken },
+    headers: { Cookie: COOKIE_NAME + "=" + room.hostToken },
     timeout: REQUEST_TIMEOUT,
     tags: { operation: "signalr_negotiate", name: "POST /hubs/rooms/negotiate" },
   });
@@ -70,7 +70,7 @@ export default function (data) {
         if (frame === "{}") {
           handshake = true;
           socket.send(JSON.stringify({
-            type: 1, invocationId: "join-1", target: "JoinRoom", arguments: [data.code],
+            type: 1, invocationId: "join-1", target: "JoinRoom", arguments: [room.code],
           }) + "\x1e");
           continue;
         }
@@ -92,7 +92,7 @@ export default function (data) {
   });
   const roomBody = roomAfterDisconnect.status === 200 ? roomAfterDisconnect.json() : null;
   const hostAfterDisconnect = roomBody && roomBody.members
-    ? roomBody.members.find(member => member.memberId === data.hostMemberId)
+    ? roomBody.members.find(member => member.memberId === room.hostMemberId)
     : null;
   const disconnectedCleanly = !!hostAfterDisconnect && hostAfterDisconnect.isConnected === false;
 
@@ -105,4 +105,5 @@ export default function (data) {
   // RoomChanged is emitted to the room group; count it as an additional fan-out signal when received.
   if (ok) sessions.add(1);
   failures.add(ok ? 0 : 1);
+  check(closeRoom(room), { "realtime fixture room closes": r => r.status === 200 });
 }
