@@ -657,9 +657,7 @@ rooms.MapGet("/{code}/capacity", async (string code, IRoomRepository repository,
     if (room is null) return Results.NotFound();
     var hostIdentityId = room.Members.SingleOrDefault(x => x.MemberId == room.HostMemberId)?.IdentityId;
     var snapshot = await entitlements.ResolveForIdentityAsync(hostIdentityId ?? string.Empty, ct);
-    var planPlayerLimit = snapshot.Entitlements.TryGetValue("room.max_players", out var value) && value.TryGetInt32(out var limit)
-        ? Math.Clamp(limit, 1, 99)
-        : 6;
+    var planPlayerLimit = RoomCapacityPolicy.GetPlayerLimit(snapshot);
     return Results.Ok(new { planPlayerLimit });
 });
 rooms.MapGet("/{code}/me", async (string code, IRoomRepository repository, GuestIdentityService identities, HttpContext http, CancellationToken ct) =>
