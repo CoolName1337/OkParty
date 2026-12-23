@@ -45,7 +45,8 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
         var packWords = new List<string>();
         if (pack?.Payload is JsonElement payload && payload.TryGetProperty("identities", out var values) && values.ValueKind == JsonValueKind.Array)
             packWords = values.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
-                .Select(x => x.GetString()?.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToList();
+                .Select(x => x.GetString()?.Trim()).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         var players = context.Participants.Select(p => new Player(p.MemberId, p.DisplayName, null, false, 0)).ToArray();
         var max = settings.TryGetProperty("maxAttempts", out var a) && a.TryGetInt32(out var parsed) ? parsed : 5;
@@ -139,6 +140,7 @@ public GameSetupValidation ValidateSetup(GameSetupRequest request)
             return Reject(state, "whoami.guess_required");
 
         var guess = guessValue.GetString()!.Trim();
+        if (guess.Length > 100) return Reject(state, "whoami.guess_too_long");
         var correct = string.Equals(guess, player.Identity, StringComparison.OrdinalIgnoreCase);
         var attempts = player.Attempts + 1;
         var lost = !correct && current.LimitAttempts && attempts >= current.MaxAttempts;
