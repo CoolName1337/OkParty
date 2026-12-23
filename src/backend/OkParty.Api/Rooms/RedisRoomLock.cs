@@ -4,9 +4,10 @@ using OkParty.Api.Games;
 
 namespace OkParty.Api.Rooms;
 
-/// <summary>Redis lease used to serialize room aggregate mutations across API instances.</summary>
+/// <summary>Renewable Redis lease. PostgreSQL room versions fence stale writers if a lease is ever lost.</summary>
 public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
 {
+    private static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(30);
     private readonly IDatabase _db = redis.GetDatabase();
 
     public async Task<IAsyncDisposable> AcquireAsync(string roomId, CancellationToken cancellationToken)
@@ -20,20 +21,23 @@ public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
             while (DateTimeOffset.UtcNow < deadline)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (await _db.StringSetAsync(key, token, TimeSpan.FromSeconds(30), When.NotExists))
+                if (await _db.StringSetAsync(key, token, LeaseDuration, When.NotExists))
                     return new Lease(_db, key, token);
                 await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
             }
             throw new TimeoutException("Could not acquire the room lock within 10 seconds.");
         }
-        finally
-        {
-            GameCommandMetrics.RoomLockWaitSeconds.Observe(stopwatch.Elapsed.TotalSeconds);
-        }
+        finally { GameCommandMetrics.RoomLockWaitSeconds.Observe(stopwatch.Elapsed.TotalSeconds); }
     }
 
-    private sealed class Lease(IDatabase db, RedisKey key, RedisValue token) : IAsyncDisposable
+    private sealed class Lease : IAsyncDisposable
     {
+        private const string RenewScript = """
+            if redis.call('GET', KEYS[1]) == ARGV[1] then
+                return redis.call('PEXPIRE', KEYS[1], ARGV[2])
+            end
+            return 0
+            """;
         private const string ReleaseScript = """
             if redis.call('GET', KEYS[1]) == ARGV[1] then
                 return redis.call('DEL', KEYS[1])
@@ -41,9 +45,39 @@ public sealed class RedisRoomLock(IConnectionMultiplexer redis) : IRoomLock
             return 0
             """;
 
+        private readonly IDatabase _db;
+        private readonly RedisKey _key;
+        private readonly RedisValue _token;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _renewal;
+
+        public Lease(IDatabase db, RedisKey key, RedisValue token)
+        {
+            _db = db; _key = key; _token = token;
+            _renewal = RenewLoopAsync();
+        }
+
+        private async Task RenewLoopAsync()
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(_stop.Token))
+                {
+                    var result = (long)await _db.ScriptEvaluateAsync(
+                        RenewScript, [_key], [_token, (long)LeaseDuration.TotalMilliseconds]);
+                    if (result != 1) break;
+                }
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        }
+
         public async ValueTask DisposeAsync()
         {
-            await db.ScriptEvaluateAsync(ReleaseScript, [key], [token]);
+            _stop.Cancel();
+            try { await _renewal; } catch { /* release still runs */ }
+            await _db.ScriptEvaluateAsync(ReleaseScript, [_key], [_token]);
+            _stop.Dispose();
         }
     }
 }
