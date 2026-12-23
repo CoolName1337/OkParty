@@ -377,7 +377,7 @@ function CatalogPage({ gameId, games, account, onOpen }: { gameId: string | null
           
           contentPackIds,
           hostIsBigScreen: false,
-          hostParticipatesAsPlayer: Boolean(game.definition.capabilities & 8),
+          hostParticipatesAsPlayer: Boolean(targetGame.definition.capabilities & 8),
           settings: targetGame.definition.gameId === "alias"
             ? { roundDurationSeconds: 60, targetScore: 30, teamOneName: "Команда 1", teamTwoName: "Команда 2", completeLastWordAfterTimeout: true }
             : targetGame.defaultSettings
@@ -550,7 +550,7 @@ function ContentStudio({ account, games, onOpen, onBack, locale }: { account: Ac
           contentPackIds: [item.id],
           hostIsBigScreen: false,
           hostParticipatesAsPlayer: Boolean(game.definition.capabilities & 8),
-          settings: targetGame.defaultSettings ?? {}
+          settings: game.defaultSettings ?? {}
         })
       });
       onOpen("/room/" + result.room.code);
@@ -903,7 +903,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
     } catch (e) { setError(prettyError(e)); } finally { setBusy(false); }
   };
   const saveActivity = async () => {
-    if (!selectedActivity || !selectedActivity) return;
+    if (!selectedActivity) return;
     if (saveInFlight.current) { saveAgain.current = true; return; }
     saveInFlight.current = true; setError("");
     try {
@@ -1031,9 +1031,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const isHost = me.role === "Host";
   const active = session?.state;
   const myTurn = active?.currentTurnMemberId === me.memberId;
-  const playerCount = room.gameId === "jeopardy"
-     ? room.members.filter(x => !x.isBigScreen && x.gameRole === "player").length
-     : room.members.filter(x => !x.isBigScreen && (x.role === "Player" || x.role === "Host" && room.hostParticipatesAsPlayer)).length;
+  const playerCount = room.playerCount;
   const effectivePlayerLimit = Math.min(room.maximumPlayers, planPlayerLimit);
   const secondsRemaining = active?.turnEndsAt ? Math.max(0, Math.ceil((new Date(active.turnEndsAt).getTime() - clockNow) / 1000)) : null;
   const aliasTeamNames = active?.teamNames ?? [String(room.settings?.teamOneName ?? "Команда 1"), String(room.settings?.teamTwoName ?? "Команда 2")];
@@ -1049,7 +1047,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
   const assignedTeamCounts = Array.from({length: teamCount}, (_, team) => room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId === String(team)).length);
   const unassignedPlayers = room.members.filter(member => !member.isBigScreen && (member.role === "Player" || member.role === "Host") && member.teamId == null).length;
   const teamsReady = playerCount >= teamCount && unassignedPlayers === 0 && assignedTeamCounts.every(count => count > 0);
-  const jeopardyRolesReady = room.members.filter(member => !member.isBigScreen).filter(member => member.gameRole === "host").length === 1 && room.members.filter(member => !member.isBigScreen && member.gameRole === "player").length >= 1;
+  const jeopardyRolesReady = room.members.filter(member => !member.isBigScreen).filter(member => member.gameRole === "host").length === 1 && room.members.filter(member => !member.isBigScreen && member.gameRole === "player").length >= 2;
    const launchRequirementsMet = playerCount >= room.minimumPlayers && !draftsDirty.current && !saveInFlight.current && (draftGameId !== "alias" || teamsReady) && (draftGameId !== "quiz" && draftGameId !== "jeopardy" || draftContentPackIds.length > 0) && (draftGameId !== "dubbing" || draftContentPackIds.length === 1) && (draftGameId !== "jeopardy" || jeopardyRolesReady);
   if (active && room.gameId === "alias") {
     return <main className={me.isBigScreen ? "alias-session-shell is-big-screen big-screen-mode" : "alias-session-shell is-player-view"}>
@@ -1291,7 +1289,7 @@ function RoomPage({ code, games, account, onBack, locale }: { code: string; game
 
   return <main className={me.isBigScreen ? "room-wrap big-screen-mode" : "room-wrap"}>
     <button className="back-link" onClick={onBack}><ArrowLeft size={16}/> На главную</button>
-    <div className="room-head"><div><div className="eyebrow"><span className="eyebrow-dot"/> {room.status === "InGame" ? "ИГРА ИДЁТ" : "КОМНАТА ОЖИДАЕТ"}</div><h1>Комната <em>{code}</em></h1><p>{room.gameId.toUpperCase()} · {} · {room.minimumPlayers}–{room.maximumPlayers} игроков</p></div><div className="room-head-actions"><button className="button secondary" onClick={copy}>{inviteCopied ? <Check size={16}/> : <Copy size={16}/>} {inviteCopied ? "Ссылка скопирована" : "Пригласить"}</button></div></div>
+    <div className="room-head"><div><div className="eyebrow"><span className="eyebrow-dot"/> {room.status === "InGame" ? "ИГРА ИДЁТ" : "КОМНАТА ОЖИДАЕТ"}</div><h1>Комната <em>{code}</em></h1><p>{room.gameId.toUpperCase()} · {room.minimumPlayers}–{room.maximumPlayers} игроков</p></div><div className="room-head-actions"><button className="button secondary" onClick={copy}>{inviteCopied ? <Check size={16}/> : <Copy size={16}/>} {inviteCopied ? "Ссылка скопирована" : "Пригласить"}</button></div></div>
     <div className={active ? "room-grid game-session-grid" : "room-grid"}><section className="room-main">
       {active && room.gameId === "alias" ? <AliasGameRenderer active={active} me={me} isHost={isHost} myTurn={myTurn} busy={busy} secondsRemaining={secondsRemaining} aliasTeamNames={aliasTeamNames} send={send} onReturnToLobby={returnToLobby}/>  : active ? <div className="waiting-card"><div className="waiting-icon"><Gamepad2 size={25}/></div><div className="eyebrow">АКТИВНОСТЬ ЗАПУЩЕНА</div><h2>{selectedActivity?.definition.displayName ?? room.gameId}</h2><p>Для этой активности ещё не подключён экранный интерфейс в клиенте. Игровая сессия и комната остаются доступны.</p></div> : <div className="waiting-card"><div className="waiting-icon"><Users size={25}/></div><div className="eyebrow">КОМНАТА СОЗДАНА</div><h2>Ждём остальных</h2><p>Отправь друзьям код комнаты. Как только все соберутся, можно начинать.</p><div className="room-code-big">{code}</div><div className="room-invite-qr"><QRCodeSVG value={window.location.origin + "/join/" + code} size={184} level="M" bgColor="#ffffff" fgColor="#11110f" includeMargin/><span>СКАНИРУЙ КАМЕРОЙ ТЕЛЕФОНА</span></div><button className="button secondary wide" onClick={copy}><Link2 size={16}/> Скопировать ссылку-приглашение</button>{isHost && <button className="button primary wide" disabled={busy || (playerCount) < room.minimumPlayers} onClick={start}>{busy ? <LoaderCircle className="spin" size={17}/> : <><Sparkles size={17}/> Запустить игру</>}</button>}<span className="minimum-note">{playerCount} / {room.minimumPlayers} игроков для старта{playerCount < teamCount ? ` · для ${teamCount} команд нужно минимум ${teamCount} игрока` : ""}</span></div>}
       {error && <div className="inline-error"><X size={15}/>{error}</div>}
