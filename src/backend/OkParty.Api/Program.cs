@@ -628,11 +628,9 @@ dubbingRenders.MapGet("/{sceneIndex:int}", async (string code, int sceneIndex, H
 
 static async Task<int> GetRoomPlayerLimitAsync(EntitlementService entitlements, string? ownerIdentityId, CancellationToken ct)
 {
-    if (ownerIdentityId is null) return 6;
+    if (ownerIdentityId is null) return RoomCapacityPolicy.GetPlayerLimit(null);
     var snapshot = await entitlements.ResolveForIdentityAsync(ownerIdentityId, ct);
-    return snapshot.Entitlements.TryGetValue("room.max_players", out var value) && value.TryGetInt32(out var limit)
-        ? Math.Clamp(limit, 1, 99)
-        : 6;
+    return RoomCapacityPolicy.GetPlayerLimit(snapshot);
 }
 
 var rooms = app.MapGroup("/api/v1/rooms");
