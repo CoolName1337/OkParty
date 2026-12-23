@@ -33,7 +33,7 @@ export function json(response, label) {
 export function createAliasRoom(withPlayer = true) {
   setIdentityToken(null);
   const created = call("POST", "/api/v1/rooms", {
-    gameId: "alias", hostDisplayName: "Load host " + __VU + "-" + __ITER + "-" + Date.now(),
+    gameId: "alias", hostDisplayName: "Load host " + Date.now(),
     hostParticipatesAsPlayer: true,
   }, "room_create", { name: "POST /api/v1/rooms" });
   if (created.status !== 201) return { error: "create returned " + created.status };
@@ -49,7 +49,7 @@ export function createAliasRoom(withPlayer = true) {
   if (withPlayer) {
     setIdentityToken(null);
     const joined = call("POST", "/api/v1/rooms/" + code + "/members", {
-      displayName: "Load player " + __VU + "-" + __ITER + "-" + Date.now(),
+      displayName: "Load player " + Date.now(),
     }, "room_join", { name: "POST /api/v1/rooms/{code}/members" });
     const joinBody = json(joined, "join room");
     playerMemberId = joinBody && joinBody.member && joinBody.member.memberId;
