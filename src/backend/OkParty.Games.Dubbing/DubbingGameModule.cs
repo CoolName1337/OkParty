@@ -25,7 +25,7 @@ public sealed class DubbingGameModule : IGameModule, IGameDefinition
 "dubbing", 1, "Дубляж",
         "Озвучивайте роли в выбранных сценах, записывайте свои реплики и смотрите общий результат.",
         1, 16, GameCapability.CustomSettings | GameCapability.ContentPacks | GameCapability.GameRoles | GameCapability.HostMayPlay,
-        [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"]);
+        [new("voice-actor", "Актёр озвучки")], ["dubbing.scenes"], null, "HostBigScreen");
     public JsonElement DefaultSettings => Defaults;
     public GameSetupValidation ValidateSetup(GameSetupRequest request)
     {
